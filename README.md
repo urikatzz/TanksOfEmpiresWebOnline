@@ -61,3 +61,12 @@ GitHub Pages serves the `main` branch as it is, so a push to `main` updates the 
 ## License
 
 [MIT](LICENSE). Three.js, in `vendor/`, is also MIT and keeps its own notice in `vendor/THREE-LICENSE`.
+
+## Gameplay
+
+[![Gameplay clip: a growing base, a desert battle, a Fusion Age fight on the ice, and the Colossus](docs/media/gameplay.webp)](https://urikatzz.github.io/TanksOfEmpiresWebOnline/)
+
+| | |
+| --- | --- |
+| ![A Blitz Age base in Green Valley](docs/media/base.jpg)<br>Blitz Age base, Green Valley | ![Two tank armies fighting in Red Mesa](docs/media/fight.jpg)<br>Tank battle, Red Mesa |
+| ![Fusion Age tanks and artillery fighting beside a frozen lake](docs/media/fusion.jpg)<br>Fusion Age battle, Frostline | ![A Fusion Age base with the golden Colossus and its countdown](docs/media/wonder.jpg)<br>Holding the Colossus to win |
