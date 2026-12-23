@@ -57,3 +57,7 @@ src/app/     wiring: game loop, input, selection
 ## Hosting
 
 GitHub Pages serves the `main` branch as it is, so a push to `main` updates the live game. Keep `.nojekyll`: without it, Pages leaves out the `vendor/` folder and the game does not load.
+
+## License
+
+[MIT](LICENSE). Three.js, in `vendor/`, is also MIT and keeps its own notice in `vendor/THREE-LICENSE`.

@@ -2,6 +2,7 @@
   "name": "tanks-of-empires",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
   "description": "A real-time strategy game where every soldier is a tank. You against the bot, in the browser.",
   "type": "module",
   "scripts": {
