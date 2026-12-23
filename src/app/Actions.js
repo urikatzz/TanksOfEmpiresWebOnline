@@ -1,0 +1,40 @@
+import { AGES, BUILDINGS, BUILD_MENU, MAX_AGE, TECHS, UNITS } from '../core/config.js';
+import { Rules } from '../core/systems/EconomySystem.js';
+
+export const HOTKEYS = ['q', 'e', 'r', 't', 'f', 'g', 'z', 'x', 'c', 'v', 'b', 'n'];
+
+/**
+ * Describes the buttons for the current selection as plain data. The HUD draws them and
+ * the keyboard triggers them, so both always agree.
+ */
+export function actionsFor(game) {
+  const { selection: sel, world, me } = game, p = world.players[me], cmd = world.commands, out = [];
+  const b = sel.building;
+  if (b) {
+    const twins = sel.buildings.filter((x) => x.type === b.type && x.complete);
+    const shortest = () => twins.reduce((a, x) => (x.queue.length < a.queue.length ? x : a), twins[0]);
+    if (b.complete) {
+      for (const t of b.def.trains ?? []) out.push({ id: `train:${t}`, img: ['unit', t], title: UNITS[t].name, text: UNITS[t].role, cost: UNITS[t].cost, stats: UNITS[t], locked: Rules.unit(p, t), badge: twins.reduce((n, x) => n + x.queue.filter((j) => j.id === t).length, 0) || '', run: (ev) => { let r; for (let i = 0; i < (ev?.shiftKey ? 5 : 1); i++) { const q = cmd.train(shortest(), t); r = r?.ok ? r : q; if (!q.ok) break; } return r; } });
+      if (b.type === 'hq' && p.age < MAX_AGE) { const a = AGES[p.age + 1]; out.push({ id: 'age', icon: 'age', cls: 'age', title: `Advance to ${a.name}`, text: `Unlocks ${a.unlocks}. All tanks get tougher.`, cost: a.cost, time: a.time, locked: Rules.age(world, p), run: () => cmd.advanceAge(b) }); }
+      for (const id of b.def.techs ?? []) {
+        const t = TECHS[id]; if (p.techs.has(id) || (t.needs && !p.techs.has(t.needs))) continue;
+        out.push({ id: `tech:${id}`, icon: t.icon, title: t.name, text: t.desc, cost: t.cost, time: t.time, locked: Rules.tech(p, id), run: () => cmd.research(twins.find((x) => !x.queue.length) ?? b, id) });
+      }
+    }
+    out.push({ id: 'scrap', icon: 'scrap', title: b.complete ? 'Demolish' : 'Cancel construction', text: b.complete ? 'Blows it up. No refund.' : 'Returns most of the cost.', slot: 11, run: () => game.confirmScrap(b) });
+    return out;
+  }
+  if (!sel.units.length) return out;
+  if (sel.dozers.length && !sel.army.length) {
+    for (const t of BUILD_MENU) { const d = BUILDINGS[t]; out.push({ id: `build:${t}`, img: ['building', t], title: d.name, text: d.role, cost: d.cost, time: d.time, locked: Rules.building(p, t), on: game.input?.placing === t, run: () => { if (!p.canAfford(d.cost)) return { ok: false, reason: `Not enough ${p.shortOf(d.cost)}`, short: p.shortOf(d.cost) }; game.input.startPlacing(t); return { ok: true }; } }); }
+    out.push({ id: 'stop', icon: 'stop', title: 'Stop', text: 'Drop everything and wait.', run: () => cmd.stop(sel.units) });
+    return out;
+  }
+  const mode = game.input?.mode;
+  out.push({ id: 'attackMove', icon: 'attack', title: 'Attack-move', text: 'Advance to a point and destroy anything on the way. Then click the ground.', on: mode === 'attackMove', run: () => { game.input.arm('attackMove'); return { ok: true }; } });
+  out.push({ id: 'patrol', icon: 'patrol', title: 'Patrol', text: 'Drive back and forth between here and a point.', on: mode === 'patrol', run: () => { game.input.arm('patrol'); return { ok: true }; } });
+  out.push({ id: 'hold', icon: 'hold', title: 'Hold position', text: 'Fire at what comes in range but never chase.', on: sel.army.length > 0 && sel.army.every((u) => u.order?.name === 'hold'), run: () => cmd.hold(sel.units) });
+  out.push({ id: 'stop', icon: 'stop', title: 'Stop', text: 'Cancel orders and stand guard.', run: () => cmd.stop(sel.units) });
+  out.push({ id: 'scrap', icon: 'scrap', title: 'Scuttle', text: 'Destroys the selected tanks. Frees up the tank limit.', slot: 11, run: () => game.confirmScrap(...sel.units) });
+  return out;
+}

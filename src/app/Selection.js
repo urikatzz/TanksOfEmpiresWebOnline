@@ -1,0 +1,20 @@
+/** What the player currently has selected, plus numbered control groups. */
+export class Selection {
+  constructor(world, me) { this.world = world; this.me = me; this.items = []; this.groups = new Map(); this.version = 0; }
+  set(list) { this.items = [...new Set(list)]; this.version++; }
+  add(list) { this.set([...this.items.filter((e) => e.owner === this.me && e.kind === 'unit'), ...list]); }
+  toggle(e) { this.items.includes(e) ? this.set(this.items.filter((x) => x !== e)) : this.add([e]); }
+  clear() { if (this.items.length) this.set([]); }
+  /** Drops the dead. Call once per frame. */
+  prune() { if (this.items.some((e) => !e.alive)) this.set(this.items.filter((e) => e.alive)); }
+  has(e) { return this.items.includes(e); }
+  get units() { return this.items.filter((e) => e.kind === 'unit' && e.owner === this.me); }
+  get dozers() { return this.units.filter((u) => u.def.worker); }
+  get army() { return this.units.filter((u) => u.weapon); }
+  /** The single own building in focus, if any. */
+  get building() { const b = this.items[0]; return b?.kind === 'building' && b.owner === this.me ? b : null; }
+  get buildings() { return this.items.filter((e) => e.kind === 'building' && e.owner === this.me); }
+  save(n) { this.groups.set(n, this.items.filter((e) => e.owner === this.me)); }
+  recall(n) { const g = (this.groups.get(n) ?? []).filter((e) => e.alive); this.groups.set(n, g); if (g.length) this.set(g); return g; }
+  groupOf(e) { for (const [n, g] of this.groups) if (g.includes(e)) return n; return null; }
+}

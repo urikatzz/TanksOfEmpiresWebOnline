@@ -1,0 +1,151 @@
+import * as THREE from 'three';
+import { BUILDINGS } from '../core/config.js';
+import { actionsFor, HOTKEYS } from './Actions.js';
+
+const EDGE = 6, CURSORS = {
+  normal: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cpath d='M3 2l19 9-8 3-3 9z' fill='%23f1e7c9' stroke='%231e251a' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E\") 3 2, default",
+  attack: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cg fill='none' stroke='%231e251a' stroke-width='5'%3E%3Ccircle cx='16' cy='16' r='9'/%3E%3Cpath d='M16 1v10M16 21v10M1 16h10M21 16h10'/%3E%3C/g%3E%3Cg fill='none' stroke='%23ff5a40' stroke-width='2.500'%3E%3Ccircle cx='16' cy='16' r='9'/%3E%3Cpath d='M16 2v9M16 21v9M2 16h9M21 16h9'/%3E%3C/g%3E%3C/svg%3E\") 16 16, crosshair",
+  work: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 24 24'%3E%3Cpath d='M21 6.500a5.500 5.500 0 0 1-7.400 5.200L7 18.300A2.300 2.300 0 0 1 3.700 15l6.600-6.600A5.500 5.500 0 0 1 17.500 1L14 4.500l1 3.500 3.500 1z' fill='%23f0c060' stroke='%231e251a' stroke-width='1.500'/%3E%3C/svg%3E\") 6 26, pointer",
+};
+
+/** Mouse, touch and keyboard. Translates gestures into selections and world.commands calls. */
+export class Input {
+  constructor(game, surface) {
+    this.game = game; this.el = surface; this.keys = new Set(); this.mode = null; this.placing = null; this.box = null; this.mouse = { x: innerWidth / 2, y: innerHeight / 2, inside: false }; this.touches = new Map(); this.box3 = new THREE.Box3(); this.hit = new THREE.Vector3(); this.lastTap = { t: 0 };
+    this.off = []; const on = (t, e, f, o) => { t.addEventListener(e, f, o); this.off.push(() => t.removeEventListener(e, f, o)); };
+    on(surface, 'pointerdown', (e) => this.down(e)); on(window, 'pointermove', (e) => this.move(e)); on(window, 'pointerup', (e) => this.up(e)); on(window, 'pointercancel', (e) => this.touches.delete(e.pointerId));
+    on(surface, 'wheel', (e) => { e.preventDefault(); this.view.rig.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.012 : 0.0035))); }, { passive: false });
+    on(window, 'contextmenu', (e) => e.preventDefault()); on(window, 'keydown', (e) => this.key(e)); on(window, 'keyup', (e) => this.keys.delete(e.key.toLowerCase())); on(window, 'blur', () => { this.keys.clear(); this.mouse.inside = false; }); on(document, 'pointerleave', () => { this.mouse.inside = false; });
+  }
+  dispose() { this.off.forEach((f) => f()); this.el.style.cursor = ''; }
+  get view() { return this.game.view; }
+  get sel() { return this.game.selection; }
+
+  ndc(x, y) { return [(x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1]; }
+  ground(x, y) { return this.view.pickGround(...this.ndc(x, y)); }
+
+  /** Entity under the pointer: tanks first, then buildings, then resources. */
+  pick(x, y, resources = true) {
+    const { view, game } = this, w = game.world, s = {}; let best = null, bd = Infinity; const scale = (innerHeight / view.rig.d) * 0.9;
+    for (const u of w.units) { if (!view.sees(u)) continue; const c = view.centre(u); view.project(...c, s); const d = Math.hypot(s.x - x, s.y - y), r = Math.max(16, u.radius * scale * 1.5); if (d < r && d - (u.owner === game.me ? 0 : 4) < bd) { bd = d; best = u; } }
+    if (best) return best;
+    view.ray.setFromCamera({ x: this.ndc(x, y)[0], y: this.ndc(x, y)[1] }, view.stage.camera); const ray = view.ray.ray, test = (e, h, y0, pad = 0) => { this.box3.min.set(e.cx + pad, y0, e.cz + pad); this.box3.max.set(e.cx + e.size - pad, y0 + h, e.cz + e.size - pad); return ray.intersectBox(this.box3, this.hit) ? this.hit.distanceToSquared(ray.origin) : Infinity; };
+    for (const b of w.buildings) { if (!view.sees(b)) continue; const d = test(b, b.size * 0.62 + 0.4, view.buildings.views.get(b.id)?.y ?? 0, 0.15); if (d < bd) { bd = d; best = b; } }
+    if (best || !resources) return best;
+    for (const n of w.nodes) { if (n.derrick || !w.vision.isExplored(game.me, n.x, n.z)) continue; const d = test(n, n.type === 'tree' ? 1.7 : n.type === 'ore' ? 0.8 : 0.25, w.map.heightAt(n.x, n.z)); if (d < bd) { bd = d; best = n; } }
+    return best;
+  }
+
+  /* ---- modes ---- */
+  startPlacing(type) { this.placing = type; this.mode = null; this.game.hud.refresh(); }
+  arm(mode) { this.mode = mode; this.placing = null; this.game.hud.refresh(); }
+  cancel() { const had = this.placing || this.mode; this.placing = this.mode = null; this.view.setGhost(null); this.game.hud.refresh(); return had; }
+  /** Footprint corner for the building being placed, snapped to seeps for Derricks. */
+  siteAt(p) {
+    const size = BUILDINGS[this.placing].size; let cx = Math.round(p.x - size / 2), cz = Math.round(p.z - size / 2);
+    if (BUILDINGS[this.placing].onVent) { let bd = 9; for (const n of this.game.world.nodes) if (n.type === 'vent') { const d = Math.hypot(n.x - p.x, n.z - p.z); if (d < Math.min(bd, 3.5)) { bd = d; cx = n.cx; cz = n.cz; } } }
+    return { cx, cz };
+  }
+
+  /* ---- pointer ---- */
+  down(e) {
+    this.game.sound.unlock(); this.mouse.x = e.clientX; this.mouse.y = e.clientY; document.activeElement?.blur?.();
+    if (e.pointerType === 'touch') { this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false }); return; }
+    if (e.button === 1) { this.drag = { x: e.clientX, y: e.clientY }; e.preventDefault(); return; }
+    const right = e.button === 2 || (e.button === 0 && e.ctrlKey);
+    if (right) { if (!this.cancel()) this.command(e.clientX, e.clientY, e.shiftKey); return; }
+    if (e.button !== 0) return;
+    if (this.placing) { this.place(e.clientX, e.clientY, e.shiftKey); return; }
+    if (this.mode) { this.targeted(e.clientX, e.clientY, e.shiftKey); return; }
+    this.box = { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, live: false };
+  }
+  move(e) {
+    this.mouse.x = e.clientX; this.mouse.y = e.clientY; this.mouse.inside = e.pointerType !== 'touch';
+    const t = this.touches.get(e.pointerId);
+    if (t) {
+      const px = t.x, py = t.y; t.x = e.clientX; t.y = e.clientY; if (Math.hypot(t.x - t.sx, t.y - t.sy) > 9) t.moved = true;
+      if (this.touches.size === 1 && t.moved) { const a = this.ground(px, py), b = this.ground(t.x, t.y); this.view.rig.jump(this.view.rig.gx + a.x - b.x, this.view.rig.gz + a.z - b.z); }
+      else if (this.touches.size === 2) { const [a, b] = [...this.touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (this.pinch) this.view.rig.zoom(this.pinch / d); this.pinch = d; a.moved = b.moved = true; }
+      return;
+    }
+    if (this.drag) { const a = this.ground(this.drag.x, this.drag.y), b = this.ground(e.clientX, e.clientY), r = this.view.rig; r.jump(r.gx + a.x - b.x, r.gz + a.z - b.z); this.drag = { x: e.clientX, y: e.clientY }; }
+    if (this.box) { this.box.x1 = e.clientX; this.box.y1 = e.clientY; if (Math.hypot(this.box.x1 - this.box.x0, this.box.y1 - this.box.y0) > 7) this.box.live = true; }
+  }
+  up(e) {
+    const t = this.touches.get(e.pointerId);
+    if (t) { this.touches.delete(e.pointerId); this.pinch = null; if (!t.moved) this.tap(t.x, t.y); return; }
+    if (e.button === 1) this.drag = null;
+    if (e.button !== 0 || !this.box) return;
+    const b = this.box; this.box = null; if (b.live) this.boxSelect(b, e.shiftKey); else this.click(e.clientX, e.clientY, e.shiftKey);
+  }
+  /** Touch has one button: tap own things to select them, anything else to give an order. */
+  tap(x, y) {
+    if (this.placing) { this.place(x, y, false); return; } if (this.mode) { this.targeted(x, y, false); return; }
+    const e = this.pick(x, y); if ((e && e.owner === this.game.me && !(this.sel.dozers.length && e.kind === 'building' && (!e.complete || e.hp < e.maxHp))) || !this.sel.units.length) this.click(x, y, false); else this.command(x, y, false);
+  }
+
+  click(x, y, shift) {
+    const e = this.pick(x, y), { me, world } = this.game, now = performance.now(), dbl = now - this.lastTap.t < 330 && this.lastTap.e === e && e; this.lastTap = { t: now, e };
+    if (!e) { if (!shift) this.sel.clear(); return; }
+    if (dbl && e.owner === me) { const s = {}, same = world[e.kind === 'unit' ? 'units' : 'buildings'].filter((u) => u.owner === me && u.type === e.type && (this.view.project(u.x, 0.5, u.z, s), s.on)); this.sel.set(same); }
+    else if (shift && e.owner === me && e.kind === 'unit') this.sel.toggle(e); else this.sel.set([e]);
+    this.game.sound.ui('select');
+  }
+  boxSelect(b, shift) {
+    const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1), y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1), s = {}, inside = (e) => { this.view.project(...this.view.centre(e), s); return s.x > x0 && s.x < x1 && s.y > y0 && s.y < y1; };
+    let list = this.game.world.units.filter((u) => u.owner === this.game.me && inside(u));
+    // Mixed boxes keep whichever is the majority: no Dozers dragged into battle, no stray Scout in a work crew.
+    const armed = list.filter((u) => u.weapon); if (armed.length && armed.length < list.length) list = armed.length * 2 > list.length ? armed : list.filter((u) => !u.weapon);
+    if (!list.length) { const h = this.game.world.buildings.filter((q) => q.owner === this.game.me && inside(q)); if (h.length) list = h.filter((q) => q.type === h[0].type); }
+    if (!list.length) { if (!shift) this.sel.clear(); return; } if (shift) this.sel.add(list); else this.sel.set(list); this.game.sound.ui('select');
+  }
+
+  place(x, y, again) {
+    const { world, me, hud, sound } = this.game, { cx, cz } = this.siteAt(this.ground(x, y)), r = world.commands.build(this.sel.dozers, this.placing, cx, cz, again);
+    if (!r.ok) { hud.refuse(r); return; } sound.ui('place'); if (!again || !world.players[me].canAfford(BUILDINGS[this.placing].cost)) this.cancel();
+  }
+  targeted(x, y, append) {
+    const { world, sound, view } = this.game, p = this.ground(x, y), units = this.sel.units, t = this.pick(x, y, false);
+    if (this.mode === 'attackMove') { if (t && t.owner !== this.game.me) world.commands.attack(units, t, append); else world.commands.attackMove(units, p.x, p.z, append); } else world.commands.patrol(units, p.x, p.z);
+    view.markers.ping(p.x, p.z, 0xff5a40); sound.ui('order'); if (!append) this.cancel();
+  }
+
+  /** Right click: the obvious thing for this target. */
+  command(x, y, append, at = null) {
+    const { world, me, sound, view, hud } = this.game, c = world.commands, sel = this.sel, p = at ?? this.ground(x, y), t = at ? null : this.pick(x, y), units = sel.units;
+    if (!units.length) { if (sel.buildings.some((b) => b.def.trains)) { for (const b of sel.buildings) c.setRally(b, p.x, p.z, t); view.markers.ping(p.x, p.z, 0xe2ad45); sound.ui('order'); } return; }
+    const { dozers, army } = sel; let color = 0x8fdf7a;
+    if (t && t.kind !== 'node' && t.owner !== me) { c.attack(army, t, append); if (dozers.length) c.move(dozers, p.x, p.z, append); color = 0xff5a40; }
+    else if (t?.kind === 'node' && dozers.length) {
+      if (t.type === 'vent') { const r = c.build(dozers, 'derrick', t.cx, t.cz, append); if (!r.ok) { hud.refuse(r); return; } sound.ui('place'); } else c.gather(dozers, t, append);
+      if (army.length) c.move(army, p.x, p.z, append); color = 0xe2ad45;
+    } else if (t && t.owner === me && dozers.length && (t.kind === 'building' ? !t.complete || t.hp < t.maxHp : t.hp < t.maxHp && !sel.has(t))) { c.service(dozers, t, append); if (army.length) c.move(army, p.x, p.z, append); color = 0xe2ad45; }
+    else c.move(units, p.x, p.z, append);
+    view.markers.ping(t?.kind === 'node' || t?.kind === 'building' ? t.x : p.x, t?.kind === 'node' || t?.kind === 'building' ? t.z : p.z, color); sound.ui('order');
+  }
+
+  /* ---- keyboard ---- */
+  key(e) {
+    const g = this.game, k = e.key.toLowerCase(); if (e.metaKey || e.altKey || g.modal) { if (k === 'escape' && g.modal) g.closeDialog(); return; }
+    this.keys.add(k); g.sound.unlock();
+    if (/^[0-9]$/.test(e.key) || /^Digit\d$/.test(e.code)) { const n = +e.code.slice(-1); e.preventDefault(); if (e.shiftKey || e.ctrlKey) { this.sel.save(n); g.hud.toast(`Group ${n} set`); } else { const l = this.sel.recall(n); if (l.length && this.lastGroup === n && performance.now() - this.groupAt < 350) this.view.rig.glide(l[0].x, l[0].z); this.lastGroup = n; this.groupAt = performance.now(); } return; }
+    if (e.ctrlKey || e.repeat) return;
+    const quick = { escape: () => { if (!this.cancel()) { if (this.sel.items.length) this.sel.clear(); else g.pauseMenu(); } }, p: () => g.togglePause(), h: () => g.goHome(), ' ': () => g.goAlert(), '.': () => g.nextIdle(), tab: () => g.nextIdle(), u: () => g.selectArmy(), m: () => g.toggleMute(), delete: () => { if (this.sel.items.length) g.confirmScrap(...this.sel.items.filter((x) => x.owner === g.me)); }, '+': () => g.setSpeed(1), '=': () => g.setSpeed(1), '-': () => g.setSpeed(-1), f1: () => g.help() };
+    if (quick[k]) { e.preventDefault(); quick[k](); return; }
+    const i = HOTKEYS.indexOf(k); if (i >= 0) { const a = g.hud.slots(actionsFor(g))[i]; if (a) g.hud.trigger(a, e); }
+  }
+
+  update(dt) {
+    const { view, mouse, keys } = this, rig = view.rig, v = rig.gd * 0.95 * dt; let r = 0, u = 0; const on = (...k) => k.some((q) => keys.has(q));
+    if (on('d', 'arrowright')) r++; if (on('a', 'arrowleft')) r--; if (on('w', 'arrowup')) u++; if (on('s', 'arrowdown')) u--;
+    if (mouse.inside && !this.game.modal && !this.box?.live) { if (mouse.x < EDGE) r--; else if (mouse.x > innerWidth - EDGE) r++; if (mouse.y < EDGE) u++; else if (mouse.y > innerHeight - EDGE) u--; }
+    if (r || u) { const n = Math.hypot(r, u); rig.pan((r / n) * v, (u / n) * v * 1.2); }
+    if (this.placing) { const { cx, cz } = this.siteAt(this.ground(mouse.x, mouse.y)); if (!this.sel.dozers.length) this.cancel(); else view.setGhost(this.placing, cx, cz, !this.game.world.commands.placementError(this.placing, this.game.me, cx, cz)); }
+    this.hoverTimer = (this.hoverTimer ?? 0) - dt; if (this.hoverTimer <= 0) { this.hoverTimer = 0.07; this.hover(); }
+  }
+  hover() {
+    if (this.touches.size) return; const over = document.elementFromPoint(this.mouse.x, this.mouse.y) === this.el, t = over && !this.placing ? this.pick(this.mouse.x, this.mouse.y) : null; this.hovered = t; let c = 'normal';
+    if (this.mode) c = 'attack'; else if (t && this.sel.units.length) { if (t.kind !== 'node' && t.owner !== this.game.me && this.sel.army.length) c = 'attack'; else if (this.sel.dozers.length && (t.kind === 'node' || (t.owner === this.game.me && t.hp < t.maxHp))) c = 'work'; }
+    if (c !== this.cursor) { this.cursor = c; this.el.style.cursor = CURSORS[c]; }
+  }
+}

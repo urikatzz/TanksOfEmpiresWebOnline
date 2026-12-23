@@ -1,0 +1,134 @@
+import { RANKS } from '../config.js';
+import { edgeDistance } from '../Entities.js';
+import { angleDelta, headingTo, turnToward } from '../math.js';
+
+const TURRET_TURN = 3.8;
+
+/** Aiming, firing, projectiles in flight and damage. */
+export class WeaponSystem {
+  constructor(world) { this.world = world; this.projectiles = []; }
+
+  update(dt) {
+    const w = this.world;
+    for (const u of w.units) if (u.weapon) this.operate(u, dt);
+    for (const b of w.buildings) if (b.weapon && b.complete) this.operate(b, dt);
+    this.fly(dt);
+  }
+
+  operate(e, dt) {
+    const w = this.world, g = e.weapon;
+    g.prevAim = g.aim;
+    g.cooldown -= dt;
+    let t = this.usable(e, g.forcedId) || this.usable(e, g.targetId);
+    if ((g.scan -= dt) <= 0) {
+      g.scan = 0.4;
+      if (!t || (!g.forcedId && t.kind === 'building')) t = this.findTarget(e, e.range) ?? t;
+    }
+    g.targetId = t ? t.id : 0;
+    const fixed = !g.turreted; // casemates have to point the whole hull
+    if (!t) {
+      if (fixed) g.aim = e.heading;
+      else if (e.kind === 'unit') g.aim = turnToward(g.aim, e.heading, TURRET_TURN * 0.4 * dt);
+      if (fixed && e.order?.name !== 'gather') e.face = null;
+      return;
+    }
+    const want = headingTo(t.x - e.x, t.z - e.z);
+    if (fixed) {
+      if (e.mover.busy) { g.aim = e.heading; return; }
+      e.face = want; g.aim = e.heading;
+    } else g.aim = turnToward(g.aim, want, TURRET_TURN * dt);
+    if (g.cooldown <= 0 && Math.abs(angleDelta(g.aim, want)) < 0.14) { g.cooldown = g.def.reload * (0.94 + w.rng.next() * 0.12); this.fire(e, t); }
+  }
+
+  /** The target if it is still alive, visible and inside the firing band. */
+  usable(e, id) {
+    if (!id) return null;
+    const t = this.world.get(id);
+    if (!t || t.owner === e.owner || !this.world.vision.canSee(e.owner, t)) return null;
+    const d = edgeDistance(e.x, e.z, t) - (e.kind === 'building' ? e.radius * 0.5 : 0);
+    return d <= e.range && d >= e.weapon.def.minRange ? t : null;
+  }
+
+  /** Picks the most sensible enemy within `radius`: close, armed, and weak to this gun. */
+  findTarget(e, radius) {
+    const w = this.world, def = e.weapon.def, reach = radius + (e.kind === 'building' ? e.radius * 0.5 : 0);
+    let best = null, score = Infinity;
+    const consider = (t, bias) => {
+      const d = edgeDistance(e.x, e.z, t);
+      if (d > reach || d < def.minRange || !w.vision.canSee(e.owner, t)) return;
+      const s = d + bias - (def.bonus[armorOf(t)] - 1) * 3;
+      if (s < score) { score = s; best = t; }
+    };
+    w.movement.hash.query(e.x, e.z, reach + 1, (t) => { if (t.owner !== e.owner && t.alive) consider(t, t.weapon ? 0 : 2.5); });
+    for (const b of w.buildings) if (b.owner !== e.owner) consider(b, b.weapon && b.complete ? 2 : 9);
+    return best;
+  }
+
+  fire(e, t) {
+    const w = this.world, d = e.weapon.def, dist = Math.hypot(t.x - e.x, t.z - e.z);
+    w.events.emit('fire', { shooter: e, target: t, kind: d.kind });
+    if (d.kind === 'flame') { this.splash(t.x, t.z, d.splash, d, e, t); w.damage(t, this.amount(e, d, t), e); return; }
+    if (d.kind === 'tesla') { this.chain(e, t, d); return; }
+    const barrels = d.barrels ?? 1;
+    for (let i = 0; i < barrels; i++) {
+      let tx = t.x, tz = t.z;
+      const time = dist / d.speed;
+      if (d.kind === 'arc') {
+        // Lead moving targets a little, then scatter: great against buildings, unreliable against tanks.
+        if (t.kind === 'unit') { tx += Math.sin(t.heading) * t.mover.speed * time * 0.6; tz += Math.cos(t.heading) * t.mover.speed * time * 0.6; }
+        tx += (w.rng.next() - 0.5) * 1.3; tz += (w.rng.next() - 0.5) * 1.3;
+      }
+      this.projectiles.push({ kind: d.kind, sx: e.x, sz: e.z, tx, tz, targetId: t.id, shooter: e, def: d, t: -i * 0.12, time: Math.max(0.06, time), side: barrels > 1 ? i * 2 - 1 : 0, dead: false });
+    }
+  }
+
+  fly(dt) {
+    const w = this.world;
+    for (const p of this.projectiles) {
+      p.t += dt;
+      const t = w.get(p.targetId);
+      if (p.kind === 'shell' && t) { p.tx = t.x; p.tz = t.z; }
+      if (p.t < p.time) continue;
+      p.dead = true;
+      w.events.emit('impact', { x: p.tx, z: p.tz, kind: p.kind, splash: p.def.splash, target: t });
+      if (p.kind === 'shell') { if (t) w.damage(t, this.amount(p.shooter, p.def, t), p.shooter); if (p.def.splash) this.splash(p.tx, p.tz, p.def.splash, p.def, p.shooter, t); }
+      else this.splash(p.tx, p.tz, p.def.splash, p.def, p.shooter, null);
+    }
+    this.projectiles = this.projectiles.filter((p) => !p.dead);
+  }
+
+  /** Lightning loses a third of its power with each jump. */
+  chain(e, first, d) {
+    const w = this.world, hit = [first];
+    let from = first, power = 1;
+    const links = [{ from: e, to: first }];
+    for (let i = 1; i < d.chain; i++) {
+      let next = null, best = 3.4;
+      w.movement.hash.query(from.x, from.z, 3.5, (u) => { const q = Math.hypot(u.x - from.x, u.z - from.z); if (u.owner !== e.owner && u.alive && !hit.includes(u) && q < best) { best = q; next = u; } });
+      if (!next) break;
+      links.push({ from, to: next }); hit.push(next); from = next;
+    }
+    w.events.emit('lightning', { shooter: e, links });
+    for (const t of hit) { w.damage(t, this.amount(e, d, t) * power, e); power *= 0.67; }
+  }
+
+  splash(x, z, r, d, shooter, except) {
+    const w = this.world, hits = [];
+    w.movement.hash.query(x, z, r + 1.2, (u) => { if (u.owner !== shooter.owner && u !== except && u.alive && edgeDistance(x, z, u) < r) hits.push(u); });
+    for (const b of w.buildings) if (b.owner !== shooter.owner && b !== except && edgeDistance(x, z, b) < r * 0.6) hits.push(b);
+    for (const t of hits) w.damage(t, this.amount(shooter, d, t) * (except ? 0.45 : 1 - 0.5 * (edgeDistance(x, z, t) / r)), shooter);
+  }
+
+  amount(shooter, def, target) { return def.damage * shooter.damageScale * def.bonus[armorOf(target)]; }
+
+  credit(shooter, target) {
+    const s = shooter.player.stats;
+    if (target.kind === 'unit') s.killed++; else s.razed++;
+    if (shooter.kind !== 'unit' || !shooter.alive) return;
+    shooter.kills += target.kind === 'unit' ? 1 : 2;
+    const rank = RANKS.kills.filter((k) => shooter.kills >= k).length;
+    if (rank > shooter.rank) { shooter.rank = rank; this.world.events.emit('promoted', { unit: shooter }); }
+  }
+}
+
+const armorOf = (t) => (t.kind === 'unit' ? t.def.armor : 'structure');

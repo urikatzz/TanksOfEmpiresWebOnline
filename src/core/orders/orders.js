@@ -1,0 +1,184 @@
+import { HARVEST, REPAIR } from '../config.js';
+import { edgeDistance } from '../Entities.js';
+
+/**
+ * Orders are small strategies: each knows how to carry out one instruction and returns
+ * true from update() when finished. Units simply run whichever order they hold.
+ */
+class Order {
+  start() {}
+  update() { return true; }
+  end() {}
+}
+
+const pointGoal = (x, z) => ({ x0: Math.floor(x), z0: Math.floor(z), x1: Math.floor(x), z1: Math.floor(z), px: x, pz: z });
+const entityGoal = (e) => (e.kind === 'unit' ? pointGoal(e.x, e.z) : e.rect());
+
+/** Drives until within `range` of a target. Returns true once there. */
+function approach(unit, target, range, world) {
+  if (edgeDistance(unit.x, unit.z, target) <= range) { unit.mover.stop(); return true; }
+  const m = unit.mover;
+  const moved = target.kind === 'unit' && m.goal && Math.hypot(m.goal.px - target.x, m.goal.pz - target.z) > 1.4;
+  if (moved || (!m.busy && world.time >= (unit.retryAt ?? 0))) {
+    unit.retryAt = world.time + 0.6; // arriving short of the target should not mean a search every tick
+    world.movement.go(unit, entityGoal(target));
+  }
+  return false;
+}
+
+export class MoveOrder extends Order {
+  constructor(x, z) { super(); this.name = 'move'; this.x = x; this.z = z; }
+  start(u, w) { w.movement.go(u, pointGoal(this.x, this.z)); }
+  update(u) { return !u.mover.busy; }
+  end(u) { u.mover.stop(); }
+}
+
+/** Kills one target, chasing it if needed. A leash {x,z,r} makes guards give up and go home. */
+export class AttackOrder extends Order {
+  constructor(id, leash = null) { super(); this.name = 'attack'; this.id = id; this.leash = leash; }
+  update(u, w) {
+    const t = w.get(this.id);
+    if (!t || !u.weapon || !w.vision.canSee(u.owner, t)) return true;
+    if (this.leash && Math.hypot(u.x - this.leash.x, u.z - this.leash.z) > this.leash.r) return true;
+    u.weapon.forcedId = t.id;
+    const d = edgeDistance(u.x, u.z, t);
+    if (d < u.weapon.def.minRange) {
+      // Too close for artillery: back off directly away from the target.
+      if (!u.mover.busy) {
+        const k = (u.weapon.def.minRange + 1.5) / Math.max(0.1, Math.hypot(u.x - t.x, u.z - t.z));
+        w.movement.go(u, pointGoal(t.x + (u.x - t.x) * k, t.z + (u.z - t.z) * k));
+      }
+      return false;
+    }
+    if (d <= u.range * 0.96) u.mover.stop(); else approach(u, t, u.range * 0.92, w);
+    return false;
+  }
+  end(u) { u.mover.stop(); if (u.weapon) u.weapon.forcedId = 0; }
+}
+
+/** Advances to a point, stopping to destroy anything hostile on the way. */
+export class AttackMoveOrder extends Order {
+  constructor(x, z) { super(); this.name = 'attackMove'; this.x = x; this.z = z; this.fight = null; this.scan = 0; }
+  start(u, w) { w.movement.go(u, pointGoal(this.x, this.z)); }
+  update(u, w, dt) {
+    if (this.fight) {
+      if (!this.fight.update(u, w)) {
+        // Re-evaluate now and then so nobody chases a scout across the map.
+        if ((this.scan -= dt) > 0) return false;
+        this.scan = 1;
+        const better = w.weapons.findTarget(u, u.range + 2.5);
+        if (better) { if (better.id !== this.fight.id) { this.fight.end(u); this.fight = new AttackOrder(better.id); } return false; }
+      }
+      this.fight.end(u); this.fight = null;
+      this.start(u, w);
+      return false;
+    }
+    if (u.weapon && (this.scan -= dt) <= 0) {
+      this.scan = 0.35;
+      const t = w.weapons.findTarget(u, u.range + 2.5);
+      if (t) { this.fight = new AttackOrder(t.id); this.scan = 1; return false; }
+    }
+    return !u.mover.busy;
+  }
+  end(u) { this.fight?.end(u); u.mover.stop(); }
+}
+
+export class PatrolOrder extends Order {
+  constructor(ax, az, bx, bz) { super(); this.name = 'patrol'; this.legs = [[bx, bz], [ax, az]]; this.i = 0; }
+  update(u, w, dt) {
+    if (!this.leg) { this.leg = new AttackMoveOrder(...this.legs[this.i]); this.leg.start(u, w); }
+    if (this.leg.update(u, w, dt)) { this.leg.end(u); this.leg = null; this.i ^= 1; }
+    return false;
+  }
+  end(u) { this.leg?.end(u); }
+}
+
+/** Stand fast: shoot what comes into range, never move. */
+export class HoldOrder extends Order {
+  constructor() { super(); this.name = 'hold'; }
+  start(u) { u.mover.stop(); }
+  update() { return false; }
+}
+
+/** Shuttle between a deposit and the nearest drop-off until the area is stripped. */
+export class GatherOrder extends Order {
+  constructor(node) { super(); this.name = 'gather'; this.type = node.type; this.id = node.id; this.x = node.x; this.z = node.z; this.phase = 'go'; }
+  start(u, w) {
+    const res = w.get(this.id)?.def.resource;
+    if (res && u.cargo.resource !== res) u.cargo = { resource: res, amount: 0 };
+    if (u.cargo.amount >= this.capacity(u)) this.phase = 'return';
+    this.claim(u, w);
+  }
+  capacity(u) { return HARVEST.capacity * u.player.mods.capacity; }
+  claim(u, w) {
+    let n = w.get(this.id);
+    const walledIn = n && !u.mover.busy && this.phase === 'go' && !w.nav.touches(w.nav.regionAt(u.x, u.z), n.rect());
+    if (!n || walledIn || (n.workers.size >= n.def.workers && !n.workers.has(u.id))) n = w.economy.nearestNode(this.type, this.x, this.z, 16, u);
+    if (!n) return null;
+    if (n.id !== this.id) w.get(this.id)?.workers.delete(u.id);
+    n.workers.add(u.id);
+    this.id = n.id; this.x = n.x; this.z = n.z;
+    u.lastNode = { type: this.type, x: n.x, z: n.z };
+    return n;
+  }
+  update(u, w, dt) {
+    if (this.phase === 'return') {
+      const drop = w.economy.nearestDropoff(u);
+      if (!drop) { u.mover.stop(); return false; }
+      if (!approach(u, drop, HARVEST.reach, w)) return false;
+      if (u.cargo.amount > 0) {
+        u.player.earn(u.cargo.resource, u.cargo.amount);
+        w.events.emit('deposit', { unit: u, resource: u.cargo.resource, amount: u.cargo.amount });
+        u.cargo.amount = 0;
+      }
+      this.phase = 'go';
+      return false;
+    }
+    const n = this.claim(u, w);
+    if (!n) {
+      if (u.cargo.amount > 0 && !this.last) { this.last = true; this.phase = 'return'; return false; }
+      return true;
+    }
+    if (!approach(u, n, HARVEST.reach, w)) { this.phase = 'go'; return false; }
+    this.phase = 'work';
+    u.face = Math.atan2(n.x - u.x, n.z - u.z);
+    const take = Math.min(n.amount, HARVEST.rate * u.player.mods.harvest * dt);
+    n.amount -= take; u.cargo.amount += take;
+    if (n.amount <= 0) w.remove(n);
+    if (u.cargo.amount >= this.capacity(u)) this.phase = 'return';
+    return false;
+  }
+  end(u, w) { w.get(this.id)?.workers.delete(u.id); u.mover.stop(); u.face = null; }
+}
+
+/** Finish a foundation, or repair something friendly that is damaged. */
+export class ServiceOrder extends Order {
+  constructor(id) { super(); this.name = 'service'; this.id = id; }
+  start(u, w) { const t = w.get(this.id); this.building = !!t && t.kind === 'building' && !t.complete; }
+  update(u, w, dt) {
+    const t = w.get(this.id);
+    this.working = false;
+    if (!t) return true;
+    if (this.building && t.complete) return true;
+    if (!this.building && t.hp >= t.maxHp) return true;
+    if (!approach(u, t, t.kind === 'unit' ? 1.1 : HARVEST.reach, w)) return false;
+    this.working = true;
+    u.face = Math.atan2(t.x - u.x, t.z - u.z);
+    if (this.building) { w.economy.construct(t, dt); return false; }
+    const hp = Math.min(REPAIR.hpPerSecond * dt, t.maxHp - t.hp), steel = hp * REPAIR.steelPerHp;
+    if (u.player.res.steel < steel) return false;
+    u.player.res.steel -= steel; t.hp += hp;
+    return false;
+  }
+  end(u, w) {
+    u.mover.stop(); u.face = null;
+    if (!this.building || u.queue.length) return;
+    // Nobody likes an idle Dozer: work next to a new drop-off, otherwise resume the old job.
+    const t = w.get(this.id);
+    if (!t?.complete) return;
+    let node = null;
+    if (t.def.dropoff) node = w.economy.nearestNode(null, t.x, t.z, 9, u);
+    if (!node && u.lastNode) node = w.economy.nearestNode(u.lastNode.type, u.lastNode.x, u.lastNode.z, 16, u);
+    if (node) u.queue.push(new GatherOrder(node));
+  }
+}

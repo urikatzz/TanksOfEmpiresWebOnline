@@ -1,0 +1,99 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { clamp } from '../core/math.js';
+
+const QUALITY = {
+  high: { ratio: 2, shadow: 3072, bloom: true, samples: 4 },
+  medium: { ratio: 1.25, shadow: 2048, bloom: true, samples: 2 },
+  low: { ratio: 1, shadow: 1024, bloom: false, samples: 0 },
+};
+
+/** Final colour grade: gentle contrast, warm highlights, soft vignette. */
+const Grade = {
+  uniforms: { tDiffuse: { value: null }, uHurt: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uHurt; varying vec2 vUv;
+    void main(){ vec3 c=texture2D(tDiffuse,vUv).rgb; float l=dot(c,vec3(.3,.59,.11));
+      c=mix(vec3(l),c,1.1); c=mix(c,c*c*(3.-2.*c),.22); c*=mix(vec3(.96,.99,1.04),vec3(1.03,1.,.96),smoothstep(.15,.8,l));
+      vec2 q=vUv-.5; float v=smoothstep(.95,.35,length(q*vec2(1.05,1.15))); c*=mix(.76,1.,v); c=mix(c,vec3(.75,.1,.05),uHurt*(1.-v)*.5);
+      gl_FragColor=vec4(c,1.); }`,
+};
+
+/** Renderer, lights and post-processing. Knows nothing about tanks. */
+export class Stage {
+  constructor(canvas) {
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.92;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(32, 1, 1, 260);
+    this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.035;
+    this.sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1);
+    this.scene.add(this.sun, this.sun.target, this.sky);
+    this.dir = new THREE.Vector3(-0.6, 0.85, 0.3).normalize();
+    this.makeEnvironment();
+    this.setQuality('high');
+  }
+
+  /** A tiny painted sky, prefiltered so metal has something to reflect. */
+  makeEnvironment() {
+    const s = new THREE.Scene();
+    s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide,
+      vertexShader: 'varying vec3 p; void main(){ p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: 'varying vec3 p; void main(){ vec3 d=normalize(p); vec3 c=mix(vec3(.30,.27,.22),vec3(.95,.86,.72),smoothstep(-.25,.08,d.y)); c=mix(c,vec3(.28,.46,.75),smoothstep(.05,.8,d.y)); c+=vec3(6.,4.8,3.2)*pow(max(dot(d,normalize(vec3(-.6,.75,.3))),0.),60.); gl_FragColor=vec4(c,1.); }' })));
+    const pm = new THREE.PMREMGenerator(this.renderer); this.scene.environment = pm.fromScene(s, 0.03).texture; this.scene.environmentIntensity = 0.42; pm.dispose();
+  }
+
+  setMood(b) {
+    this.sun.color.set(b.sun); this.sun.intensity = b.sunPower; this.sky.color.set(b.sky); this.sky.groundColor.set(b.bounce); this.sky.intensity = b.fill;
+    this.dir.set(...b.sunDir).normalize(); this.scene.background = new THREE.Color(b.fog);
+  }
+
+  setQuality(name) {
+    this.quality = name; const q = QUALITY[name];
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.ratio));
+    this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null;
+    this.composer?.dispose();
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q.samples });
+    this.composer = new EffectComposer(this.renderer, rt); this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    if (q.bloom) { this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.34, 0.5, 1.0); this.composer.addPass(this.bloom); }
+    this.composer.addPass(new OutputPass()); this.grade = new ShaderPass(Grade); this.composer.addPass(this.grade);
+    if (this.w) this.resize(this.w, this.h);
+  }
+
+  resize(w, h) { this.w = w; this.h = h; this.renderer.setSize(w, h, false); this.composer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+
+  /** Keeps the shadow frustum tight around what the camera can see, snapped to whole texels. */
+  aimSun(x, z, reach) {
+    const s = this.sun.shadow, c = s.camera, r = clamp(reach, 14, 60);
+    if (Math.abs((this.reach ?? 0) - r) > 1.5) { this.reach = r; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 150; c.updateProjectionMatrix(); }
+    const step = (this.reach * 2) / s.mapSize.x * 8; x = Math.round(x / step) * step; z = Math.round(z / step) * step;
+    this.sun.target.position.set(x, 0, z); this.sun.position.set(x, 0, z).addScaledVector(this.dir, 75); this.sun.target.updateMatrixWorld();
+  }
+  render(hurt = 0) { this.grade.uniforms.uHurt.value = hurt; this.composer.render(); }
+}
+
+/** RTS camera: fixed diagonal heading, smooth pan and zoom, light shake. */
+export class CameraRig {
+  constructor(camera, map) { this.camera = camera; this.map = map; this.x = this.gx = map.size / 2; this.z = this.gz = map.size / 2; this.d = this.gd = 34; this.shake = 0; this.y = 0; this.yaw = Math.PI / 4; this.min = 13; this.max = 62; }
+  jump(x, z, d = this.gd) { this.x = this.gx = x; this.z = this.gz = z; this.d = this.gd = d; this.clampGoal(); }
+  glide(x, z) { this.gx = x; this.gz = z; this.clampGoal(); }
+  /** Pan in screen space: right and up. */
+  pan(r, u) { const c = Math.cos(this.yaw), s = Math.sin(this.yaw); this.gx += r * c - u * s; this.gz += -r * s - u * c; this.clampGoal(); }
+  zoom(f) { this.gd = clamp(this.gd * f, this.min, this.max); }
+  clampGoal() { const S = this.map.size; this.gx = clamp(this.gx, 1, S - 1); this.gz = clamp(this.gz, 1, S - 1); }
+  get pitch() { return 0.8 + 0.2 * clamp((this.d - this.min) / (this.max - this.min), 0, 1); }
+  update(dt) {
+    const k = 1 - Math.exp(-dt * 11); this.x += (this.gx - this.x) * k; this.z += (this.gz - this.z) * k; this.d += (this.gd - this.d) * (1 - Math.exp(-dt * 8));
+    this.y += (Math.max(0, this.map.heightAt(this.x, this.z)) - this.y) * (1 - Math.exp(-dt * 4));
+    const p = this.pitch, h = Math.cos(p) * this.d; this.shake = Math.max(0, this.shake - dt * 1.6);
+    const q = this.shake ** 2 * 0.55, sx = (Math.random() - 0.5) * q, sy = (Math.random() - 0.5) * q;
+    this.camera.position.set(this.x + Math.sin(this.yaw) * h + sx, this.y + Math.sin(p) * this.d + sy, this.z + Math.cos(this.yaw) * h - sx);
+    this.camera.lookAt(this.x + sx, this.y + sy, this.z - sx);
+  }
+}

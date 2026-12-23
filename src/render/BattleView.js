@@ -1,0 +1,124 @@
+import * as THREE from 'three';
+import { BUILDINGS } from '../core/config.js';
+import { clamp } from '../core/math.js';
+import { BIOMES } from './biomes.js';
+import { BuildingViews } from './BuildingViews.js';
+import { Effects } from './Effects.js';
+import { FogView } from './FogView.js';
+import { GroundMarks } from './GroundMarks.js';
+import { Markers } from './Markers.js';
+import { NatureView } from './NatureView.js';
+import { CameraRig } from './Stage.js';
+import { TerrainView } from './TerrainView.js';
+import { UnitViews } from './UnitViews.js';
+import { createArmyMaterial, shared } from './materials.js';
+import { buildingModel } from './models/buildings.js';
+
+const DUST = { meadow: [0.42, 0.34, 0.22], desert: [0.72, 0.45, 0.27], snow: [0.86, 0.9, 0.95] };
+
+/** Everything visible about one world. Listens to simulation events and turns them into light. */
+export class BattleView {
+  constructor(stage, world, viewerId, { fog = true } = {}) {
+    this.stage = stage; this.world = world; this.viewer = viewerId; this.root = new THREE.Group(); stage.scene.add(this.root);
+    const name = world.map.def.biome, biome = BIOMES[name];
+    stage.setMood(biome); shared.uFogTint.value.set(biome.fog); shared.uFogOn.value = fog ? 1 : 0; this.fogOn = fog;
+    this.army = createArmyMaterial(); this.fog = new FogView(world.vision, viewerId);
+    this.marks = new GroundMarks(stage.renderer, world.map.size); this.terrain = new TerrainView(world.map, biome, this.marks);
+    this.nature = new NatureView(world, name, biome); this.fx = new Effects(world.map, this.marks, DUST[name]);
+    this.units = new UnitViews(world, this.fx, this.marks, this.army); this.buildings = new BuildingViews(world, this.fx, this.marks, this.army, this.nature); this.markers = new Markers(world.map);
+    this.root.add(this.terrain.group, this.nature.group, this.units.group, this.buildings.group, this.fx.group, this.markers.group);
+    this.rig = new CameraRig(stage.camera, world.map); this.ray = new THREE.Raycaster(); this.hurt = 0; this.workTimer = 0;
+    this.listen(world.events);
+  }
+
+  sees(e) { return !this.fogOn || (e.kind === 'building' ? e.seenBy[this.viewer] : this.world.vision.canSee(this.viewer, e)); }
+  visibleAt(x, z) { return !this.fogOn || this.world.vision.isVisible(this.viewer, x, z); }
+  /** How much a blast at a point should rattle the camera. */
+  rattle(x, z, k) { if (this.visibleAt(x, z)) this.rig.shake = Math.min(1, this.rig.shake + k * clamp(1 - Math.hypot(x - this.rig.x, z - this.rig.z) / 26, 0, 1)); }
+  centre(e) { if (e.kind === 'unit') { const s = this.units.view(e); return [s.x, s.y + 0.45 * e.radius + 0.2, s.z]; } return [e.x, (this.buildings.views.get(e.id)?.y ?? 0) + 1, e.z]; }
+  muzzle(e, side = 0) { return e.kind === 'unit' ? this.units.muzzle(e, side) : this.buildings.muzzle(e, side); }
+
+  listen(ev) {
+    const fx = this.fx;
+    ev.on('fire', ({ shooter: s, target: t, kind }) => {
+      if (!this.sees(s)) return;
+      (s.kind === 'unit' ? this.units : this.buildings).kick(s);
+      if (kind === 'flame') { fx.flame(...this.muzzle(s), ...this.centre(t)); return; }
+      if (kind === 'tesla') return;
+      const power = { scout: 0.55, titan: 2, artillery: 1.8, heavy: 1.4, hunter: 1.3 }[s.type] ?? 1;
+      for (const side of s.weapon.def.barrels ? [-1, 1] : [0]) fx.muzzle(...this.muzzle(s, side), s.weapon.aim, power);
+      if (power > 1.3) { fx.dust(s.x, s.z, 0.8, 0.4); this.rattle(s.x, s.z, power * 0.09); }
+    });
+    ev.on('lightning', ({ links }) => { for (const { from, to } of links) if (this.sees(from) || this.sees(to)) fx.bolt(from === links[0].from ? this.muzzle(from) : this.centre(from), this.centre(to)); });
+    ev.on('impact', ({ x, z, kind, splash, target }) => {
+      if (!this.visibleAt(x, z)) return;
+      if (kind === 'arc') { fx.explosion(x, z, 0.95); this.rattle(x, z, 0.25); return; }
+      const c = target ? this.centre(target) : [x, this.world.map.heightAt(x, z) + 0.2, z], j = target?.kind === 'building' ? target.size * 0.3 : 0.15;
+      fx.impact(c[0] + (Math.random() - 0.5) * j * 2, c[1], c[2] + (Math.random() - 0.5) * j * 2, splash > 0.6);
+    });
+    ev.on('damaged', ({ target }) => { if (target.kind === 'unit') this.units.hit(target); });
+    ev.on('destroyed', ({ entity: e }) => {
+      if (e.kind === 'building') { this.buildings.collapse(e); if (this.visibleAt(e.x, e.z) || e.owner === this.viewer) { fx.explosion(e.x, e.z, e.size * 0.62, 1); this.rattle(e.x, e.z, 0.7); } return; }
+      this.units.wreck(e);
+      if (this.visibleAt(e.x, e.z)) { fx.explosion(e.x, e.z, 0.5 + e.radius); this.rattle(e.x, e.z, 0.16 + e.radius * 0.25); }
+    });
+    ev.on('built', ({ building: b }) => { if (this.sees(b)) { fx.celebrate(b.x, b.z, b.size * 0.6, [3, 2.4, 1], 26); for (let i = 0; i < 10; i++) fx.dust(b.x + (Math.random() - 0.5) * b.size, b.z + (Math.random() - 0.5) * b.size, 0.8, 0.35); } });
+    ev.on('promoted', ({ unit: u }) => { if (this.sees(u)) fx.celebrate(u.x, u.z, 0.6, [4, 3, 0.8]); });
+    ev.on('aged', ({ player }) => { for (const e of [...this.world.buildings, ...this.world.units]) if (e.owner === player.id && this.sees(e)) fx.celebrate(e.x, e.z, e.radius, [2.4, 3, 4], e.kind === 'building' ? 24 : 5); });
+    ev.on('deposit', ({ unit: u, resource }) => { if (this.sees(u)) fx.salvage(u.x + Math.sin(u.heading) * 0.7, this.world.map.heightAt(u.x, u.z) + 0.7, u.z + Math.cos(u.heading) * 0.7, resource === 'timber'); });
+  }
+
+  /** Dozers at work throw chips and sparks. */
+  work(dt) {
+    if ((this.workTimer -= dt) > 0) return; this.workTimer = 0.22;
+    for (const u of this.world.units) {
+      const o = u.order; if (!u.def.worker || !o || !this.sees(u)) continue;
+      const x = u.x + Math.sin(u.heading) * 0.8, z = u.z + Math.cos(u.heading) * 0.8, y = this.world.map.heightAt(x, z) + 0.35;
+      if (o.name === 'gather' && o.phase === 'work' && Math.random() < 0.7) this.fx.salvage(x, y, z, o.type === 'tree'); else if (o.name === 'service' && o.working) { this.fx.weld(x, y + Math.random() * 0.6, z); if (o.building && Math.random() < 0.3) this.fx.dust(x, z, 0.5, 0.3); }
+    }
+  }
+
+  projectiles(alpha) {
+    for (const p of this.world.weapons.projectiles) {
+      const t = clamp((p.t + alpha * 0.05) / p.time, 0, 1); if (p.t < 0) continue;
+      if (!p.from) p.from = this.muzzle(p.shooter, p.side);
+      const tx = p.tx, tz = p.tz, ty = this.world.map.heightAt(tx, tz) + 0.45, [fx, fy, fz] = p.from, x = fx + (tx - fx) * t, z = fz + (tz - fz) * t;
+      if (!this.visibleAt(x, z)) continue;
+      const arc = p.kind === 'arc' ? Math.hypot(tx - fx, tz - fz) * 0.34 : 0, h = (q) => fy + (ty - fy) * q + arc * 4 * q * (1 - q), b = Math.max(0, t - (p.kind === 'arc' ? 0.05 : 0.6 / Math.max(1, Math.hypot(tx - fx, tz - fz)) * 1.5));
+      const w = Math.min(0.13, 0.035 + p.def.damage * 0.0011);
+      this.fx.beams.draw(fx + (tx - fx) * b, h(b), fz + (tz - fz) * b, x, h(t), z, w, [5, 3, 1.1], 1);
+      if (p.kind === 'arc' && Math.random() < 0.5) this.fx.puff(this.fx.smoke, x, h(t), z, { life: 0.8, s0: 0.08, s1: 0.3, c0: [0.5, 0.5, 0.5], a: 0.35 });
+    }
+  }
+
+  /** Ghost preview while placing a building. */
+  setGhost(type, cx, cz, ok) {
+    if (!type) { if (this.ghost) { this.root.remove(this.ghost.g); this.ghost = null; } this.terrain.uGrid.value.w = 0; return; }
+    const p = this.world.players[this.viewer], key = `${type}${p.age}`;
+    if (this.ghost?.key !== key) {
+      if (this.ghost) this.root.remove(this.ghost.g);
+      const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.62, color: 0x7dff9a, depthWrite: true }), model = buildingModel(type, p.color, p.age); g.add(new THREE.Mesh(model.body, m)); for (const q of model.moving) { const o = new THREE.Mesh(q.geo, m); o.position.set(...q.pos); g.add(o); }
+      this.ghost = { g, m, key }; this.root.add(g);
+    }
+    const size = BUILDINGS[type].size, x = cx + size / 2, z = cz + size / 2, y = this.world.map.heightAt(x, z);
+    this.ghost.g.position.set(x, y, z); this.ghost.m.color.set(ok ? 0x8dffab : 0xff6a55); this.markers.square({ x, z, size }, y, ok ? 0x8dffab : 0xff5a45); this.terrain.uGrid.value.set(x, z, 13, 1);
+  }
+
+  /** Ground point under a screen position, refined against the height field. */
+  pickGround(nx, ny) {
+    this.ray.setFromCamera({ x: nx, y: ny }, this.stage.camera); const { origin: o, direction: d } = this.ray.ray; let t = (0.3 - o.y) / d.y;
+    for (let i = 0; i < 6; i++) { const y = Math.max(-0.28, this.world.map.heightAt(o.x + d.x * t, o.z + d.z * t)); t += ((y - (o.y + d.y * t)) / d.y) * 0.9; }
+    return { x: o.x + d.x * t, z: o.z + d.z * t };
+  }
+  project(x, y, z, out) { const v = (this._v ??= new THREE.Vector3()).set(x, y, z).project(this.stage.camera); out.x = (v.x * 0.5 + 0.5) * this.stage.w; out.y = (-v.y * 0.5 + 0.5) * this.stage.h; out.on = v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.2; return out; }
+
+  update(alpha, dt, simDt) {
+    shared.uTime.value += dt; this.hurt = Math.max(0, this.hurt - dt * 0.8);
+    this.rig.update(dt); this.fog.update(dt); const sees = (e) => this.sees(e);
+    this.units.update(alpha, dt, simDt, sees); this.buildings.update(alpha, dt, simDt, sees); if (simDt > 0) this.work(simDt);
+    this.projectiles(alpha); this.nature.update(simDt); this.fx.update(simDt || 0.0001); this.marks.flush(); this.markers.update(dt);
+    const a = this.stage.camera.aspect, up = this.rig.d * 0.12; this.stage.aimSun(this.rig.x - up, this.rig.z - up, this.rig.d * (0.42 + 0.3 * Math.max(1, a * 0.75)));
+    this.stage.render(this.hurt);
+  }
+  dispose() { this.stage.scene.remove(this.root); for (const v of [this.terrain, this.nature, this.units, this.buildings, this.fx, this.markers, this.marks, this.fog]) v.dispose(); this.army.dispose(); }
+}

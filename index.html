@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tanks of Empires</title>
+<meta name="claude:search" content="A 3D real-time strategy game in the browser, in the spirit of Age of Empires but every unit is a tank. One player builds a base, harvests timber, steel and oil with Dozers, advances through four ages and fights a computer commander with four difficulty levels on three maps.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%233a4531'/%3E%3Cpath d='M3 14h16l-2 5H5zM6 9h8l2 4H5zM13 10h9v2h-9z' fill='%23f1e7c9'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira+Semi+Condensed:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="src/ui/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="overlay"></canvas>
+
+<div id="hud" hidden>
+  <header class="top">
+    <div class="plate stock" id="stock"></div>
+    <div class="plate agebox" id="agebox"></div>
+    <div class="plate tools" id="tools"></div>
+  </header>
+  <section id="briefing" class="plate" aria-label="Field orders"></section>
+  <div id="banner" role="status"></div>
+  <div id="toasts" role="log"></div>
+  <footer class="deck">
+    <div class="mapbox" id="mapbox"><svg class="frame" viewBox="0 0 200 200" aria-hidden="true"><path d="M100 2L198 100 100 198 2 100z"/></svg><canvas id="minimap" aria-label="Minimap"></canvas></div>
+    <div class="plate info" id="info"></div>
+    <div class="plate grid" id="grid"></div>
+  </footer>
+  <div id="tip" role="tooltip" hidden></div>
+</div>
+
+<main id="menu">
+  <div class="title"><h1>Tanks of Empires</h1><p>Build a base. Outgrow four ages. Flatten the other one.</p></div>
+  <form id="setup"></form>
+  <p id="loading">Warming up the engines…</p>
+</main>
+<div id="dialog" hidden></div>
+<noscript>Tanks of Empires needs JavaScript and WebGL.</noscript>
+<script type="module" src="src/app/main.js"></script>
+</body>
+</html>

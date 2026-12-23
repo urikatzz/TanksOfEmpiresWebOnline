@@ -1,0 +1,163 @@
+/**
+ * All balance data lives here. Nothing in this file has behaviour, so tuning the
+ * game never requires touching the systems that consume it.
+ *
+ * Distances are in tiles, times in seconds, angles in radians.
+ */
+export const TICK = 1 / 20;
+export const RESOURCES = ['timber', 'steel', 'oil'];
+export const POP_LIMIT = 120;
+export const MAX_AGE = 4;
+export const WONDER_SECONDS = 240;
+
+export const START = { resources: { timber: 260, steel: 260, oil: 140 }, dozers: 5, scouts: 1 };
+
+export const HARVEST = { capacity: 16, rate: 1.55, reach: 0.95 };
+export const REPAIR = { hpPerSecond: 22, steelPerHp: 0.12 };
+
+export const AGES = [
+  null,
+  { name: 'Trench Age', numeral: 'I' },
+  {
+    name: 'Blitz Age', numeral: 'II', time: 42, cost: { timber: 320, steel: 260, oil: 0 }, requires: 'factory',
+    unlocks: 'Heavy Works, Armory, Gun Tower, Flame Tank, Hunter',
+  },
+  {
+    name: 'Atomic Age', numeral: 'III', time: 58, cost: { timber: 450, steel: 600, oil: 300 }, requires: 'heavyworks',
+    unlocks: 'Heavy Tank, Artillery, Arc Tower',
+  },
+  {
+    name: 'Fusion Age', numeral: 'IV', time: 75, cost: { timber: 700, steel: 1000, oil: 750 }, requires: 'armory',
+    unlocks: 'Titan Forge, Tesla Tank, Titan, The Colossus',
+  },
+];
+
+/** Every age makes the whole fleet tougher, like line upgrades in a classic RTS. */
+export const AGE_BONUS = { hp: 0.1, damage: 0.08 };
+
+/** Promotion thresholds in kills; each rank adds damage and slow self-repair. */
+export const RANKS = { kills: [3, 7, 13], damage: 0.1, regen: 0.8 };
+
+const shell = (o) => ({ kind: 'shell', speed: 24, splash: 0, minRange: 0, ...o });
+
+export const UNITS = {
+  dozer: {
+    name: 'Dozer', role: 'Builds, harvests and repairs',
+    cost: { timber: 0, steel: 50, oil: 0 }, time: 11, pop: 1, hp: 100, armor: 'light',
+    speed: 2.5, turn: 4.2, radius: 0.46, sight: 7, age: 1, from: 'hq', worker: true, turreted: false,
+  },
+  scout: {
+    name: 'Scout Tank', role: 'Fast raider. Runs down artillery and Hunters',
+    cost: { timber: 0, steel: 60, oil: 15 }, time: 11, pop: 1, hp: 125, armor: 'light',
+    speed: 4.1, turn: 4.6, radius: 0.44, sight: 10, age: 1, from: 'factory', turreted: true,
+    weapon: shell({ damage: 8, reload: 0.62, range: 4.6, speed: 30, bonus: { light: 1.35, medium: 0.8, heavy: 0.4, structure: 0.25 } }),
+  },
+  battle: {
+    name: 'Battle Tank', role: 'The backbone. Solid against everything',
+    cost: { timber: 0, steel: 90, oil: 35 }, time: 16, pop: 2, hp: 240, armor: 'medium',
+    speed: 2.7, turn: 2.9, radius: 0.58, sight: 8.5, age: 1, from: 'factory', turreted: true,
+    weapon: shell({ damage: 24, reload: 1.55, range: 5.6, bonus: { light: 1.15, medium: 1, heavy: 0.75, structure: 0.42 } }),
+  },
+  flame: {
+    name: 'Flame Tank', role: 'Melts buildings and swarms up close',
+    cost: { timber: 0, steel: 85, oil: 70 }, time: 17, pop: 2, hp: 290, armor: 'medium',
+    speed: 3.0, turn: 3.2, radius: 0.58, sight: 7.5, age: 2, from: 'heavyworks', turreted: true,
+    weapon: { kind: 'flame', damage: 5, reload: 0.2, range: 2.7, minRange: 0, splash: 0.9, speed: 0, bonus: { light: 1.4, medium: 0.8, heavy: 0.45, structure: 1.7 } },
+  },
+  hunter: {
+    name: 'Hunter', role: 'Long-range tank killer. Weak when rushed',
+    cost: { timber: 0, steel: 110, oil: 60 }, time: 19, pop: 2, hp: 180, armor: 'medium',
+    speed: 2.4, turn: 2.6, radius: 0.6, sight: 9.5, age: 2, from: 'heavyworks', turreted: false,
+    weapon: shell({ damage: 50, reload: 2.7, range: 8.2, speed: 34, bonus: { light: 0.55, medium: 1.1, heavy: 1.75, structure: 0.35 } }),
+  },
+  heavy: {
+    name: 'Heavy Tank', role: 'Thick armour that holds the line',
+    cost: { timber: 0, steel: 190, oil: 100 }, time: 27, pop: 3, hp: 620, armor: 'heavy',
+    speed: 1.85, turn: 1.9, radius: 0.74, sight: 8.5, age: 3, from: 'heavyworks', turreted: true,
+    weapon: shell({ damage: 46, reload: 2.1, range: 6.1, splash: 0.5, bonus: { light: 1, medium: 1.15, heavy: 0.85, structure: 0.55 } }),
+  },
+  artillery: {
+    name: 'Artillery', role: 'Shells buildings from far outside their reach',
+    cost: { timber: 0, steel: 160, oil: 120 }, time: 28, pop: 3, hp: 130, armor: 'light',
+    speed: 1.9, turn: 1.9, radius: 0.68, sight: 9, age: 3, from: 'heavyworks', turreted: false,
+    weapon: { kind: 'arc', damage: 78, reload: 5, range: 13.5, minRange: 4, splash: 1.7, speed: 11, bonus: { light: 0.8, medium: 0.6, heavy: 0.55, structure: 2.1 } },
+  },
+  tesla: {
+    name: 'Tesla Tank', role: 'Hovering coil. Lightning jumps between targets',
+    cost: { timber: 0, steel: 180, oil: 210 }, time: 30, pop: 3, hp: 430, armor: 'medium',
+    speed: 3.0, turn: 3.4, radius: 0.66, sight: 9, age: 4, from: 'lab', turreted: true, hover: true,
+    weapon: { kind: 'tesla', damage: 52, reload: 1.8, range: 6.2, minRange: 0, splash: 0, chain: 3, speed: 0, bonus: { light: 1.2, medium: 1.1, heavy: 1, structure: 0.5 } },
+  },
+  titan: {
+    name: 'Titan', role: 'A landship. Twin guns, terrible manners',
+    cost: { timber: 0, steel: 500, oil: 340 }, time: 52, pop: 6, hp: 1650, armor: 'heavy',
+    speed: 1.4, turn: 1.2, radius: 1.05, sight: 9.5, age: 4, from: 'lab', turreted: true,
+    weapon: shell({ damage: 130, reload: 2.5, range: 7.2, splash: 1, barrels: 2, bonus: { light: 0.9, medium: 1, heavy: 1.1, structure: 0.9 } }),
+  },
+};
+
+export const BUILDINGS = {
+  hq: {
+    name: 'Command HQ', role: 'Trains Dozers and advances the age. Lose your last one and you lose the war',
+    size: 5, hp: 9000, cost: { timber: 600, steel: 450, oil: 0 }, time: 80, age: 2, pop: 12, sight: 11, dropoff: true, trains: ['dozer'],
+    weapon: shell({ damage: 26, reload: 0.9, range: 8.5, speed: 28, bonus: { light: 1.1, medium: 1, heavy: 0.8, structure: 0.5 } }), muzzle: 3.9,
+  },
+  depot: { name: 'Supply Depot', role: 'Raises the tank limit by 10', size: 2, hp: 700, cost: { timber: 55, steel: 0, oil: 0 }, time: 13, age: 1, pop: 10, sight: 5 },
+  yard: {
+    name: 'Salvage Yard', role: 'Drop-off point for Dozers. Also recycles a trickle of steel', income: { steel: 0.25 },
+    size: 3, hp: 1000, cost: { timber: 90, steel: 0, oil: 0 }, time: 14, age: 1, sight: 6, dropoff: true, techs: ['claws1', 'claws2', 'claws3', 'hoppers', 'drills'],
+  },
+  derrick: { name: 'Oil Derrick', role: 'Pumps oil for ever. Must stand on an oil seep', size: 2, hp: 750, cost: { timber: 90, steel: 40, oil: 0 }, time: 15, age: 1, sight: 5, onVent: true, income: { oil: 2.3 } },
+  factory: { name: 'Tank Factory', role: 'Builds Scouts and Battle Tanks', size: 4, hp: 1900, cost: { timber: 150, steel: 60, oil: 0 }, time: 25, age: 1, sight: 7, trains: ['scout', 'battle'] },
+  tower: {
+    name: 'Gun Tower', role: 'Guards a position with a rapid cannon',
+    size: 2, hp: 1250, cost: { timber: 70, steel: 110, oil: 0 }, time: 20, age: 2, sight: 10,
+    weapon: shell({ damage: 26, reload: 1.05, range: 8.6, speed: 30, bonus: { light: 1.15, medium: 1, heavy: 0.8, structure: 0.5 } }), muzzle: 2.75,
+  },
+  heavyworks: { name: 'Heavy Works', role: 'Builds Flame Tanks, Hunters, Heavies and Artillery', size: 4, hp: 2300, cost: { timber: 220, steel: 160, oil: 0 }, time: 34, age: 2, sight: 7, trains: ['flame', 'hunter', 'heavy', 'artillery'] },
+  armory: { name: 'Armory', role: 'Researches guns, armour and engines', size: 3, hp: 1400, cost: { timber: 180, steel: 110, oil: 0 }, time: 26, age: 2, sight: 6, techs: ['shells1', 'shells2', 'shells3', 'plating1', 'plating2', 'plating3', 'engines', 'optics', 'crews'] },
+  arctower: {
+    name: 'Arc Tower', role: 'Lightning that jumps between attackers',
+    size: 2, hp: 1700, cost: { timber: 80, steel: 220, oil: 120 }, time: 28, age: 3, sight: 10,
+    weapon: { kind: 'tesla', damage: 62, reload: 1.9, range: 8, minRange: 0, splash: 0, chain: 4, speed: 0, bonus: { light: 1.1, medium: 1.1, heavy: 1.1, structure: 0.5 } }, muzzle: 3.9,
+  },
+  lab: { name: 'Titan Forge', role: 'Builds Tesla Tanks and Titans', size: 4, hp: 2800, cost: { timber: 280, steel: 450, oil: 200 }, time: 42, age: 4, sight: 8, trains: ['tesla', 'titan'] },
+  wonder: { name: 'The Colossus', role: `Hold it for ${WONDER_SECONDS / 60} minutes to win the war`, size: 5, hp: 6500, cost: { timber: 1200, steel: 1500, oil: 1000 }, time: 120, age: 4, sight: 10 },
+};
+
+export const BUILD_MENU = ['depot', 'yard', 'derrick', 'factory', 'tower', 'heavyworks', 'armory', 'arctower', 'lab', 'hq', 'wonder'];
+
+/** `effect` keys are read by Player.recomputeModifiers. */
+export const TECHS = {
+  shells1: { name: 'Hardened Shells', desc: '+15% gun damage', cost: { timber: 0, steel: 150, oil: 80 }, time: 28, age: 2, icon: 'shell', effect: { damage: 0.15 } },
+  shells2: { name: 'Tungsten Core', desc: '+15% gun damage', cost: { timber: 0, steel: 300, oil: 180 }, time: 36, age: 3, needs: 'shells1', icon: 'shell', effect: { damage: 0.15 } },
+  shells3: { name: 'Plasma Rounds', desc: '+20% gun damage', cost: { timber: 0, steel: 500, oil: 350 }, time: 45, age: 4, needs: 'shells2', icon: 'shell', effect: { damage: 0.2 } },
+  plating1: { name: 'Bolted Plates', desc: 'Tanks take 10% less damage', cost: { timber: 80, steel: 170, oil: 0 }, time: 28, age: 2, icon: 'plate', effect: { armor: 0.1 } },
+  plating2: { name: 'Sloped Armour', desc: 'Tanks take 10% less damage', cost: { timber: 120, steel: 340, oil: 80 }, time: 36, age: 3, needs: 'plating1', icon: 'plate', effect: { armor: 0.1 } },
+  plating3: { name: 'Reactive Armour', desc: 'Tanks take 12% less damage', cost: { timber: 160, steel: 560, oil: 200 }, time: 45, age: 4, needs: 'plating2', icon: 'plate', effect: { armor: 0.12 } },
+  engines: { name: 'Turbo Diesels', desc: 'Tanks and Dozers move 12% faster', cost: { timber: 0, steel: 160, oil: 160 }, time: 32, age: 2, icon: 'engine', effect: { speed: 0.12 } },
+  optics: { name: 'Rangefinders', desc: '+0.8 range and +1.5 sight', cost: { timber: 120, steel: 200, oil: 160 }, time: 36, age: 3, icon: 'optics', effect: { range: 0.8, sight: 1.5 } },
+  crews: { name: 'Field Mechanics', desc: 'Tanks slowly repair out of combat', cost: { timber: 120, steel: 180, oil: 80 }, time: 32, age: 2, icon: 'wrench', effect: { regen: 2.2 } },
+  claws1: { name: 'Steel Claws', desc: 'Dozers harvest 20% faster', cost: { timber: 100, steel: 40, oil: 0 }, time: 22, age: 1, icon: 'claw', effect: { harvest: 0.2 } },
+  claws2: { name: 'Hydraulic Claws', desc: 'Dozers harvest 20% faster', cost: { timber: 180, steel: 120, oil: 0 }, time: 30, age: 2, needs: 'claws1', icon: 'claw', effect: { harvest: 0.2 } },
+  claws3: { name: 'Plasma Cutters', desc: 'Dozers harvest 25% faster', cost: { timber: 280, steel: 240, oil: 120 }, time: 38, age: 3, needs: 'claws2', icon: 'claw', effect: { harvest: 0.25 } },
+  hoppers: { name: 'Deep Hoppers', desc: 'Dozers carry 50% more', cost: { timber: 150, steel: 80, oil: 0 }, time: 26, age: 2, icon: 'hopper', effect: { capacity: 0.5 } },
+  drills: { name: 'Deep Drilling', desc: 'Derricks pump 35% more oil', cost: { timber: 180, steel: 180, oil: 0 }, time: 30, age: 2, icon: 'drill', effect: { oil: 0.35 } },
+};
+
+export const NODES = {
+  tree: { resource: 'timber', amount: 70, workers: 2, name: 'Timber' },
+  ore: { resource: 'steel', amount: 420, workers: 3, name: 'Iron ore' },
+  vent: { resource: 'oil', amount: Infinity, workers: 0, name: 'Oil seep' },
+};
+
+/**
+ * Bot tuning. The bot plays through the same command API as the human; only Brutal
+ * gets an economic edge, and the menu says so.
+ */
+export const DIFFICULTY = {
+  easy: { name: 'Recruit', blurb: 'Builds slowly and sends small raids. Start here', think: 2.2, dozers: [0, 9, 13, 16, 18], income: 0.8, probes: true, firstWave: 560, waveSize: 5, waveGrowth: 2.5, factories: 1, wells: [0, 1, 2, 3, 4], ageDelay: 1.5, techs: false },
+  normal: { name: 'Officer', blurb: 'A steady opponent that expands and counters you', think: 1.1, dozers: [0, 14, 20, 25, 28], income: 1, firstWave: 350, waveSize: 7, waveGrowth: 4, factories: 2, wells: [0, 1, 3, 4, 6], ageDelay: 1.1, techs: true },
+  hard: { name: 'General', blurb: 'Out-builds you, then arrives all at once', think: 0.55, dozers: [0, 17, 27, 34, 38], income: 1, firstWave: 400, waveSize: 28, waveGrowth: 9, factories: 3, wells: [0, 1, 3, 5, 7], staging: true, ageDelay: 1, techs: true },
+  brutal: { name: 'Warlord', blurb: 'The General, with 30% extra income', think: 0.4, dozers: [0, 20, 28, 34, 38], income: 1.3, firstWave: 300, waveSize: 20, waveGrowth: 11, factories: 4, wells: [0, 1, 4, 6, 8], staging: true, ageDelay: 0.9, techs: true },
+};

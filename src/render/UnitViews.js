@@ -1,0 +1,126 @@
+import * as THREE from 'three';
+import { SHALLOW } from '../core/MapGenerator.js';
+import { angleDelta, clamp, lerp, lerpAngle } from '../core/math.js';
+import { tankModel } from './models/tanks.js';
+
+const _m = new THREE.Matrix4(), _b = new THREE.Matrix4(), _t = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
+
+/** One InstancedMesh for one part of one tank type, grown on demand. */
+class Bucket {
+  constructor(geo, mat, group) { this.src = geo; this.mat = mat; this.group = group; this.cap = 0; this.n = 0; this.grow(8); }
+  grow(cap) {
+    const old = this.mesh, geo = this.src.clone();
+    this.inst = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.inst.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aInst', this.inst);
+    const m = new THREE.InstancedMesh(geo, this.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
+    if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array); this.inst.array.set(old.geometry.attributes.aInst.array); this.group.remove(old); old.geometry.dispose(); old.dispose(); }
+    this.mesh = m; this.cap = cap; this.group.add(m);
+  }
+  push(matrix, a, b, burn, flash) { if (this.n >= this.cap) this.grow(this.cap * 2); this.mesh.setMatrixAt(this.n, matrix); this.inst.setXYZW(this.n, a, b, burn, flash); this.n++; }
+  flush() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; this.inst.needsUpdate = true; this.n = 0; }
+}
+
+/** Draws every tank: interpolation, suspension tilt, track scroll, recoil, wrecks. */
+export class UnitViews {
+  constructor(world, fx, marks, material) {
+    this.world = world; this.fx = fx; this.marks = marks; this.mat = material;
+    this.group = new THREE.Group(); this.buckets = new Map(); this.state = new Map(); this.wrecks = [];
+  }
+
+  bucket(key, geo) { let b = this.buckets.get(key); if (!b) this.buckets.set(key, b = new Bucket(geo, this.mat, this.group)); return b; }
+  model(u) { return tankModel(u.type, u.player.color, u.player.age); }
+
+  view(u) {
+    let s = this.state.get(u.id);
+    if (!s) this.state.set(u.id, s = { x: u.x, y: this.world.map.heightAt(u.x, u.z), z: u.z, h: u.heading, aim: u.heading, pitch: 0, roll: 0, l: 0, r: 0, recoil: 0, flash: 0, rut: 0, puff: Math.random(), rock: 0, hidden: false });
+    return s;
+  }
+
+  /** World position of the gun tip, for muzzle flashes and tracers. */
+  muzzle(u, side = 0) {
+    const s = this.view(u), m = this.model(u), a = m.turret ? s.aim : s.h, sx = side * (m.barrelGap ?? 0), [mx, my, mz] = m.muzzle, [px, py, pz] = m.pivot;
+    return [s.x + Math.sin(s.h) * pz + Math.sin(a) * mz + Math.cos(a) * (mx + sx), s.y + py + my, s.z + Math.cos(s.h) * pz + Math.cos(a) * mz - Math.sin(a) * (mx + sx)];
+  }
+  kick(u) { const s = this.view(u); s.recoil = 1; s.rock = u.type === 'artillery' || u.type === 'titan' ? 0.09 : 0.05; }
+  hit(u) { this.view(u).flash = 1; }
+
+  update(alpha, dt, simDt, sees) {
+    const { map } = this.world, seen = new Set();
+    for (const u of this.world.units) {
+      seen.add(u.id);
+      const s = this.view(u), ox = s.x, oz = s.z, oh = s.h;
+      s.x = lerp(u.px, u.x, alpha); s.z = lerp(u.pz, u.z, alpha); s.h = lerpAngle(u.ph, u.heading, alpha);
+      s.aim = u.weapon ? lerpAngle(u.weapon.prevAim, u.weapon.aim, alpha) : s.h;
+      s.hidden = !sees(u);
+      if (s.hidden) continue;
+      const model = this.model(u), R = u.radius * 1.2, sn = Math.sin(s.h), cs = Math.cos(s.h);
+      const hf = map.heightAt(s.x + sn * R, s.z + cs * R), hb = map.heightAt(s.x - sn * R, s.z - cs * R), hr = map.heightAt(s.x + cs * R * 0.7, s.z - sn * R * 0.7), hl = map.heightAt(s.x - cs * R * 0.7, s.z + sn * R * 0.7);
+      const k = 1 - Math.exp(-dt * 9), hover = u.def.hover;
+      s.y += ((hover ? Math.max((hf + hb) / 2, -0.24) + 0.16 + Math.sin(this.world.time * 2.4 + u.seed * 9) * 0.035 : (hf + hb + hr + hl) / 4) - s.y) * Math.min(1, k * 1.8);
+      const fwd = (s.x - ox) * sn + (s.z - oz) * cs, turn = angleDelta(oh, s.h);
+      s.rock *= Math.exp(-dt * 7);
+      const accel = clamp((u.mover.speed - (s.v ?? 0)) * 0.05, -0.06, 0.06); s.v = lerp(s.v ?? 0, u.mover.speed, k);
+      s.pitch += (Math.atan2(hb - hf, R * 2) - accel - s.pitch) * k; s.roll += (Math.atan2(hl - hr, R * 1.4) * -1 - s.roll) * k;
+      s.l += fwd + turn * u.radius; s.r += fwd - turn * u.radius; s.recoil *= Math.exp(-dt * 8); s.flash *= Math.exp(-dt * 12);
+
+      const aimOff = angleDelta(s.h, s.aim);
+      _b.compose(_p.set(s.x, s.y, s.z), _q.setFromEuler(_e.set(s.pitch - s.rock * Math.cos(aimOff), s.h, s.roll + s.rock * Math.sin(aimOff))), _one);
+      this.emit(u.type, u.player.color, u.player.age, model, _b, aimOff, s, 0);
+      if (u.def.worker && u.cargo.amount > 4) { const part = u.cargo.resource; if (model[part]) this.bucket(`dozer/${u.player.color}/${u.player.age}/${part}`, model[part]).push(_b, 0, 0, 0, 0); }
+      this.trail(u, s, model, Math.abs(fwd), simDt);
+    }
+    for (const id of this.state.keys()) if (!seen.has(id)) this.state.delete(id);
+    this.updateWrecks(dt);
+    for (const b of this.buckets.values()) b.flush();
+  }
+
+  emit(type, color, age, model, base, aimOff, s, burn) {
+    const key = `${type}/${color}/${age}`;
+    this.bucket(`${key}/b`, model.body).push(base, s.l, s.r, burn, s.flash);
+    if (!model.turret && !model.barrel) return;
+    _t.compose(_p.set(...model.pivot), _q.setFromEuler(_e.set(0, model.turret ? aimOff : 0, 0)), _one); _m.multiplyMatrices(base, _t);
+    if (model.turret) this.bucket(`${key}/t`, model.turret).push(_m, 0, 0, burn, s.flash);
+    if (model.barrel) { _m.multiply(_t.makeTranslation(0, 0, -s.recoil * (type === 'titan' ? 0.4 : 0.22))); this.bucket(`${key}/g`, model.barrel).push(_m, 0, 0, burn, s.flash); }
+  }
+
+  /** Dust, exhaust, wading splashes and ruts in the soil. */
+  trail(u, s, model, moved, dt) {
+    if (dt <= 0) return;
+    const sn = Math.sin(s.h), cs = Math.cos(s.h), w = u.radius * 0.8, wet = this.world.map.cell(s.x | 0, s.z | 0) === SHALLOW;
+    s.rut += moved;
+    if (s.rut > 0.42 && !u.def.hover && !wet) { for (const d of [-1, 1]) this.marks.rut(s.x + cs * w * d, s.z - sn * w * d, u.radius * 0.2, 0.26, s.h); s.rut = 0; }
+    s.puff -= dt * (moved > 0.004 ? 9 : 1.2);
+    if (s.puff > 0) return;
+    s.puff = 1 + Math.random() * 0.6;
+    if (moved > 0.004) for (const d of [-1, 1]) { const x = s.x - sn * u.radius + cs * w * d, z = s.z - cs * u.radius - sn * w * d; if (wet) this.fx.splash(x, z); else this.fx.dust(x, z, u.radius * 0.5); }
+    if (model.exhaust && Math.random() < 0.7) { const [ex, ey, ez] = model.exhaust; this.fx.exhaust(s.x + cs * ex + sn * ez, s.y + ey, s.z - sn * ex + cs * ez, u.radius * 1.5); }
+    if (u.hp < u.maxHp * 0.4) this.fx.burning(s.x, s.y + 0.6, s.z, u.radius * 0.8);
+  }
+
+  /** The hull burns where it died; the turret may leave in a hurry. */
+  wreck(u) {
+    const s = this.state.get(u.id);
+    if (!s || s.hidden) return;
+    const pop = Math.random() < 0.6 || u.type === 'titan';
+    this.wrecks.push({ type: u.type, color: u.player.color, age: u.player.age, r: u.radius, model: this.model(u), s: { ...s, flash: 0, recoil: 0 }, t: 0, pop, vy: 5 + Math.random() * 3, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, ty: 0, tx: 0, tz: 0, rx: 0, rz: 0, wx: (Math.random() - 0.5) * 9, wz: (Math.random() - 0.5) * 9, next: 0 });
+    if (this.wrecks.length > 40) this.wrecks.shift();
+  }
+  updateWrecks(dt) {
+    for (const w of this.wrecks) {
+      w.t += dt;
+      const s = w.s, sink = Math.max(0, w.t - 9) * 0.35, key = `${w.type}/${w.color}/${w.age}`, burn = Math.min(1, 0.75 + w.t);
+      _b.compose(_p.set(s.x, s.y - sink - 0.05, s.z), _q.setFromEuler(_e.set(s.pitch, s.h, s.roll + 0.05)), _one);
+      this.bucket(`${key}/b`, w.model.body).push(_b, s.l, s.r, burn, 0);
+      if ((w.next -= dt) < 0 && w.t < 7.5) { w.next = 0.07 + w.t * 0.02; this.fx.burning(s.x + (Math.random() - 0.5) * w.r, s.y + 0.4 * w.r + 0.2, s.z + (Math.random() - 0.5) * w.r, w.r * (1.5 - w.t * 0.12)); }
+      const top = w.model.turret ?? w.model.barrel, py = w.model.pivot[1];
+      if (w.pop) {
+        if (w.ty > -py + 0.12 || w.vy > 0) { w.vy -= 15 * dt; w.ty += w.vy * dt; w.tx += w.vx * dt; w.tz += w.vz * dt; w.rx += w.wx * dt; w.rz += w.wz * dt; if (w.ty < -py + 0.12 && w.vy < 0) { w.ty = -py + 0.12; this.fx.dust(s.x + w.tx, s.z + w.tz, w.r, 0.5); } }
+      }
+      if (!top) continue;
+      _m.compose(_p.set(s.x + w.tx + Math.sin(s.h) * w.model.pivot[2], s.y + py + w.ty - sink, s.z + w.tz + Math.cos(s.h) * w.model.pivot[2]), _q.setFromEuler(_e.set(w.rx + (w.pop ? 0 : 0.08), w.model.turret ? s.aim : s.h, w.rz)), _one);
+      if (w.model.turret) this.bucket(`${key}/t`, w.model.turret).push(_m, 0, 0, burn, 0);
+      if (w.model.barrel) this.bucket(`${key}/g`, w.model.barrel).push(_m, 0, 0, burn, 0);
+    }
+    this.wrecks = this.wrecks.filter((w) => w.t < 12.5);
+  }
+  dispose() { for (const b of this.buckets.values()) { b.mesh.geometry.dispose(); b.mesh.dispose(); } }
+}
