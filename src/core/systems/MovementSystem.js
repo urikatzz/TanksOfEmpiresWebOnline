@@ -1,5 +1,6 @@
 import { angleDelta, clamp, headingTo, turnToward } from '../math.js';
 import { edgeDistance } from '../Entities.js';
+import { cos, hypot, sin } from '../dmath.js';
 
 /** Buckets units so neighbour queries stay cheap with a hundred tanks on screen. */
 export class SpatialHash {
@@ -59,7 +60,7 @@ export class MovementSystem {
   escape(u, dt) {
     const p = this.nav.nearestFree(u.x, u.z);
     if (!p) return;
-    const dx = p.x - u.x, dz = p.z - u.z, d = Math.hypot(dx, dz) || 1, s = Math.min(d, Math.max(2.4, u.speed) * dt);
+    const dx = p.x - u.x, dz = p.z - u.z, d = hypot(dx, dz) || 1, s = Math.min(d, Math.max(2.4, u.speed) * dt);
     u.heading = turnToward(u.heading, headingTo(dx, dz), u.def.turn * 2 * dt);
     u.x += (dx / d) * s; u.z += (dz / d) * s;
   }
@@ -69,13 +70,13 @@ export class MovementSystem {
     let wp = m.path[m.i];
     while (wp) {
       const last = m.i === m.path.length - 1;
-      if (Math.hypot(wp.x - u.x, wp.z - u.z) > (last ? 0.16 : 0.55)) break;
+      if (hypot(wp.x - u.x, wp.z - u.z) > (last ? 0.16 : 0.55)) break;
       wp = m.path[++m.i];
     }
     if (!wp) { m.stop(); return; }
 
     let dx = wp.x - u.x, dz = wp.z - u.z;
-    const dist = Math.hypot(dx, dz);
+    const dist = hypot(dx, dz);
     dx /= dist; dz /= dist;
     const steer = this.avoid(u, dx, dz);
     const want = headingTo(dx + steer.x, dz + steer.z);
@@ -86,13 +87,13 @@ export class MovementSystem {
     if (last) target = Math.min(target, 0.5 + dist * 2.6);
     m.speed += clamp(target - m.speed, -12 * dt, 5.5 * dt);
     const step = m.speed * dt;
-    this.shift(u, Math.sin(u.heading) * step, Math.cos(u.heading) * step);
+    this.shift(u, sin(u.heading) * step, cos(u.heading) * step);
 
     // No headway for a second means a jam: repath once or twice, then accept where we are.
     if (world.time >= m.checkAt) {
-      const gone = Math.hypot(u.x - m.checkX, u.z - m.checkZ);
+      const gone = hypot(u.x - m.checkX, u.z - m.checkZ);
       if (gone < u.speed * 0.22) {
-        const g = m.goal, near = g.px !== undefined && Math.hypot(g.px - u.x, g.pz - u.z) < 2.6;
+        const g = m.goal, near = g.px !== undefined && hypot(g.px - u.x, g.pz - u.z) < 2.6;
         const tries = m.stuck + 1;
         if (near || tries > 4) { m.stop(); return; }
         this.go(u, g); m.stuck = tries;
@@ -110,7 +111,7 @@ export class MovementSystem {
     const look = u.radius + 1.1;
     this.hash.query(u.x, u.z, look + 1, (n) => {
       if (n === u || this.ghost(n)) return;
-      const rx = n.x - u.x, rz = n.z - u.z, d = Math.hypot(rx, rz), room = u.radius + n.radius + 0.7;
+      const rx = n.x - u.x, rz = n.z - u.z, d = hypot(rx, rz), room = u.radius + n.radius + 0.7;
       if (d > room || d < 0.01) return;
       const ahead = (rx * dx + rz * dz) / d;
       if (ahead < 0.25) return;
@@ -129,10 +130,10 @@ export class MovementSystem {
     let sx = 0, sz = 0;
     this.hash.query(u.x, u.z, u.radius + 1.1, (n) => {
       if (n === u || (g && this.ghost(n))) return;
-      let rx = u.x - n.x, rz = u.z - n.z, d = Math.hypot(rx, rz);
+      let rx = u.x - n.x, rz = u.z - n.z, d = hypot(rx, rz);
       const gap = u.radius + n.radius - d;
       if (gap <= 0) return;
-      if (d < 0.01) { rx = u.seed - 0.5; rz = n.seed - 0.5; d = Math.hypot(rx, rz) || 1; }
+      if (d < 0.01) { rx = u.seed - 0.5; rz = n.seed - 0.5; d = hypot(rx, rz) || 1; }
       const share = clamp((n.def.radius * 2) / (u.def.radius + n.def.radius), 0.5, 1.4) * (u.order?.name === 'hold' ? 0.2 : 1);
       sx += (rx / d) * gap * share; sz += (rz / d) * gap * share;
     });

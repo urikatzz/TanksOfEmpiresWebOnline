@@ -1,5 +1,6 @@
 import { HARVEST, REPAIR } from '../config.js';
 import { edgeDistance } from '../Entities.js';
+import { atan2, hypot } from '../dmath.js';
 
 /**
  * Orders are small strategies: each knows how to carry out one instruction and returns
@@ -18,7 +19,7 @@ const entityGoal = (e) => (e.kind === 'unit' ? pointGoal(e.x, e.z) : e.rect());
 function approach(unit, target, range, world) {
   if (edgeDistance(unit.x, unit.z, target) <= range) { unit.mover.stop(); return true; }
   const m = unit.mover;
-  const moved = target.kind === 'unit' && m.goal && Math.hypot(m.goal.px - target.x, m.goal.pz - target.z) > 1.4;
+  const moved = target.kind === 'unit' && m.goal && hypot(m.goal.px - target.x, m.goal.pz - target.z) > 1.4;
   if (moved || (!m.busy && world.time >= (unit.retryAt ?? 0))) {
     unit.retryAt = world.time + 0.6; // arriving short of the target should not mean a search every tick
     world.movement.go(unit, entityGoal(target));
@@ -39,13 +40,13 @@ export class AttackOrder extends Order {
   update(u, w) {
     const t = w.get(this.id);
     if (!t || !u.weapon || !w.vision.canSee(u.owner, t)) return true;
-    if (this.leash && Math.hypot(u.x - this.leash.x, u.z - this.leash.z) > this.leash.r) return true;
+    if (this.leash && hypot(u.x - this.leash.x, u.z - this.leash.z) > this.leash.r) return true;
     u.weapon.forcedId = t.id;
     const d = edgeDistance(u.x, u.z, t);
     if (d < u.weapon.def.minRange) {
       // Too close for artillery: back off directly away from the target.
       if (!u.mover.busy) {
-        const k = (u.weapon.def.minRange + 1.5) / Math.max(0.1, Math.hypot(u.x - t.x, u.z - t.z));
+        const k = (u.weapon.def.minRange + 1.5) / Math.max(0.1, hypot(u.x - t.x, u.z - t.z));
         w.movement.go(u, pointGoal(t.x + (u.x - t.x) * k, t.z + (u.z - t.z) * k));
       }
       return false;
@@ -141,7 +142,7 @@ export class GatherOrder extends Order {
     }
     if (!approach(u, n, HARVEST.reach, w)) { this.phase = 'go'; return false; }
     this.phase = 'work';
-    u.face = Math.atan2(n.x - u.x, n.z - u.z);
+    u.face = atan2(n.x - u.x, n.z - u.z);
     const take = Math.min(n.amount, HARVEST.rate * u.player.mods.harvest * dt);
     n.amount -= take; u.cargo.amount += take;
     if (n.amount <= 0) w.remove(n);
@@ -163,7 +164,7 @@ export class ServiceOrder extends Order {
     if (!this.building && t.hp >= t.maxHp) return true;
     if (!approach(u, t, t.kind === 'unit' ? 1.1 : HARVEST.reach, w)) return false;
     this.working = true;
-    u.face = Math.atan2(t.x - u.x, t.z - u.z);
+    u.face = atan2(t.x - u.x, t.z - u.z);
     if (this.building) { w.economy.construct(t, dt); return false; }
     const hp = Math.min(REPAIR.hpPerSecond * dt, t.maxHp - t.hp), steel = hp * REPAIR.steelPerHp;
     if (u.player.res.steel < steel) return false;

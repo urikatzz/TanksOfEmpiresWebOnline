@@ -1,4 +1,5 @@
 import { clamp } from './math.js';
+import { hypot } from './dmath.js';
 
 const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
 
@@ -78,7 +79,7 @@ export class NavGrid {
       for (let i = -r; i <= r; i++) {
         for (const [a, b] of [[i, -r], [i, r], [-r, i], [r, i]]) {
           if (!this.free(cx + a, cz + b)) continue;
-          const px = cx + a + 0.5, pz = cz + b + 0.5, d = (px - x) ** 2 + (pz - z) ** 2;
+          const px = cx + a + 0.5, pz = cz + b + 0.5, d = (px - x) * (px - x) + (pz - z) * (pz - z);
           if (d < bd) { bd = d; best = { x: px, z: pz }; }
         }
       }
@@ -158,7 +159,7 @@ export class NavGrid {
 
   /** True when a tank-width corridor between two points is free. */
   clear(ax, az, bx, bz, r = 0.38) {
-    const dx = bx - ax, dz = bz - az, d = Math.hypot(dx, dz);
+    const dx = bx - ax, dz = bz - az, d = hypot(dx, dz);
     if (d < 0.01) return true;
     const n = Math.ceil(d / 0.25), px = (-dz / d) * r, pz = (dx / d) * r;
     for (let i = 1; i <= n; i++) {

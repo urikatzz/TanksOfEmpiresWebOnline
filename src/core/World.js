@@ -10,6 +10,7 @@ import { EconomySystem, VictorySystem } from './systems/EconomySystem.js';
 import { MovementSystem } from './systems/MovementSystem.js';
 import { VisionSystem } from './systems/VisionSystem.js';
 import { WeaponSystem } from './systems/WeaponSystem.js';
+import { atan2, cos, sin } from './dmath.js';
 
 /**
  * The whole battle, with no knowledge of screens or sound. Advance it with step();
@@ -43,10 +44,10 @@ export class World {
 
   settle(player, base) {
     const hq = this.addBuilding('hq', player.id, Math.round(base.x - 2.5), Math.round(base.z - 2.5), true);
-    const inward = Math.atan2(this.map.size / 2 - base.x, this.map.size / 2 - base.z);
+    const inward = atan2(this.map.size / 2 - base.x, this.map.size / 2 - base.z);
     const spawn = (type, i, n) => {
       const a = inward + (i - (n - 1) / 2) * 0.42;
-      const p = this.nav.nearestFree(hq.x + Math.sin(a) * 4.2, hq.z + Math.cos(a) * 4.2);
+      const p = this.nav.nearestFree(hq.x + sin(a) * 4.2, hq.z + cos(a) * 4.2);
       return this.addUnit(type, player.id, p.x, p.z, a);
     };
     for (let i = 0; i < START.dozers; i++) spawn('dozer', i, START.dozers + START.scouts);

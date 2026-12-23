@@ -1,11 +1,16 @@
 import { Sound } from '../audio/Sound.js';
+import { Heartbeat } from '../net/Heartbeat.js';
+import { Lobby } from '../net/Lobby.js';
+import { parseCode } from '../net/protocol.js';
 import { Portraits } from '../render/Portraits.js';
 import { Stage } from '../render/Stage.js';
 import { closeDialog, HELP, openDialog } from '../ui/dialogs.js';
+import { LobbyScreen } from '../ui/LobbyScreen.js';
 import { Menu } from '../ui/Menu.js';
 import { Overlay } from '../ui/Overlay.js';
 import { Attract } from './Attract.js';
 import { Game } from './Game.js';
+import { BotMatch, OnlineMatch } from './matches.js';
 
 /** Steps quality down when frames run long, so weaker machines settle at a playable setting. */
 class QualityGovernor {
@@ -18,15 +23,33 @@ class QualityGovernor {
 }
 
 function boot() {
-  const canvas = document.getElementById('gl'), stage = new Stage(canvas), overlay = new Overlay(document.getElementById('overlay')), sound = new Sound(), governor = new QualityGovernor(stage); let portraits = null, scene = null;
+  const canvas = document.getElementById('gl'), stage = new Stage(canvas), overlay = new Overlay(document.getElementById('overlay')), sound = new Sound(), governor = new QualityGovernor(stage); let portraits = null, scene = null, beat = null;
   const fit = () => { stage.resize(innerWidth, innerHeight); overlay.resize(); }; fit(); addEventListener('resize', fit);
-  const swap = (make) => { scene?.dispose(); scene = null; scene = make(); governor.reset(); };
-  const play = (setup) => { sound.unlock(); menu.hide(); closeDialog(); portraits ??= new Portraits(); swap(() => new Game({ stage, overlay, sound, portraits, canvas, onExit: (again) => (again ? play(again) : home()) }, setup)); window.game = scene; };
+  const swap = (make) => { scene?.dispose(); scene = null; beat?.stop(); beat = null; scene = make(); governor.reset(); };
+  const show = (match, onExit) => { sound.unlock(); menu.hide(); closeDialog(); portraits ??= new Portraits(); swap(() => new Game({ stage, overlay, sound, portraits, canvas, onExit }, match)); window.game = scene; };
   const home = () => { closeDialog(); swap(() => new Attract(stage)); menu.show(); };
-  const menu = new Menu(play, () => openDialog(HELP, [['Got it', closeDialog, true]]));
+
+  const play = (setup) => show(new BotMatch(setup), (again) => (again ? play(setup) : home()));
+
+  const lobby = new Lobby(LobbyScreen.savedName());
+  const front = () => { lobbyScreen.hide(); menu.form.hidden = false; }, online = () => { menu.form.hidden = true; lobbyScreen.show(); };
+  const lobbyScreen = new LobbyScreen(lobby, sound, front);
+  lobby.onStart = (session) => {
+    show(new OnlineMatch(session, menu.color), (again) => { if (again) { home(); lobby.returned(); lobbyScreen.show(); } else { lobby.close(); front(); home(); } });
+    // Keep the battle moving in a background tab, where the browser stops drawing frames.
+    beat = new Heartbeat(100, () => { if (document.hidden) advance(performance.now()); });
+  };
+  addEventListener('pagehide', () => lobby.close());
+
+  const menu = new Menu(play, () => openDialog(HELP, [['Got it', closeDialog, true]]), online);
+  /** An invite link opens the lobby and knocks straight away. */
+  const invited = () => { const code = /^#join-/i.test(location.hash) && parseCode(location.hash); if (!code || scene instanceof Game) return; history.replaceState(null, '', location.pathname + location.search); lobby.leave(); online(); lobby.join(code); };
+  addEventListener('hashchange', invited);
+
   let last = performance.now();
-  const loop = (now) => { requestAnimationFrame(loop); const raw = (now - last) / 1000, dt = Math.min(0.1, raw); last = now; if (!scene) return; if (scene.over && scene instanceof Attract) home(); scene.frame(dt); governor.sample(raw); };
-  setTimeout(() => { home(); last = performance.now(); requestAnimationFrame(loop); }, 30); // let the loading line paint first
+  const advance = (now) => { const raw = (now - last) / 1000, dt = Math.min(scene?.match?.online ? 0.4 : 0.1, raw); last = now; if (!scene || dt <= 0) return; if (scene.over && scene instanceof Attract) home(); scene.frame(dt); governor.sample(raw); };
+  const loop = () => { requestAnimationFrame(loop); advance(performance.now()); };
+  setTimeout(() => { home(); invited(); last = performance.now(); requestAnimationFrame(loop); }, 30); // let the loading line paint first
   window.stage = stage;
 }
 

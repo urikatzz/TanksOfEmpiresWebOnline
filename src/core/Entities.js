@@ -1,4 +1,5 @@
 import { BUILDINGS, NODES, RANKS, UNITS } from './config.js';
+import { hypot } from './dmath.js';
 
 /** A gun: tracks aim, reload and who it is shooting at. Owned by units and buildings alike. */
 export class Weapon {
@@ -84,7 +85,7 @@ export class ResourceNode {
 
 /** Distance from a point to the nearest edge of an entity. */
 export function edgeDistance(x, z, e) {
-  if (e.kind === 'unit') return Math.max(0, Math.hypot(e.x - x, e.z - z) - e.radius);
+  if (e.kind === 'unit') return Math.max(0, hypot(e.x - x, e.z - z) - e.radius);
   const dx = Math.max(e.cx - x, 0, x - e.cx - e.size), dz = Math.max(e.cz - z, 0, z - e.cz - e.size);
-  return Math.hypot(dx, dz);
+  return hypot(dx, dz);
 }

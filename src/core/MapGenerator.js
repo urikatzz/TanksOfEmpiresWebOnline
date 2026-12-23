@@ -1,6 +1,7 @@
 import { NODES } from './config.js';
 import { Noise, Rng, clamp, lerp, smooth } from './math.js';
 import { NavGrid } from './NavGrid.js';
+import { cos, hypot, sin } from './dmath.js';
 
 export const MAPS = {
   valley: { name: 'Green Valley', blurb: 'A river splits the land. Three fords, no bridges', barrier: 'river', biome: 'meadow', forest: 0.57 },
@@ -79,8 +80,8 @@ function makeSurface(def, noise, S, mirrored, bases) {
     const s = (x + z - S) / R2, t = (x - z) / R2; // s runs along the front line, t between the bases
     let h = (sym(x, z, 19, 3) - 0.5) * 3.2;
     let rock = 0;
-    const bd = Math.min(...bases.map((b) => Math.hypot(px - b.x, pz - b.z)));
-    const wander = 5 * Math.sin(s * 0.085) + 2 * Math.sin(s * 0.21);
+    const bd = Math.min(...bases.map((b) => hypot(px - b.x, pz - b.z)));
+    const wander = 5 * sin(s * 0.085) + 2 * sin(s * 0.21);
 
     if (def.barrier === 'river') {
       const cut = smooth(6, 2.6, Math.abs(t - wander));
@@ -91,8 +92,8 @@ function makeSurface(def, noise, S, mirrored, bases) {
       h = h * 0.8 + 0.3 + up * (2.6 + sym(x, z, 5, 2) * 3.4);
     } else {
       const wob = (sym(x, z, 8, 2) - 0.5) * 14;
-      const r = Math.hypot(s * 0.8, t * 1.25) + wob;
-      const side = Math.hypot(Math.abs(s) - 52, t) + wob;
+      const r = hypot(s * 0.8, t * 1.25) + wob;
+      const side = hypot(Math.abs(s) - 52, t) + wob;
       const cut = Math.max(smooth(17, 12, r), smooth(11, 7, side));
       h = lerp(h * 0.8 + 0.4, -1.6, cut);
     }
@@ -153,7 +154,7 @@ class Layout {
   spot(base, dist, r, tries = 60) {
     for (let i = 0; i < tries; i++) {
       const a = this.rng.range(0, Math.PI * 2), d = dist + this.rng.range(-1, 1.5);
-      const x = Math.round(base.x + Math.cos(a) * d), z = Math.round(base.z + Math.sin(a) * d);
+      const x = Math.round(base.x + cos(a) * d), z = Math.round(base.z + sin(a) * d);
       if (this.open(x - r, z - r, r * 2 + 1, 3)) return { x, z };
     }
     return null;
@@ -176,7 +177,7 @@ class Layout {
       const { points } = g.findPath(a.x, a.z, goal, 1e6);
       let prev = a;
       for (const p of points) {
-        const n = Math.ceil(Math.hypot(p.x - prev.x, p.z - prev.z) * 2) || 1;
+        const n = Math.ceil(hypot(p.x - prev.x, p.z - prev.z) * 2) || 1;
         for (let i = 0; i <= n; i++) {
           const x = Math.floor(lerp(prev.x, p.x, i / n)), z = Math.floor(lerp(prev.z, p.z, i / n));
           for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -209,7 +210,7 @@ function placeResources(layout, noise, def, S, base, surface) {
   for (let z = 1; z < S - 1; z++) {
     for (let x = 1; x < S - 1; x++) {
       if (z * S + x > (S * S) / 2) break;
-      const near = Math.min(...layout.bases.map((b) => Math.hypot(b.x - x, b.z - z)));
+      const near = Math.min(...layout.bases.map((b) => hypot(b.x - x, b.z - z)));
       if (near < 14 || surface(x + 0.5, z + 0.5).h < 0) continue;
       const n = (noise.fbm(x / 8 + 90, z / 8 + 90, 2) + noise.fbm((S - 1 - x) / 8 + 90, (S - 1 - z) / 8 + 90, 2)) / 2;
       if (n > def.forest && layout.rng.next() < 0.86) layout.put('tree', x, z);

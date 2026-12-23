@@ -1,6 +1,4 @@
-import { Bot } from '../ai/Bot.js';
-import { AGES, BUILDINGS, DIFFICULTY, TICK } from '../core/config.js';
-import { World } from '../core/World.js';
+import { AGES, BUILDINGS } from '../core/config.js';
 import { clamp } from '../core/math.js';
 import { BattleView } from '../render/BattleView.js';
 import { Briefing } from '../ui/Briefing.js';
@@ -13,26 +11,25 @@ import { Selection } from './Selection.js';
 
 const SPEEDS = [1, 1.5, 2, 3];
 
-/** One match against the bot: owns the world, its view, the HUD and the clock. */
+/** One match on screen: the view, the HUD, input and sound around a BotMatch or an OnlineMatch. */
 export class Game {
-  constructor({ stage, overlay, sound, portraits, canvas, onExit }, { level, map, color }) {
-    Object.assign(this, { stage, overlay, sound, portraits, onExit, setup: { level, map, color } });
-    const seed = (Math.random() * 1e9) | 0, d = DIFFICULTY[level];
-    this.me = 0; this.world = new World({ seed, mapId: map, players: [{ name: 'You', color }, { name: `${d.name} bot`, color: 'red', incomeScale: d.income }] });
-    this.bot = new Bot(this.world, 1, level); this.player = this.world.players[0];
-    this.view = new BattleView(stage, this.world, 0); this.selection = new Selection(this.world, 0);
-    this.speed = 1; this.paused = false; this.modal = false; this.acc = 0; this.alertAt = null; this.lastAlert = -99; this.over = false;
+  constructor({ stage, overlay, sound, portraits, canvas, onExit }, match) {
+    Object.assign(this, { stage, overlay, sound, portraits, onExit, match, me: match.me, world: match.world, commands: match.commands }); const { me } = this;
+    this.player = this.world.players[me];
+    this.view = new BattleView(stage, this.world, me); this.selection = new Selection(this.world, me);
+    this.speed = 1; this.paused = false; this.modal = false; this.alpha = 1; this.alertAt = null; this.lastAlert = -99; this.over = false;
     this.input = new Input(this, canvas); this.hud = new Hud(this); this.minimap = new Minimap(document.getElementById('minimap'), this); this.briefing = new Briefing(this);
     sound.ear = (x, z) => { const r = this.view.rig, dx = x - r.x, dz = z - r.z; return { gain: clamp(1.15 - Math.hypot(dx, dz) / (r.d * 1.1), 0, 1) * clamp(1.25 - r.d / 90, 0.5, 1), pan: ((dx - dz) * 0.707) / (r.d * 0.8) }; };
-    this.listen(this.world.events); sound.attach(this.world.events, 0, this.view);
-    const b = this.world.map.bases[0]; const tall = Math.max(1, 1.05 / stage.camera.aspect); // portrait screens start further out
-    this.view.rig.jump(b.x, b.z, 44 * tall); this.view.rig.gd = 27 * tall; this.hud.banner(this.world.map.def.name, `${d.name} commands the other side`);
+    this.listen(this.world.events); sound.attach(this.world.events, me, this.view);
+    const b = this.world.map.bases[me]; const tall = Math.max(1, 1.05 / stage.camera.aspect); // portrait screens start further out
+    this.view.rig.jump(b.x, b.z, 44 * tall); this.view.rig.gd = 27 * tall; this.hud.banner(this.world.map.def.name, match.intro);
+    if (match.online) { match.onWait = (on) => this.hud.waiting(on ? `Waiting for ${match.foe}…` : null); match.onRefused = (r) => this.hud.refuse(r); match.onEnd = (why) => { if (!this.over) this.finish(why === 'left' ? me : null, why); }; }
   }
 
   listen(ev) {
     const { hud, sound, me } = this, mine = (e) => e.owner === me;
     ev.on('trained', ({ unit: u }) => { if (mine(u)) sound.ui('ready'); });
-    ev.on('built', ({ building: b }) => { if (mine(b)) { sound.ui('built'); hud.toast(`${b.def.name} ready`); hud.refresh(); } if (b.type === 'wonder') { this.minimap.ping(b.x, b.z); b.seenBy[me] = true; hud.banner(mine(b) ? 'The Colossus stands' : 'Enemy Colossus built', mine(b) ? 'Hold it for four minutes' : 'Destroy it within four minutes or lose'); sound.ui('alarm'); this.alertAt = { x: b.x, z: b.z }; } });
+    ev.on('built', ({ building: b }) => { if (mine(b)) { sound.ui('built'); hud.toast(`${b.def.name} ready`); hud.refresh(); } if (b.type === 'wonder') { this.minimap.ping(b.x, b.z); hud.banner(mine(b) ? 'The Colossus stands' : 'Enemy Colossus built', mine(b) ? 'Hold it for four minutes' : 'Destroy it within four minutes or lose'); sound.ui('alarm'); this.alertAt = { x: b.x, z: b.z }; } });
     ev.on('placed', ({ building: b }) => { if (b.type === 'wonder' && !mine(b)) hud.banner('The enemy is raising a Colossus', 'Stop it before it is finished'); });
     ev.on('researched', ({ player, name }) => { if (player.id === me) { sound.ui('tech'); hud.toast(`${name} researched`); hud.refresh(); } });
     ev.on('aged', ({ player, age, name }) => { if (player.id === me) { sound.ui('age'); hud.banner(name, `Unlocked: ${AGES[age].unlocks}`); hud.refresh(); } else hud.toast(`The enemy has reached the ${name}`, true); });
@@ -46,8 +43,8 @@ export class Game {
   }
 
   /* ---- actions shared by buttons and keys ---- */
-  setSpeed(d) { let i = SPEEDS.indexOf(this.speed); i = d === 0 ? (i + 1) % SPEEDS.length : clamp(i + d, 0, SPEEDS.length - 1); this.speed = SPEEDS[i]; document.getElementById('t-speed').textContent = `${this.speed}×`; }
-  togglePause() { this.paused = !this.paused; if (this.paused) this.hud.banner('Paused', 'Press P to carry on. You can still give orders.'); else document.getElementById('banner').className = ''; }
+  setSpeed(d) { if (this.match.online) return; let i = SPEEDS.indexOf(this.speed); i = d === 0 ? (i + 1) % SPEEDS.length : clamp(i + d, 0, SPEEDS.length - 1); this.speed = SPEEDS[i]; document.getElementById('t-speed').textContent = `${this.speed}×`; }
+  togglePause() { if (this.match.online) { this.hud.toast('Online battles cannot be paused'); return; } this.paused = !this.paused; if (this.paused) this.hud.banner('Paused', 'Press P to carry on. You can still give orders.'); else document.getElementById('banner').className = ''; }
   toggleMute() { this.sound.setMuted(!this.sound.muted); document.getElementById('t-mute').innerHTML = icon(this.sound.muted ? 'mute' : 'sound'); }
   goHome() { const b = this.world.buildings.find((x) => x.owner === this.me && x.type === 'hq') ?? this.world.buildings.find((x) => x.owner === this.me); if (b) { this.view.rig.glide(b.x, b.z); this.selection.set([b]); } }
   goAlert() { if (this.alertAt) this.view.rig.glide(this.alertAt.x, this.alertAt.z); else this.goHome(); }
@@ -55,20 +52,27 @@ export class Game {
   selectArmy() { const l = this.world.units.filter((u) => u.owner === this.me && u.weapon); if (l.length) { this.selection.set(l); this.sound.ui('select'); } else this.hud.toast('No tanks yet. Build a Tank Factory.'); }
 
   confirmScrap(...list) {
-    if (!list.length) return { ok: true }; const live = list.filter((e) => e.kind === 'building' && !e.complete); if (live.length === list.length) { for (const e of list) this.world.commands.scrap(e); return { ok: true }; }
-    this.dialog(`<h2>Destroy ${list.length > 1 ? `${list.length} tanks` : `this ${list[0].def.name}`}?</h2><p class="lead">There is no refund and no undo.</p>`, [['Keep', () => this.closeDialog()], ['Destroy', () => { for (const e of list) if (e.alive) this.world.commands.scrap(e); this.closeDialog(); }]]); return { ok: true };
+    if (!list.length) return { ok: true }; const live = list.filter((e) => e.kind === 'building' && !e.complete); if (live.length === list.length) { for (const e of list) this.commands.scrap(e); return { ok: true }; }
+    this.dialog(`<h2>Destroy ${list.length > 1 ? `${list.length} tanks` : `this ${list[0].def.name}`}?</h2><p class="lead">There is no refund and no undo.</p>`, [['Keep', () => this.closeDialog()], ['Destroy', () => { for (const e of list) if (e.alive) this.commands.scrap(e); this.closeDialog(); }]]); return { ok: true };
   }
   dialog(html, buttons) { this.modal = true; this.hud.hideTip(); openDialog(html, buttons); }
   closeDialog() { if (this.over) return; this.modal = false; closeDialog(); }
   help() { this.dialog(HELP, [['Back to the war', () => this.closeDialog(), true]]); }
-  pauseMenu() { this.dialog('<h2>War paused</h2><p class="lead">The front line will wait.</p>', [['Resume', () => this.closeDialog(), true], ['How to play', () => this.help()], ['Restart', () => this.onExit(this.setup)], ['Quit to menu', () => this.onExit(null)]]); }
-  finish(winner, reason) { this.over = true; const won = winner === this.me; this.sound.ui(won ? 'win' : 'lose'); this.hud.banner(won ? 'Victory' : 'Defeat'); this.overTimer = 3.4; this.result = [winner, reason]; }
+  pauseMenu() {
+    if (this.match.online) { this.dialog('<h2>Battle menu</h2><p class="lead">The battle goes on while this is open.</p>', [['Back to the war', () => this.closeDialog(), true], ['How to play', () => this.help()], ['Surrender', () => { this.closeDialog(); this.commands.surrender(); }]]); return; }
+    this.dialog('<h2>War paused</h2><p class="lead">The front line will wait.</p>', [['Resume', () => this.closeDialog(), true], ['How to play', () => this.help()], ['Restart', () => this.onExit(true)], ['Quit to menu', () => this.onExit(false)]]);
+  }
+  /** winner is null when the connection, not the battle, decided. */
+  finish(winner, reason) {
+    this.over = true; this.hud.waiting(null); if (this.modal) { this.modal = false; closeDialog(); } if (winner === null) { this.hud.banner('Battle broken off'); this.overTimer = 1.5; this.result = [winner, reason]; return; }
+    const won = winner === this.me; this.sound.ui(won ? 'win' : 'lose'); this.hud.banner(won ? 'Victory' : 'Defeat'); this.overTimer = 3.4; this.result = [winner, reason];
+  }
 
   frame(dt) {
-    const running = !this.paused && !this.modal && !this.over; let sim = 0;
-    if (running) { this.acc += dt * this.speed; let guard = 8; while (this.acc >= TICK && guard--) { this.world.step(); this.bot.update(TICK); this.acc -= TICK; } if (this.acc > TICK) this.acc = 0; sim = dt * this.speed; }
-    if (this.over && !this.modal && (this.overTimer -= dt) < 0) this.dialog(reportHtml(this.world, this.me, ...this.result), [['Play again', () => this.onExit(this.setup), true], ['Menu', () => this.onExit(null)]]);
-    this.selection.prune(); this.input.update(dt); this.mark(); this.view.update(running ? this.acc / TICK : 1, dt, this.over ? dt : sim); this.overlay.draw(this); this.hud.update(dt); this.minimap.update(dt); if (running) this.briefing.update(dt);
+    const { online } = this.match, running = !this.over && (online || (!this.paused && !this.modal)); let sim = 0;
+    if (running) ({ alpha: this.alpha, sim } = this.match.advance(dt * this.speed));
+    if (this.over && !this.modal && (this.overTimer -= dt) < 0) this.dialog(reportHtml(this.world, this.me, ...this.result), [[online ? 'Back to the room' : 'Play again', () => this.onExit(true), true], ['Menu', () => this.onExit(false)]]);
+    this.selection.prune(); this.input.update(dt); this.mark(); this.view.update(running ? this.alpha : 1, dt, this.over ? dt : sim); this.overlay.draw(this); this.hud.update(dt); this.minimap.update(dt); if (running) this.briefing.update(dt);
   }
   /** Ground rings under the selection. */
   mark() {
@@ -78,5 +82,5 @@ export class Game {
     }
     const t = this.input.placing; if (t && BUILDINGS[t].weapon && this.view.ghost) { const p = this.view.ghost.g.position; m.range(p.x, p.z, BUILDINGS[t].weapon.range + 1, 0xf1e7c9); }
   }
-  dispose() { this.input.dispose(); this.hud.dispose(); this.view.dispose(); this.overlay.clear(); closeDialog(); document.getElementById('briefing').hidden = true; }
+  dispose() { this.match.dispose(); this.input.dispose(); this.hud.dispose(); this.view.dispose(); this.overlay.clear(); closeDialog(); document.getElementById('briefing').hidden = true; }
 }

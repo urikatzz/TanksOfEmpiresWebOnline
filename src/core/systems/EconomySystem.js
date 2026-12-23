@@ -1,5 +1,6 @@
 import { AGES, BUILDINGS, POP_LIMIT, TECHS, UNITS, WONDER_SECONDS } from '../config.js';
 import { edgeDistance } from '../Entities.js';
+import { atan2, cos, hypot, sin } from '../dmath.js';
 
 /** Resources, construction, production queues, research and passive repair. */
 export class EconomySystem {
@@ -37,7 +38,7 @@ export class EconomySystem {
   finish(b) {
     b.complete = true; b.progress = 1;
     b.player.stats.built++;
-    if (b.type === 'wonder') b.wonderLeft = WONDER_SECONDS;
+    if (b.type === 'wonder') { b.wonderLeft = WONDER_SECONDS; b.seenBy.fill(true); } // everyone gets to see it coming
     this.world.events.emit('built', { building: b });
   }
 
@@ -60,8 +61,8 @@ export class EconomySystem {
 
   release(b, type) {
     const w = this.world, r = b.rally, aim = r ?? { x: b.x + 0.4, z: b.z + b.size };
-    const a = Math.atan2(aim.x - b.x, aim.z - b.z), d = b.radius + 0.9;
-    const s = w.nav.nearestFree(b.x + Math.sin(a) * d * 1.15, b.z + Math.cos(a) * d * 1.15) ?? { x: b.x, z: b.z };
+    const a = atan2(aim.x - b.x, aim.z - b.z), d = b.radius + 0.9;
+    const s = w.nav.nearestFree(b.x + sin(a) * d * 1.15, b.z + cos(a) * d * 1.15) ?? { x: b.x, z: b.z };
     const u = w.addUnit(type, b.owner, s.x, s.z, a);
     b.player.stats.trained++;
     w.events.emit('trained', { unit: u, building: b });
@@ -98,10 +99,10 @@ export class EconomySystem {
     for (const n of this.world.nodes) {
       if (type ? n.type !== type : n.type === 'vent') continue;
       if (!n.def.workers) continue;
-      const d = Math.hypot(n.x - x, n.z - z);
+      const d = hypot(n.x - x, n.z - z);
       if (d > radius || (n.workers.size >= n.def.workers && !n.workers.has(u?.id))) continue;
       if (u && !this.world.vision.isExplored(u.owner, n.x, n.z)) continue;
-      const s = d + (u ? Math.hypot(n.x - u.x, n.z - u.z) * 0.35 : 0) + n.workers.size * 0.8;
+      const s = d + (u ? hypot(n.x - u.x, n.z - u.z) * 0.35 : 0) + n.workers.size * 0.8;
       if (s < bs && (!u || nav.touches(region, n.rect()))) { bs = s; best = n; }
     }
     return best;
@@ -128,6 +129,7 @@ export class VictorySystem {
       return;
     }
   }
+  surrender(player) { if (this.winner === null) { player.defeated = true; this.end(1 - player.id, 'surrender'); } }
   end(winner, reason) { this.winner = winner; this.world.events.emit('gameOver', { winner, reason }); }
 }
 

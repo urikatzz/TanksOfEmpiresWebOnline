@@ -1,6 +1,7 @@
 import { AGES, BUILDINGS, TECHS, UNITS } from './config.js';
 import { AttackMoveOrder, AttackOrder, GatherOrder, HoldOrder, MoveOrder, PatrolOrder, ServiceOrder } from './orders/orders.js';
 import { Rules } from './systems/EconomySystem.js';
+import { atan2, cos, sin } from './dmath.js';
 
 const OK = { ok: true };
 const no = (reason, short) => ({ ok: false, reason, short });
@@ -27,7 +28,7 @@ export class Commands {
   formation(units, x, z) {
     if (units.length === 1) return [{ unit: units[0], x, z }];
     const cx = units.reduce((s, u) => s + u.x, 0) / units.length, cz = units.reduce((s, u) => s + u.z, 0) / units.length;
-    const a = Math.atan2(x - cx, z - cz), fx = Math.sin(a), fz = Math.cos(a), rx = Math.cos(a), rz = -Math.sin(a);
+    const a = atan2(x - cx, z - cz), fx = sin(a), fz = cos(a), rx = cos(a), rz = -sin(a);
     const sorted = [...units].sort((p, q) => p.range - q.range || q.maxHp - p.maxHp);
     const gap = Math.max(...units.map((u) => u.radius)) * 2 + 0.35;
     const cols = Math.ceil(Math.sqrt(units.length * 1.7));
@@ -83,48 +84,66 @@ export class Commands {
     return null;
   }
 
+  /* The check* methods answer "would this work right now?" without doing anything. */
+  checkCost(p, cost) { return p.canAfford(cost) ? OK : no(`Not enough ${p.shortOf(cost)}`, p.shortOf(cost)); }
+  checkQueue(building, cost) {
+    if (!building.complete) return no('Still under construction');
+    if (building.queue.length >= QUEUE_LIMIT) return no('Queue is full');
+    return this.checkCost(building.player, cost);
+  }
+  checkBuild(dozers, type, cx, cz) {
+    const worker = dozers.find((u) => u.def.worker);
+    if (!worker) return no('Select a Dozer first');
+    const locked = Rules.building(worker.player, type) ?? this.placementError(type, worker.owner, cx, cz);
+    return locked ? no(locked) : this.checkCost(worker.player, BUILDINGS[type].cost);
+  }
+  checkTrain(building, type) {
+    const locked = building.def.trains?.includes(type) ? Rules.unit(building.player, type) : 'Cannot be built here';
+    return locked ? no(locked) : this.checkQueue(building, UNITS[type].cost);
+  }
+  checkResearch(building, id) {
+    const locked = building.def.techs?.includes(id) ? Rules.tech(building.player, id) : 'Cannot be researched here';
+    return locked ? no(locked) : this.checkQueue(building, TECHS[id].cost);
+  }
+  checkAdvanceAge(building) {
+    const p = building.player, locked = building.type !== 'hq' ? 'Only at a Command HQ' : Rules.age(this.world, p);
+    return locked ? no(locked) : this.checkQueue(building, AGES[p.age + 1].cost);
+  }
+
   build(dozers, type, cx, cz, append) {
-    const w = this.world, workers = dozers.filter((u) => u.def.worker);
-    if (!workers.length) return no('Select a Dozer first');
-    const p = workers[0].player, def = BUILDINGS[type];
-    const locked = Rules.building(p, type) ?? this.placementError(type, p.id, cx, cz);
-    if (locked) return no(locked);
-    if (!p.canAfford(def.cost)) return no(`Not enough ${p.shortOf(def.cost)}`, p.shortOf(def.cost));
-    p.pay(def.cost);
+    const check = this.checkBuild(dozers, type, cx, cz);
+    if (!check.ok) return check;
+    const w = this.world, workers = dozers.filter((u) => u.def.worker), p = workers[0].player;
+    p.pay(BUILDINGS[type].cost);
     const b = w.addBuilding(type, p.id, cx, cz, false);
     this.service(workers, b, append);
     w.events.emit('placed', { building: b });
     return { ok: true, building: b };
   }
 
+  /** Jobs waiting at a building, for spreading work between twins. */
+  queued(building) { return building.queue.length; }
   enqueue(building, job, cost) {
-    const p = building.player;
-    if (!building.complete) return no('Still under construction');
-    if (building.queue.length >= QUEUE_LIMIT) return no('Queue is full');
-    if (!p.canAfford(cost)) return no(`Not enough ${p.shortOf(cost)}`, p.shortOf(cost));
-    p.pay(cost);
+    building.player.pay(cost);
     building.queue.push({ ...job, cost, t: 0 });
     return OK;
   }
   train(building, type) {
-    if (!building.def.trains?.includes(type)) return no('Cannot be built here');
-    const locked = Rules.unit(building.player, type);
-    return locked ? no(locked) : this.enqueue(building, { type: 'unit', id: type, total: UNITS[type].time }, UNITS[type].cost);
+    const check = this.checkTrain(building, type);
+    return check.ok ? this.enqueue(building, { type: 'unit', id: type, total: UNITS[type].time }, UNITS[type].cost) : check;
   }
   research(building, id) {
-    const locked = !building.def.techs?.includes(id) ? 'Cannot be researched here' : Rules.tech(building.player, id);
-    if (locked) return no(locked);
-    const r = this.enqueue(building, { type: 'tech', id, total: TECHS[id].time }, TECHS[id].cost);
-    if (r.ok) building.player.researching.add(id);
-    return r;
+    const check = this.checkResearch(building, id);
+    if (!check.ok) return check;
+    building.player.researching.add(id);
+    return this.enqueue(building, { type: 'tech', id, total: TECHS[id].time }, TECHS[id].cost);
   }
   advanceAge(building) {
-    const p = building.player, locked = building.type !== 'hq' ? 'Only at a Command HQ' : Rules.age(this.world, p);
-    if (locked) return no(locked);
-    const age = AGES[p.age + 1];
-    const r = this.enqueue(building, { type: 'age', id: `age${p.age + 1}`, total: age.time }, age.cost);
-    if (r.ok) p.researching.add('age');
-    return r;
+    const check = this.checkAdvanceAge(building);
+    if (!check.ok) return check;
+    const p = building.player, age = AGES[p.age + 1];
+    p.researching.add('age');
+    return this.enqueue(building, { type: 'age', id: `age${p.age + 1}`, total: age.time }, age.cost);
   }
   cancel(building, index) {
     const [job] = building.queue.splice(index, 1);
@@ -159,4 +178,6 @@ export class Commands {
     this.world.destroy(entity, null);
     return OK;
   }
+
+  surrender(player) { this.world.victory.surrender(player); return OK; }
 }

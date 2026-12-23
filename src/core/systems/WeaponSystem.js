@@ -1,6 +1,7 @@
 import { RANKS } from '../config.js';
 import { edgeDistance } from '../Entities.js';
 import { angleDelta, headingTo, turnToward } from '../math.js';
+import { cos, hypot, sin } from '../dmath.js';
 
 const TURRET_TURN = 3.8;
 
@@ -65,7 +66,7 @@ export class WeaponSystem {
   }
 
   fire(e, t) {
-    const w = this.world, d = e.weapon.def, dist = Math.hypot(t.x - e.x, t.z - e.z);
+    const w = this.world, d = e.weapon.def, dist = hypot(t.x - e.x, t.z - e.z);
     w.events.emit('fire', { shooter: e, target: t, kind: d.kind });
     if (d.kind === 'flame') { this.splash(t.x, t.z, d.splash, d, e, t); w.damage(t, this.amount(e, d, t), e); return; }
     if (d.kind === 'tesla') { this.chain(e, t, d); return; }
@@ -75,7 +76,7 @@ export class WeaponSystem {
       const time = dist / d.speed;
       if (d.kind === 'arc') {
         // Lead moving targets a little, then scatter: great against buildings, unreliable against tanks.
-        if (t.kind === 'unit') { tx += Math.sin(t.heading) * t.mover.speed * time * 0.6; tz += Math.cos(t.heading) * t.mover.speed * time * 0.6; }
+        if (t.kind === 'unit') { tx += sin(t.heading) * t.mover.speed * time * 0.6; tz += cos(t.heading) * t.mover.speed * time * 0.6; }
         tx += (w.rng.next() - 0.5) * 1.3; tz += (w.rng.next() - 0.5) * 1.3;
       }
       this.projectiles.push({ kind: d.kind, sx: e.x, sz: e.z, tx, tz, targetId: t.id, shooter: e, def: d, t: -i * 0.12, time: Math.max(0.06, time), side: barrels > 1 ? i * 2 - 1 : 0, dead: false });
@@ -104,7 +105,7 @@ export class WeaponSystem {
     const links = [{ from: e, to: first }];
     for (let i = 1; i < d.chain; i++) {
       let next = null, best = 3.4;
-      w.movement.hash.query(from.x, from.z, 3.5, (u) => { const q = Math.hypot(u.x - from.x, u.z - from.z); if (u.owner !== e.owner && u.alive && !hit.includes(u) && q < best) { best = q; next = u; } });
+      w.movement.hash.query(from.x, from.z, 3.5, (u) => { const q = hypot(u.x - from.x, u.z - from.z); if (u.owner !== e.owner && u.alive && !hit.includes(u) && q < best) { best = q; next = u; } });
       if (!next) break;
       links.push({ from, to: next }); hit.push(next); from = next;
     }

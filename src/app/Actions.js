@@ -8,11 +8,11 @@ export const HOTKEYS = ['q', 'e', 'r', 't', 'f', 'g', 'z', 'x', 'c', 'v', 'b', '
  * the keyboard triggers them, so both always agree.
  */
 export function actionsFor(game) {
-  const { selection: sel, world, me } = game, p = world.players[me], cmd = world.commands, out = [];
+  const { selection: sel, world, me } = game, p = world.players[me], cmd = game.commands, out = [];
   const b = sel.building;
   if (b) {
     const twins = sel.buildings.filter((x) => x.type === b.type && x.complete);
-    const shortest = () => twins.reduce((a, x) => (x.queue.length < a.queue.length ? x : a), twins[0]);
+    const shortest = () => twins.reduce((a, x) => (cmd.queued(x) < cmd.queued(a) ? x : a), twins[0]);
     if (b.complete) {
       for (const t of b.def.trains ?? []) out.push({ id: `train:${t}`, img: ['unit', t], title: UNITS[t].name, text: UNITS[t].role, cost: UNITS[t].cost, stats: UNITS[t], locked: Rules.unit(p, t), badge: twins.reduce((n, x) => n + x.queue.filter((j) => j.id === t).length, 0) || '', run: (ev) => { let r; for (let i = 0; i < (ev?.shiftKey ? 5 : 1); i++) { const q = cmd.train(shortest(), t); r = r?.ok ? r : q; if (!q.ok) break; } return r; } });
       if (b.type === 'hq' && p.age < MAX_AGE) { const a = AGES[p.age + 1]; out.push({ id: 'age', icon: 'age', cls: 'age', title: `Advance to ${a.name}`, text: `Unlocks ${a.unlocks}. All tanks get tougher.`, cost: a.cost, time: a.time, locked: Rules.age(world, p), run: () => cmd.advanceAge(b) }); }

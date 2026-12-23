@@ -2,8 +2,8 @@
 export class VisionSystem {
   constructor(world) {
     this.world = world; this.size = world.map.size;
-    this.visible = world.players.map(() => new Uint8Array(this.size ** 2));
-    this.explored = world.players.map(() => new Uint8Array(this.size ** 2));
+    this.visible = world.players.map(() => new Uint8Array(this.size * this.size));
+    this.explored = world.players.map(() => new Uint8Array(this.size * this.size));
     this.timer = 0; this.version = 0;
     this.discs = new Map();
   }

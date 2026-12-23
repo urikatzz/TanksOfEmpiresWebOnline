@@ -20,10 +20,11 @@ export class Hud {
     const grid = $('grid'), info = $('info'), btn = (e) => e.target.closest('button');
     grid.onclick = (e) => { const b = btn(e); if (b) { const a = this.actions.find((x) => x.id === b.dataset.id); if (a) this.trigger(a, e); b.blur(); } };
     grid.onpointerover = (e) => { const b = btn(e); if (b && e.pointerType !== 'touch') this.showTip(this.actions.find((x) => x.id === b.dataset.id), b); }; grid.onpointerleave = () => this.hideTip(); grid.oncontextmenu = info.oncontextmenu = (e) => e.preventDefault();
-    info.onclick = (e) => { const b = btn(e); if (!b) return; if (b.dataset.q) { game.world.commands.cancel(game.selection.building, +b.dataset.q); game.sound.ui('click'); this.refresh(); } else if (b.dataset.u) { const u = game.world.get(+b.dataset.u); if (u) game.selection.set(e.shiftKey ? game.selection.items.filter((x) => x !== u) : [u]); } };
+    info.onclick = (e) => { const b = btn(e); if (!b) return; if (b.dataset.q) { game.commands.cancel(game.selection.building, +b.dataset.q); game.sound.ui('click'); this.refresh(); } else if (b.dataset.u) { const u = game.world.get(+b.dataset.u); if (u) game.selection.set(e.shiftKey ? game.selection.items.filter((x) => x !== u) : [u]); } };
+    if (game.match.online) $('t-speed').hidden = $('t-pause').hidden = true;
     $('hud').hidden = false; this.refresh();
   }
-  dispose() { $('hud').hidden = true; $('banner').className = ''; $('toasts').innerHTML = ''; this.hideTip(); }
+  dispose() { $('hud').hidden = true; $('banner').className = ''; $('toasts').innerHTML = ''; this.waiting(null); this.hideTip(); }
   refresh() { this.sig = ''; this.timer = 0; }
 
   /** Buttons mapped to hotkey slots; `slot` pins one to a fixed corner. */
@@ -35,7 +36,8 @@ export class Hud {
   refuse({ reason, short }) { this.toast(reason, true); this.game.sound.ui('error'); if (short) { const e = $(`res-${short}`); e.classList.remove('short'); void e.offsetWidth; e.classList.add('short'); } }
 
   toast(text, bad = false) { const box = $('toasts'); if ([...box.children].some((p) => p.textContent === text)) return; const p = document.createElement('p'); p.textContent = text; if (bad) p.className = 'bad'; box.append(p); while (box.children.length > 4) box.firstChild.remove(); setTimeout(() => p.remove(), 2600); }
-  banner(title, sub = '') { const b = $('banner'); b.innerHTML = `<b>${title}</b><span>${sub}</span>`; b.className = 'show'; clearTimeout(this.bt); this.bt = setTimeout(() => { b.className = ''; }, 3800); }
+  waiting(text) { const w = $('waiting'); w.hidden = !text; w.textContent = text ?? ''; }
+  banner(title, sub = '') { const b = $('banner'); b.innerHTML = '<b></b><span></span>'; b.children[0].textContent = title; b.children[1].textContent = sub; b.className = 'show'; clearTimeout(this.bt); this.bt = setTimeout(() => { b.className = ''; }, 3800); }
   pic(kind, type, p = this.game.player) { return this.game.portraits.get(kind, type, p.color, p.age); }
 
   update(dt) {

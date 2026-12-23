@@ -8,7 +8,7 @@ const EDGE = 6, CURSORS = {
   work: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 24 24'%3E%3Cpath d='M21 6.500a5.500 5.500 0 0 1-7.400 5.200L7 18.300A2.300 2.300 0 0 1 3.700 15l6.600-6.600A5.500 5.500 0 0 1 17.500 1L14 4.500l1 3.500 3.500 1z' fill='%23f0c060' stroke='%231e251a' stroke-width='1.500'/%3E%3C/svg%3E\") 6 26, pointer",
 };
 
-/** Mouse, touch and keyboard. Translates gestures into selections and world.commands calls. */
+/** Mouse, touch and keyboard. Translates gestures into selections and commands. */
 export class Input {
   constructor(game, surface) {
     this.game = game; this.el = surface; this.keys = new Set(); this.mode = null; this.placing = null; this.box = null; this.mouse = { x: innerWidth / 2, y: innerHeight / 2, inside: false }; this.touches = new Map(); this.box3 = new THREE.Box3(); this.hit = new THREE.Vector3(); this.lastTap = { t: 0 };
@@ -101,18 +101,18 @@ export class Input {
   }
 
   place(x, y, again) {
-    const { world, me, hud, sound } = this.game, { cx, cz } = this.siteAt(this.ground(x, y)), r = world.commands.build(this.sel.dozers, this.placing, cx, cz, again);
+    const { world, me, hud, sound } = this.game, { cx, cz } = this.siteAt(this.ground(x, y)), r = this.game.commands.build(this.sel.dozers, this.placing, cx, cz, again);
     if (!r.ok) { hud.refuse(r); return; } sound.ui('place'); if (!again || !world.players[me].canAfford(BUILDINGS[this.placing].cost)) this.cancel();
   }
   targeted(x, y, append) {
-    const { world, sound, view } = this.game, p = this.ground(x, y), units = this.sel.units, t = this.pick(x, y, false);
-    if (this.mode === 'attackMove') { if (t && t.owner !== this.game.me) world.commands.attack(units, t, append); else world.commands.attackMove(units, p.x, p.z, append); } else world.commands.patrol(units, p.x, p.z);
+    const { sound, view } = this.game, p = this.ground(x, y), units = this.sel.units, t = this.pick(x, y, false);
+    if (this.mode === 'attackMove') { if (t && t.owner !== this.game.me) this.game.commands.attack(units, t, append); else this.game.commands.attackMove(units, p.x, p.z, append); } else this.game.commands.patrol(units, p.x, p.z);
     view.markers.ping(p.x, p.z, 0xff5a40); sound.ui('order'); if (!append) this.cancel();
   }
 
   /** Right click: the obvious thing for this target. */
   command(x, y, append, at = null) {
-    const { world, me, sound, view, hud } = this.game, c = world.commands, sel = this.sel, p = at ?? this.ground(x, y), t = at ? null : this.pick(x, y), units = sel.units;
+    const { me, sound, view, hud } = this.game, c = this.game.commands, sel = this.sel, p = at ?? this.ground(x, y), t = at ? null : this.pick(x, y), units = sel.units;
     if (!units.length) { if (sel.buildings.some((b) => b.def.trains)) { for (const b of sel.buildings) c.setRally(b, p.x, p.z, t); view.markers.ping(p.x, p.z, 0xe2ad45); sound.ui('order'); } return; }
     const { dozers, army } = sel; let color = 0x8fdf7a;
     if (t && t.kind !== 'node' && t.owner !== me) { c.attack(army, t, append); if (dozers.length) c.move(dozers, p.x, p.z, append); color = 0xff5a40; }
@@ -140,7 +140,7 @@ export class Input {
     if (on('d', 'arrowright')) r++; if (on('a', 'arrowleft')) r--; if (on('w', 'arrowup')) u++; if (on('s', 'arrowdown')) u--;
     if (mouse.inside && !this.game.modal && !this.box?.live) { if (mouse.x < EDGE) r--; else if (mouse.x > innerWidth - EDGE) r++; if (mouse.y < EDGE) u++; else if (mouse.y > innerHeight - EDGE) u--; }
     if (r || u) { const n = Math.hypot(r, u); rig.pan((r / n) * v, (u / n) * v * 1.2); }
-    if (this.placing) { const { cx, cz } = this.siteAt(this.ground(mouse.x, mouse.y)); if (!this.sel.dozers.length) this.cancel(); else view.setGhost(this.placing, cx, cz, !this.game.world.commands.placementError(this.placing, this.game.me, cx, cz)); }
+    if (this.placing) { const { cx, cz } = this.siteAt(this.ground(mouse.x, mouse.y)); if (!this.sel.dozers.length) this.cancel(); else view.setGhost(this.placing, cx, cz, !this.game.commands.placementError(this.placing, this.game.me, cx, cz)); }
     this.hoverTimer = (this.hoverTimer ?? 0) - dt; if (this.hoverTimer <= 0) { this.hoverTimer = 0.07; this.hover(); }
   }
   hover() {

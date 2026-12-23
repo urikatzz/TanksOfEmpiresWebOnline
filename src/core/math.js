@@ -1,3 +1,4 @@
+import { atan2 } from './dmath.js';
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -7,7 +8,7 @@ export const angleDelta = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d 
 export const lerpAngle = (a, b, t) => a + angleDelta(a, b) * t;
 export const turnToward = (a, b, maxStep) => a + clamp(angleDelta(a, b), -maxStep, maxStep);
 /** Heading 0 faces +z; matches a three.js rotation.y. */
-export const headingTo = (dx, dz) => Math.atan2(dx, dz);
+export const headingTo = (dx, dz) => atan2(dx, dz);
 
 /** Seedable PRNG (mulberry32) so maps and matches can be replayed in tests. */
 export class Rng {
