@@ -1,6 +1,6 @@
 # Tanks of Empires
 
-A real-time strategy game for the browser: you against the bot, or against another person online. Harvest, build a base, advance through four ages and flatten the enemy Command HQ. Every unit is a tank.
+A real-time strategy game for the browser: you against the bot, 2 against 2 with a bot ally, or online with friends. Harvest, build a base, advance through four ages and flatten the enemy Command HQ. Every unit is a tank.
 
 **[Play it in your browser](https://urikatzz.github.io/TanksOfEmpiresWebOnline/)**
 
@@ -29,17 +29,21 @@ Node 18 or later. There is nothing to install or build: Three.js 0.187 is in `ve
 
 ## Playing online
 
-Choose **Play online**, then join an open battle or host your own. A hosted battle is either listed for everyone or reachable only by its invite link or six-character code. The guest presses Ready, the host starts. Matches are one against one.
+Choose **Play online**, then join an open battle or host your own. A hosted battle is either listed for everyone or reachable only by its invite link or six-character code. Guests press Ready, the host starts.
 
-- **How players meet.** Browsers cannot find each other alone, so the lobby list and a sealed introduction pass through two free public MQTT relays (EMQX and HiveMQ). Google and Cloudflare STUN servers tell each browser its public address. After that the two browsers talk directly over WebRTC. There is no server of our own and no account.
-- **Privacy.** The two players can see each other's IP address, because they are connected to each other. The relays cannot: that part is encrypted. Names and maps of listed rooms are public.
+Battles are 1 against 1 or 2 against 2. In 2 against 2, everyone picks a seat, so friends can team up or face each other, and bots of any level take the seats nobody wants. The host needs at least one guest to start; to play 2 against 2 alone, pick it on the main menu.
+
+- **How players meet.** Browsers cannot find each other alone, so the lobby list and a sealed introduction pass through two free public MQTT relays (EMQX and HiveMQ). Google and Cloudflare STUN servers tell each browser its public address. After that each guest's browser talks directly to the host's over WebRTC, and the host passes orders on. There is no server of our own and no account.
+- **Privacy.** The host and each guest can see each other's IP address, because they are connected to each other. Guests do not see each other's. The relays cannot: that part is encrypted. Names and maps of listed rooms are public.
 - **Limits.** Some strict office and mobile networks block direct connections; there is no fallback server. The public relays come without any guarantee. A player who disconnects cannot rejoin the same battle.
-- **Fair play.** Each side checks that every order concerns the sender's own units. But both computers hold the whole battle, so a modified client could look through the fog of war.
+- **When somebody leaves.** In 1 against 1 the battle ends. In 2 against 2 a bot takes over their tanks, unless it was the host: everyone is connected through the host, so the battle ends without a winner.
+- **Fair play.** Each side checks that every order concerns the sender's own units. But every computer holds the whole battle, so a modified client could look through the fog of war.
 
 ## Rules worth knowing
 
 - **Resources.** Dozers harvest timber and steel. Oil comes from Derricks on black seeps and never runs out. Yards also trickle a little steel, so a match cannot deadlock when the ore is gone.
 - **Winning.** Destroy the last enemy HQ, or hold a Colossus (Fusion Age) for 4 minutes.
+- **Teams.** Allies share sight and can repair each other's tanks and buildings. A team is beaten when it has no HQ left, and surrenders once every person on it has. The tank limit is 120 each in 1 against 1 and 75 each in 2 against 2. Allied bots help defend your base and join your attacks.
 - **Counters.** Hunters beat Heavies; Scouts and Flames beat Hunters and Artillery; Artillery and Flames beat buildings.
 - **Dozers.** One trained without a rally point joins the smaller harvesting crew. A mixed drag-box keeps whichever is the majority, Dozers or fighting tanks.
 - **Fairness.** Maps are the same when rotated 180°. The bot sends its orders through the same `Commands` API as the player and pays the same costs. Difficulty changes its build speed, army size, timing and income multiplier (`DIFFICULTY` in `config.js`).
@@ -58,8 +62,8 @@ src/app/     wiring: game loop, input, selection
 
 - The simulation runs at a fixed 20 ticks per second. Rendering interpolates between ticks, so game speed does not depend on frame rate.
 - `World` owns state and is composed of systems (movement, weapons, vision, economy, victory). Each unit's behaviour is an order object in `core/orders/orders.js`; a new behaviour is a new class.
-- **Online battles run in lockstep.** Both computers simulate the same battle and exchange only orders, about ten small messages a second. An order is carried out by both sides a few tenths of a second after it is given. Checksums are compared every 2 seconds, and a battle that no longer matches is stopped.
-- **The simulation must stay deterministic.** In `src/core/`, use `dmath.js` instead of `Math.sin`, `cos`, `atan2` or `hypot`, and never `Math.random` or the clock: browsers differ in the last digits. `tests/engines.mjs` prints checksums to compare between JavaScript engines.
+- **Online battles run in lockstep.** Every computer simulates the same battle and exchanges only orders, about ten small messages a second. An order is carried out by everyone a few tenths of a second after it is given. Bots run identically inside every copy, so they send nothing. Checksums are compared with the host's every 2 seconds. A guest whose copy no longer matches is replaced by a bot; in 1 against 1 the battle is stopped.
+- **The simulation must stay deterministic.** In `src/core/` and `src/ai/`, use `dmath.js` instead of `Math.sin`, `cos`, `atan2` or `hypot`, and never `Math.random` or the clock: browsers differ in the last digits. `tests/engines.mjs` prints checksums to compare between JavaScript engines.
 - **Raise `PROTOCOL` in `net/protocol.js` when simulation or message code changes.** Players with different versions are then kept apart. Balance changes in `config.js` are detected automatically.
 - `Game` draws a match and does not know who the opponent is: `BotMatch` and `OnlineMatch` share one interface. Online, `QueuedCommands` stands in for `world.commands`.
 - Input and the bot change the world only through `Commands`. Views and sound react to `world.events`.

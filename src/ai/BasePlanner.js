@@ -1,5 +1,6 @@
-import { AGES, BUILDINGS, POP_LIMIT, TECHS } from '../core/config.js';
+import { AGES, BUILDINGS, TECHS } from '../core/config.js';
 import { Rules } from '../core/systems/EconomySystem.js';
+import { cos, hypot, sin } from '../core/dmath.js';
 
 const TECH_ORDER = ['claws1', 'drills', 'shells1', 'hoppers', 'plating1', 'claws2', 'crews', 'shells2', 'engines', 'plating2', 'optics', 'claws3', 'shells3', 'plating3'];
 
@@ -47,7 +48,7 @@ export class BasePlanner {
     const pendingPop = bot.buildings.filter((b) => !b.complete).reduce((n, b) => n + (b.def.pop ?? 0), 0);
     const plan = [];
     if (!bot.hq) return 'hq';
-    if (me.popCap + pendingPop < POP_LIMIT && me.popCap + pendingPop - me.pop < 4 + me.age * 2 + c('factory') * 2) plan.push('depot');
+    if (me.popCap + pendingPop < w.popLimit && me.popCap + pendingPop - me.pop < 4 + me.age * 2 + c('factory') * 2) plan.push('depot');
     if (w.time > 25) plan.push(this.wantYard() ? 'yard' : null);
     if (bot.dozers.length >= 8 && !c('factory')) plan.push('factory');
     if (bot.dozers.length >= 9) if (c('derrick') < level.wells[me.age]) plan.push('derrick');
@@ -80,12 +81,14 @@ export class BasePlanner {
   /** A new yard is worth it once Dozers are hauling from far away. */
   wantYard() {
     const { bot } = this;
-    if (bot.count('yard') > bot.count('yard', true) || bot.count('yard') > 3 + bot.me.age) return false;
+    if (bot.count('yard') > bot.count('yard', true)) return false;
+    // Convenience has a limit, but running out of ore must never leave the army without steel.
+    if (bot.count('yard') > 3 + bot.me.age) return bot.count('yard') < 14 && this.expand();
     this.yardAt = null;
     for (const type of ['tree', 'ore']) {
       const crew = bot.dozers.filter((d) => d.order?.name === 'gather' && d.order.type === type);
       if (crew.length < 2) continue;
-      const far = crew.filter((d) => bot.done.filter((b) => b.def.dropoff).every((b) => Math.hypot(b.x - d.order.x, b.z - d.order.z) - b.radius > 5));
+      const far = crew.filter((d) => bot.done.filter((b) => b.def.dropoff).every((b) => hypot(b.x - d.order.x, b.z - d.order.z) - b.radius > 5));
       if (far.length < Math.max(2, crew.length * 0.4)) continue;
       const mid = far[Math.floor(bot.rng.next() * far.length)].order;
       this.yardAt = { x: mid.x, z: mid.z };
@@ -97,10 +100,10 @@ export class BasePlanner {
   /** When the ore near home runs dry, claim the nearest deposit that is still ours to take. */
   expand() {
     const { bot } = this, w = bot.world, drops = bot.done.filter((b) => b.def.dropoff);
-    const near = w.nodes.filter((n) => n.type === 'ore' && drops.some((b) => Math.hypot(b.x - n.x, b.z - n.z) < 13)).length;
+    const near = w.nodes.filter((n) => n.type === 'ore' && drops.some((b) => hypot(b.x - n.x, b.z - n.z) < 13)).length;
     if (near > 3) return false;
-    const far = (n) => Math.hypot(n.x - bot.home.x, n.z - bot.home.z) + Math.max(0, 40 - Math.hypot(n.x - bot.enemyHome.x, n.z - bot.enemyHome.z)) * 2;
-    const free = w.nodes.filter((n) => n.type === 'ore' && w.vision.isExplored(bot.id, n.x, n.z) && !drops.some((b) => Math.hypot(b.x - n.x, b.z - n.z) < 13) && !bot.seen.some((e) => e.weapon && Math.hypot(e.x - n.x, e.z - n.z) < 12));
+    const far = (n) => hypot(n.x - bot.home.x, n.z - bot.home.z) + Math.max(0, 40 - hypot(n.x - bot.enemyHome.x, n.z - bot.enemyHome.z)) * 2;
+    const free = w.nodes.filter((n) => n.type === 'ore' && bot.ours(n) && w.vision.isExplored(bot.id, n.x, n.z) && !drops.some((b) => hypot(b.x - n.x, b.z - n.z) < 13) && !bot.seen.some((e) => e.weapon && hypot(e.x - n.x, e.z - n.z) < 12));
     if (!free.length) return false;
     const best = free.reduce((a, b) => (far(a) < far(b) ? a : b));
     this.yardAt = { x: best.x, z: best.z };
@@ -123,7 +126,7 @@ export class BasePlanner {
     let best = null, bd = Infinity;
     for (const d of this.bot.dozers) {
       if (d === except || d.order?.name === 'service') continue;
-      const s = Math.hypot(d.x - x, d.z - z) + d.cargo.amount * 0.4;
+      const s = hypot(d.x - x, d.z - z) + d.cargo.amount * 0.4;
       if (s < bd) { bd = s; best = d; }
     }
     return best;
@@ -131,27 +134,27 @@ export class BasePlanner {
 
   seep() {
     const { bot } = this, w = bot.world;
-    const free = w.nodes.filter((n) => n.type === 'vent' && !n.derrick && w.vision.isExplored(bot.id, n.x, n.z)
-      && Math.hypot(n.x - bot.home.x, n.z - bot.home.z) < Math.hypot(n.x - bot.enemyHome.x, n.z - bot.enemyHome.z)
-      && !bot.seen.some((e) => e.weapon && Math.hypot(e.x - n.x, e.z - n.z) < 10));
-    free.sort((a, b) => Math.hypot(a.x - bot.home.x, a.z - bot.home.z) - Math.hypot(b.x - bot.home.x, b.z - bot.home.z));
+    const free = w.nodes.filter((n) => n.type === 'vent' && !n.derrick && bot.ours(n) && w.vision.isExplored(bot.id, n.x, n.z)
+      && hypot(n.x - bot.home.x, n.z - bot.home.z) < hypot(n.x - bot.enemyHome.x, n.z - bot.enemyHome.z)
+      && !bot.seen.some((e) => e.weapon && hypot(e.x - n.x, e.z - n.z) < 10));
+    free.sort((a, b) => hypot(a.x - bot.home.x, a.z - bot.home.z) - hypot(b.x - bot.home.x, b.z - bot.home.z));
     return free[0] ?? null;
   }
 
   /** Spirals out from a sensible anchor until a footprint with driving lanes around it fits. */
   findSpot(type) {
     const { bot } = this, size = BUILDINGS[type].size, c = bot.home, e = bot.enemyHome;
-    const dx = e.x - c.x, dz = e.z - c.z, d = Math.hypot(dx, dz);
+    const dx = e.x - c.x, dz = e.z - c.z, d = hypot(dx, dz);
     let ax = c.x, az = c.z, min = 6;
     if (type === 'yard') { if (!this.yardAt) return null; ax = this.yardAt.x; az = this.yardAt.z; min = 1; }
-    else if (type === 'tower' || type === 'arctower') { const a = (bot.rng.next() - 0.5) * 1.6, k = 13; ax += (dx / d * Math.cos(a) - dz / d * Math.sin(a)) * k; az += (dz / d * Math.cos(a) + dx / d * Math.sin(a)) * k; min = 0; }
+    else if (type === 'tower' || type === 'arctower') { const a = (bot.rng.next() - 0.5) * 1.6, k = 13; ax += (dx / d * cos(a) - dz / d * sin(a)) * k; az += (dz / d * cos(a) + dx / d * sin(a)) * k; min = 0; }
     else if (type === 'factory' || type === 'heavyworks' || type === 'lab') { ax += (dx / d) * 7; az += (dz / d) * 7; min = 3; }
     else { ax -= (dx / d) * 5; az -= (dz / d) * 5; min = 3; }
     const lane = type === 'yard' ? 0 : 1;
     for (let r = min; r < 24; r += 1) {
       const n = Math.max(8, Math.floor(r * 5)), off = bot.rng.next() * 6.28;
       for (let i = 0; i < n; i++) {
-        const a = off + (i / n) * Math.PI * 2, cx = Math.round(ax + Math.cos(a) * r - size / 2), cz = Math.round(az + Math.sin(a) * r - size / 2);
+        const a = off + (i / n) * Math.PI * 2, cx = Math.round(ax + cos(a) * r - size / 2), cz = Math.round(az + sin(a) * r - size / 2);
         if (bot.world.commands.placementError(type, bot.id, cx, cz)) continue;
         if (this.laneClear(cx - lane, cz - lane, size + lane * 2)) return { cx, cz };
       }

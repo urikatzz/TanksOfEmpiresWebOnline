@@ -1,4 +1,4 @@
-import { START, TICK } from './config.js';
+import { POP_LIMITS, START, TICK } from './config.js';
 import { Commands } from './Commands.js';
 import { Building, ResourceNode, Unit } from './Entities.js';
 import { generateMap, ROCK, WATER } from './MapGenerator.js';
@@ -18,7 +18,8 @@ import { atan2, cos, sin } from './dmath.js';
  */
 export class World {
   constructor({ seed = 1, mapId = 'valley', players }) {
-    this.map = generateMap({ seed, mapId });
+    this.map = generateMap({ seed, mapId, teamSize: players.length / 2 });
+    this.popLimit = POP_LIMITS[players.length];
     this.rng = new Rng(seed ^ 0x5bd1e995);
     this.events = new EventBus();
     const S = this.map.size, blocked = new Uint8Array(S * S);
@@ -71,7 +72,7 @@ export class World {
     const b = new Building(this.nextId++, type, this.players[owner], cx, cz, complete);
     this.buildings.push(b); this.byId.set(b.id, b);
     this.nav.fill(cx, cz, b.size, b.id);
-    b.seenBy[owner] = true;
+    b.seenBy = this.players.map((p) => p.team === b.team);
     const vent = b.def.onVent && this.nodes.find((n) => n.type === 'vent' && n.cx === cx && n.cz === cz);
     if (vent) vent.derrick = b.id;
     return b;

@@ -4,14 +4,23 @@ import { NavGrid } from './NavGrid.js';
 import { cos, hypot, sin } from './dmath.js';
 
 export const MAPS = {
-  valley: { name: 'Green Valley', blurb: 'A river splits the land. Three fords, no bridges', barrier: 'river', biome: 'meadow', forest: 0.57 },
-  mesa: { name: 'Red Mesa', blurb: 'Desert cut in two by a ridge with three passes', barrier: 'ridge', biome: 'desert', forest: 0.63 },
+  valley: { name: 'Green Valley', blurb: 'A river splits the land. Fords, but no bridges', barrier: 'river', biome: 'meadow', forest: 0.57 },
+  mesa: { name: 'Red Mesa', blurb: 'Desert cut in two by a ridge with a few passes', barrier: 'ridge', biome: 'desert', forest: 0.63 },
   frost: { name: 'Frostline', blurb: 'Snowfields around a half-frozen lake. Room to flank', barrier: 'lake', biome: 'snow', forest: 0.56 },
 };
 
 export const WATER_LEVEL = -0.28;
 const DEEP = -0.62;
-const BASE_INSET = 19;
+/**
+ * Where the first team's bases sit, in tiles from the middle: `along` the front line and
+ * `back` from it. The second team gets the mirror image. Facing bases are equally far
+ * apart in both layouts, so attacks take as long to arrive.
+ */
+const LAYOUTS = {
+  1: { size: 112, bases: [{ along: 0, back: 37 * Math.SQRT2 }], crossings: [0, 27, -27] },
+  2: { size: 152, bases: [{ along: -30, back: 52 }, { along: 30, back: 52 }], crossings: [0, 30, -30, 62, -62] },
+};
+const MIN_TREES = 45; // within easy reach of every base
 export const GROUND = 0, WATER = 1, ROCK = 2, SHALLOW = 3;
 
 /** Immutable terrain plus the starting layout of resources and bases. */
@@ -31,23 +40,23 @@ export class GameMap {
 }
 
 /**
- * Builds a map with 180-degree rotational symmetry, so both commanders get the same
+ * Builds a map with 180-degree rotational symmetry, so both teams get the same
  * ground, the same ore and the same number of ways in.
  */
-export function generateMap({ seed = 1, mapId = 'valley', size = 112 } = {}) {
+export function generateMap({ seed = 1, mapId = 'valley', teamSize = 1 } = {}) {
   for (let attempt = 0; attempt < 12; attempt++) {
-    const map = tryGenerate(seed + attempt * 7919, mapId, size);
+    const map = tryGenerate(seed + attempt * 7919, mapId, LAYOUTS[teamSize]);
     if (map) { map.seed = seed; return map; }
   }
   throw new Error(`No playable map found for seed ${seed}`);
 }
 
-function tryGenerate(seed, mapId, S) {
-  const def = MAPS[mapId], rng = new Rng(seed), noise = new Noise(rng);
+function tryGenerate(seed, mapId, plan) {
+  const S = plan.size, def = MAPS[mapId], rng = new Rng(seed), noise = new Noise(rng);
   const mirrored = rng.next() < 0.5; // which diagonal the bases sit on
-  const baseA = mirrored ? { x: S - BASE_INSET, z: S - BASE_INSET } : { x: BASE_INSET, z: S - BASE_INSET };
-  const baseB = { x: S - baseA.x, z: S - baseA.z };
-  const surface = makeSurface(def, noise, S, mirrored, [baseA, baseB]);
+  const near = plan.bases.map(({ along, back }) => { const x = S / 2 + (along - back) / Math.SQRT2, z = S / 2 + (along + back) / Math.SQRT2; return { x: mirrored ? S - x : x, z }; });
+  const bases = [...near, ...near.map((b) => ({ x: S - b.x, z: S - b.z }))];
+  const surface = makeSurface(def, noise, plan, mirrored, bases);
 
   const heights = new Float32Array((S + 1) * (S + 1));
   for (let z = 0; z <= S; z++) for (let x = 0; x <= S; x++) heights[z * (S + 1) + x] = surface(x, z).h;
@@ -61,20 +70,21 @@ function tryGenerate(seed, mapId, S) {
 
   const blocked = new Uint8Array(S * S);
   for (let i = 0; i < blocked.length; i++) blocked[i] = cells[i] === WATER || cells[i] === ROCK ? 1 : 0;
-  const layout = new Layout(S, cells, blocked, rng, [baseA, baseB]);
-  if (!layout.connected(baseA, baseB)) return null;
-  if (!placeResources(layout, noise, def, S, baseA, surface)) return null;
-  layout.clearRoads(baseA, baseB);
+  const layout = new Layout(S, cells, blocked, rng, bases);
+  if (!bases.slice(1).every((b) => layout.connected(bases[0], b))) return null;
+  if (!placeResources(layout, noise, def, S, near, surface)) return null;
+  layout.clearRoads(bases);
+  for (const b of near) layout.replant(b);
 
-  return new GameMap({ size: S, heights, cells, bases: [baseA, baseB], resources: layout.resources, def, id: mapId, seed });
+  return new GameMap({ size: S, heights, cells, bases, resources: layout.resources, def, id: mapId, seed });
 }
 
 /** Returns a function giving terrain height and rockiness at a point. */
-function makeSurface(def, noise, S, mirrored, bases) {
-  const R2 = Math.SQRT2;
+function makeSurface(def, noise, plan, mirrored, bases) {
+  const S = plan.size, R2 = Math.SQRT2, grow = S / LAYOUTS[1].size;
   // Averaging each point with its mirror image keeps the terrain fair; `o` picks a different patch of noise.
   const sym = (x, z, scale, oct, o = 0) => (noise.fbm(x / scale + o, z / scale + o, oct) + noise.fbm((S - x) / scale + o, (S - z) / scale + o, oct)) / 2;
-  const crossing = (s) => Math.max(...[0, 27, -27].map((c) => smooth(5, 2.6, Math.abs(s - c))));
+  const crossing = (s) => Math.max(...plan.crossings.map((c) => smooth(5, 2.6, Math.abs(s - c))));
   return (px, pz) => {
     const x = mirrored ? S - px : px, z = pz;
     const s = (x + z - S) / R2, t = (x - z) / R2; // s runs along the front line, t between the bases
@@ -92,8 +102,8 @@ function makeSurface(def, noise, S, mirrored, bases) {
       h = h * 0.8 + 0.3 + up * (2.6 + sym(x, z, 5, 2) * 3.4);
     } else {
       const wob = (sym(x, z, 8, 2) - 0.5) * 14;
-      const r = hypot(s * 0.8, t * 1.25) + wob;
-      const side = hypot(Math.abs(s) - 52, t) + wob;
+      const r = hypot(s * 0.8, t * 1.25) / grow + wob;
+      const side = hypot(Math.abs(s) - 52 * grow, t) / grow + wob;
       const cut = Math.max(smooth(17, 12, r), smooth(11, 7, side));
       h = lerp(h * 0.8 + 0.4, -1.6, cut);
     }
@@ -169,8 +179,8 @@ class Layout {
     return g.findPath(a.x, a.z, { x0: b.x | 0, z0: b.z | 0, x1: b.x | 0, z1: b.z | 0 }, 1e6).reached;
   }
   /** Fells trees that would wall anything off, so every deposit and base is reachable. */
-  clearRoads(a, b) {
-    const targets = [b, ...this.resources.filter((r) => r.kind !== 'tree').map((r) => ({ x: r.cx + 0.5, z: r.cz + 0.5 }))];
+  clearRoads([a, ...others]) {
+    const targets = [...others, ...this.resources.filter((r) => r.kind !== 'tree').map((r) => ({ x: r.cx + 0.5, z: r.cz + 0.5 }))];
     const g = this.grid(false), cut = new Set();
     for (const t of targets) {
       const goal = { x0: t.x | 0, z0: t.z | 0, x1: t.x | 0, z1: t.z | 0 };
@@ -188,30 +198,45 @@ class Layout {
         prev = p;
       }
     }
-    this.resources = this.resources.filter((r) => r.kind !== 'tree' || !cut.has(r.cz * this.size + r.cx));
+    this.resources = this.resources.filter((r) => {
+      const i = r.cz * this.size + r.cx, felled = r.kind === 'tree' && cut.has(i);
+      if (felled) this.used[i] = 0;
+      return !felled;
+    });
+    for (const i of cut) this.used[i] ||= 4; // stays a road
+  }
+  /** Roads can cost a base most of its timber. Grows some back beside them. */
+  replant(base) {
+    const trees = () => this.resources.reduce((n, r) => n + (r.kind === 'tree' && hypot(r.cx + 0.5 - base.x, r.cz + 0.5 - base.z) < 20 ? 1 : 0), 0);
+    for (let k = 0; k < 24 && trees() < MIN_TREES; k++) { const p = this.spot(base, 10 + (k % 5) * 1.6, 1); if (p) this.cluster('tree', p.x, p.z, 12); }
   }
 }
 
-function placeResources(layout, noise, def, S, base, surface) {
-  const need = (dist, r, fn) => { for (let k = 0; k < 6; k++) { const p = layout.spot(base, dist + k * 0.6, r); if (p) return fn(p); } return false; };
+/** Stocks the first team's half, base by base; Layout mirrors every deposit for the other team. */
+function placeResources(layout, noise, def, S, near, surface) {
+  const need = (base, dist, r, fn) => { for (let k = 0; k < 6; k++) { const p = layout.spot(base, dist + k * 0.6, r); if (p) return fn(p); } return false; };
   // Starting economy: close ore and oil, then a second helping slightly further out.
-  const ok = need(9.5, 1, (p) => layout.cluster('ore', p.x, p.z, 7) > 3)
-    && need(8.5, 1, (p) => layout.put('vent', p.x, p.z, 2))
-    && need(15, 1, (p) => layout.cluster('ore', p.x, p.z, 9) > 3)
-    && need(16, 1, (p) => layout.put('vent', p.x, p.z, 2));
-  if (!ok) return false;
-  for (const [d, n] of [[10.5, 24], [12, 24], [14, 30]]) need(d, 1, (p) => layout.cluster('tree', p.x, p.z, n));
+  for (const b of near) {
+    const ok = need(b, 9.5, 1, (p) => layout.cluster('ore', p.x, p.z, 7) > 3)
+      && need(b, 8.5, 1, (p) => layout.put('vent', p.x, p.z, 2))
+      && need(b, 15, 1, (p) => layout.cluster('ore', p.x, p.z, 9) > 3)
+      && need(b, 16, 1, (p) => layout.put('vent', p.x, p.z, 2));
+    if (!ok) return false;
+    for (const [d, n] of [[10.5, 24], [12, 24], [14, 30]]) need(b, d, 1, (p) => layout.cluster('tree', p.x, p.z, n));
+  }
   // Contested ground: richer deposits towards the middle and the far flanks.
   for (const [d, n] of [[27, 11], [34, 11], [42, 13], [50, 12]]) {
-    need(d, 1, (p) => layout.cluster('ore', p.x, p.z, n));
-    need(d + 2, 1, (p) => layout.put('vent', p.x, p.z, 2));
+    for (const b of near) {
+      need(b, d, 1, (p) => layout.cluster('ore', p.x, p.z, n));
+      need(b, d + 2, 1, (p) => layout.put('vent', p.x, p.z, 2));
+    }
   }
   // Forests fill what is left, thinning out near bases and shorelines.
   for (let z = 1; z < S - 1; z++) {
     for (let x = 1; x < S - 1; x++) {
       if (z * S + x > (S * S) / 2) break;
-      const near = Math.min(...layout.bases.map((b) => hypot(b.x - x, b.z - z)));
-      if (near < 14 || surface(x + 0.5, z + 0.5).h < 0) continue;
+      const home = Math.min(...layout.bases.map((b) => hypot(b.x - x, b.z - z)));
+      if (home < 14 || surface(x + 0.5, z + 0.5).h < 0) continue;
       const n = (noise.fbm(x / 8 + 90, z / 8 + 90, 2) + noise.fbm((S - 1 - x) / 8 + 90, (S - 1 - z) / 8 + 90, 2)) / 2;
       if (n > def.forest && layout.rng.next() < 0.86) layout.put('tree', x, z);
     }

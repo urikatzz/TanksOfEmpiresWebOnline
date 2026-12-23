@@ -1,4 +1,5 @@
 import { AGES } from '../core/config.js';
+import { hypot } from '../core/dmath.js';
 
 /** Keeps Dozers in production and spread sensibly between timber and ore. */
 export class EconomyManager {
@@ -53,10 +54,10 @@ export class EconomyManager {
     for (const n of w.nodes) {
       if (n.type !== type || n.workers.size >= n.def.workers || !w.vision.isExplored(id, n.x, n.z)) continue;
       let home = Infinity;
-      for (const b of drops) home = Math.min(home, Math.hypot(b.x - n.x, b.z - n.z) - b.radius);
+      for (const b of drops) home = Math.min(home, hypot(b.x - n.x, b.z - n.z) - b.radius);
       if (home > 26) continue;
-      const s = home * 2 + Math.hypot(n.x - d.x, n.z - d.z) * 0.6 + n.workers.size;
-      if (s < bs && !seen.some((e) => e.weapon && Math.hypot(e.x - n.x, e.z - n.z) < 8)) { bs = s; best = n; }
+      const s = home * 2 + hypot(n.x - d.x, n.z - d.z) * 0.6 + n.workers.size;
+      if (s < bs && !seen.some((e) => e.weapon && hypot(e.x - n.x, e.z - n.z) < 8)) { bs = s; best = n; }
     }
     return best;
   }

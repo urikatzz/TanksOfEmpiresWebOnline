@@ -24,7 +24,7 @@ export class Unit {
   constructor(id, type, player, x, z, heading) {
     const def = UNITS[type];
     this.kind = 'unit';
-    this.id = id; this.type = type; this.def = def; this.player = player; this.owner = player.id;
+    this.id = id; this.type = type; this.def = def; this.player = player; this.owner = player.id; this.team = player.team;
     this.x = this.px = x; this.z = this.pz = z; this.heading = this.ph = heading;
     this.radius = def.radius;
     this.maxHp = def.hp * player.mods.hp; this.hp = this.maxHp;
@@ -48,7 +48,7 @@ export class Building {
   constructor(id, type, player, cx, cz, complete) {
     const def = BUILDINGS[type];
     this.kind = 'building';
-    this.id = id; this.type = type; this.def = def; this.player = player; this.owner = player.id;
+    this.id = id; this.type = type; this.def = def; this.player = player; this.owner = player.id; this.team = player.team;
     this.cx = cx; this.cz = cz; this.size = def.size;
     this.x = this.px = cx + def.size / 2; this.z = this.pz = cz + def.size / 2;
     this.radius = def.size / 2;
@@ -60,7 +60,7 @@ export class Building {
     this.weapon = def.weapon ? new Weapon(def.weapon, 0, true) : null;
     this.wonderLeft = null;
     this.lastHit = -99; this.alive = true;
-    this.seenBy = [false, false];
+    this.seenBy = []; // per player: has their team ever seen it?
   }
   get damageScale() { return this.player.mods.damage; }
   get range() { return this.weapon ? this.weapon.def.range + this.player.mods.range : 0; }

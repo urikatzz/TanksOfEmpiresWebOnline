@@ -1,6 +1,8 @@
-import { AGES, NODES, POP_LIMIT, RESOURCES, TECHS } from '../core/config.js';
+import { AGES, NODES, RESOURCES, TECHS } from '../core/config.js';
 import { actionsFor, HOTKEYS } from '../app/Actions.js';
 import { icon } from './icons.js';
+import { TEAMS } from '../render/palette.js';
+import { escapeHtml, h } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -42,17 +44,25 @@ export class Hud {
 
   update(dt) {
     if ((this.timer -= dt) > 0) return; this.timer = 0.12; const { game } = this, { world, me } = game, p = game.player;
-    this.stock(p, world); this.age(p, world); $('tools').firstChild.textContent = clock(world.time);
+    this.stock(p, world); this.age(p, world); this.roster(world); $('tools').firstChild.textContent = clock(world.time);
     const idle = world.units.filter((u) => u.owner === me && u.def.worker && u.idle).length, em = $('m-idle').querySelector('em'); em.hidden = !idle; em.textContent = idle;
     this.grid(); this.info();
   }
   stock(p, world) {
     this.rates.push({ t: world.time, ...p.stats.gathered }); while (this.rates.length > 2 && world.time - this.rates[0].t > 20) this.rates.shift(); const a = this.rates[0], span = Math.max(1, world.time - a.t);
     for (const r of RESOURCES) { const e = $(`res-${r}`); e.children[1].textContent = Math.floor(p.res[r]); e.children[2].textContent = `+${Math.round(((p.stats.gathered[r] - a[r]) / span) * 60)}/min`; }
-    const e = $('res-pop'); e.children[1].textContent = `${p.pop}/${p.popCap}`; e.children[2].textContent = p.popCap >= POP_LIMIT ? 'limit' : p.pop >= p.popCap - 1 ? 'build Depots' : 'tanks'; e.classList.toggle('full', p.pop >= p.popCap - 1 && p.popCap < POP_LIMIT);
+    const e = $('res-pop'); e.children[1].textContent = `${p.pop}/${p.popCap}`; e.children[2].textContent = p.popCap >= world.popLimit ? 'limit' : p.pop >= p.popCap - 1 ? 'build Depots' : 'tanks'; e.classList.toggle('full', p.pop >= p.popCap - 1 && p.popCap < world.popLimit);
   }
   age(p, world) {
-    const box = $('agebox'), job = world.buildings.flatMap((b) => (b.owner === p.id ? b.queue : [])).find((j) => j.type === 'age'), foe = world.players[1 - p.id]; box.children[0].textContent = AGES[p.age].name; box.children[1].textContent = job ? `Advancing to ${AGES[p.age + 1].name}` : `Enemy: ${AGES[foe.age].name}`; box.children[2].hidden = !job; if (job) box.children[2].firstChild.style.width = `${(job.t / job.total) * 100}%`;
+    const box = $('agebox'), job = world.buildings.flatMap((b) => (b.owner === p.id ? b.queue : [])).find((j) => j.type === 'age'), foe = world.players.filter((x) => x.team !== p.team).reduce((a, b) => (b.age > a.age ? b : a)); box.children[0].textContent = AGES[p.age].name; box.children[1].textContent = job ? `Advancing to ${AGES[p.age + 1].name}` : `Enemy: ${AGES[foe.age].name}`; box.children[2].hidden = !job; if (job) box.children[2].firstChild.style.width = `${(job.t / job.total) * 100}%`;
+  }
+
+  /** Who is who in a team battle: colour, name and age. */
+  roster(world) {
+    const box = $('roster'), { game } = this; box.hidden = world.players.length < 3; if (box.hidden) return;
+    const sig = world.players.map((p) => `${p.name}${p.age}${p.bot}`).join('|'); if (sig === this.rosterSig) return; this.rosterSig = sig;
+    const row = (p) => h('li', { class: p.team === game.team ? 'friend' : '' }, h('i', { style: `background:${TEAMS[p.color].css}` }), h('b', {}, p.id === game.me ? 'You' : p.name), h('span', { title: AGES[p.age].name }, AGES[p.age].numeral));
+    box.replaceChildren(...[...world.players].sort((a, b) => (b.team === game.team) - (a.team === game.team) || a.id - b.id).map(row));
   }
 
   grid() {
@@ -86,6 +96,6 @@ export class Hud {
     if (e.def.income && e.complete) for (const [r, v] of Object.entries(e.def.income)) fact('Makes', `${Math.round(v * 60 * (r === 'oil' ? e.player.mods.oil : 1))} ${r}/min`); if (e.def.pop && e.kind === 'building') fact('Tank limit', `+${e.def.pop}`);
     let extra = '';
     if (e.kind === 'building' && own) { if (!e.complete) extra = `<p>Under construction: ${Math.round(e.progress * 100)}%</p>`; else if (e.queue.length) extra = `<div class="queue">${e.queue.map((q, i) => `<button data-q="${i}" title="Cancel and refund" aria-label="Cancel">${q.type === 'unit' ? `<img alt="" src="${this.pic('unit', q.id)}">` : icon(q.type === 'age' ? 'age' : TECHS[q.id].icon)}${i ? '' : `<i style="width:${(q.t / q.total) * 100}%"></i>`}</button>`).join('')}${e.stalled ? '<p class="why" style="color:#ff9a80">Tank limit reached. Build a Supply Depot.</p>' : ''}</div>`; else if (e.def.trains) extra = '<p>Right-click the ground to set where new tanks gather.</p>'; }
-    box.innerHTML = `<div class="one"><div><img class="face" alt="" src="${this.pic(e.kind, e.type, e.player)}"><div class="hp ${f > 0.6 ? '' : f > 0.3 ? 'mid' : 'low'}"><span style="width:${f * 100}%"></span></div><div class="hpn">${Math.ceil(e.hp)}/${Math.round(e.maxHp)}</div></div><div><h2>${e.def.name}</h2><p class="role">${own ? e.def.role : `Enemy. ${e.def.role}`}</p><div class="facts">${facts.join('')}</div>${extra}</div></div>`;
+    box.innerHTML = `<div class="one"><div><img class="face" alt="" src="${this.pic(e.kind, e.type, e.player)}"><div class="hp ${f > 0.6 ? '' : f > 0.3 ? 'mid' : 'low'}"><span style="width:${f * 100}%"></span></div><div class="hpn">${Math.ceil(e.hp)}/${Math.round(e.maxHp)}</div></div><div><h2>${e.def.name}</h2><p class="role">${own ? e.def.role : `${e.team === game.team ? 'Ally' : 'Enemy'}${game.world.players.length > 2 ? `, ${escapeHtml(e.player.name)}` : ''}. ${e.def.role}`}</p><div class="facts">${facts.join('')}</div>${extra}</div></div>`;
   }
 }

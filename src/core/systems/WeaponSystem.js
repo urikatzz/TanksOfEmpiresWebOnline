@@ -45,7 +45,7 @@ export class WeaponSystem {
   usable(e, id) {
     if (!id) return null;
     const t = this.world.get(id);
-    if (!t || t.owner === e.owner || !this.world.vision.canSee(e.owner, t)) return null;
+    if (!t || t.team === e.team || !this.world.vision.canSee(e.owner, t)) return null;
     const d = edgeDistance(e.x, e.z, t) - (e.kind === 'building' ? e.radius * 0.5 : 0);
     return d <= e.range && d >= e.weapon.def.minRange ? t : null;
   }
@@ -60,8 +60,8 @@ export class WeaponSystem {
       const s = d + bias - (def.bonus[armorOf(t)] - 1) * 3;
       if (s < score) { score = s; best = t; }
     };
-    w.movement.hash.query(e.x, e.z, reach + 1, (t) => { if (t.owner !== e.owner && t.alive) consider(t, t.weapon ? 0 : 2.5); });
-    for (const b of w.buildings) if (b.owner !== e.owner) consider(b, b.weapon && b.complete ? 2 : 9);
+    w.movement.hash.query(e.x, e.z, reach + 1, (t) => { if (t.team !== e.team && t.alive) consider(t, t.weapon ? 0 : 2.5); });
+    for (const b of w.buildings) if (b.team !== e.team) consider(b, b.weapon && b.complete ? 2 : 9);
     return best;
   }
 
@@ -105,7 +105,7 @@ export class WeaponSystem {
     const links = [{ from: e, to: first }];
     for (let i = 1; i < d.chain; i++) {
       let next = null, best = 3.4;
-      w.movement.hash.query(from.x, from.z, 3.5, (u) => { const q = hypot(u.x - from.x, u.z - from.z); if (u.owner !== e.owner && u.alive && !hit.includes(u) && q < best) { best = q; next = u; } });
+      w.movement.hash.query(from.x, from.z, 3.5, (u) => { const q = hypot(u.x - from.x, u.z - from.z); if (u.team !== e.team && u.alive && !hit.includes(u) && q < best) { best = q; next = u; } });
       if (!next) break;
       links.push({ from, to: next }); hit.push(next); from = next;
     }
@@ -115,8 +115,8 @@ export class WeaponSystem {
 
   splash(x, z, r, d, shooter, except) {
     const w = this.world, hits = [];
-    w.movement.hash.query(x, z, r + 1.2, (u) => { if (u.owner !== shooter.owner && u !== except && u.alive && edgeDistance(x, z, u) < r) hits.push(u); });
-    for (const b of w.buildings) if (b.owner !== shooter.owner && b !== except && edgeDistance(x, z, b) < r * 0.6) hits.push(b);
+    w.movement.hash.query(x, z, r + 1.2, (u) => { if (u.team !== shooter.team && u !== except && u.alive && edgeDistance(x, z, u) < r) hits.push(u); });
+    for (const b of w.buildings) if (b.team !== shooter.team && b !== except && edgeDistance(x, z, b) < r * 0.6) hits.push(b);
     for (const t of hits) w.damage(t, this.amount(shooter, d, t) * (except ? 0.45 : 1 - 0.5 * (edgeDistance(x, z, t) / r)), shooter);
   }
 

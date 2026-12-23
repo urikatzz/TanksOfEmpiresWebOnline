@@ -1,9 +1,9 @@
-/** Fog of war: per player, which tiles are visible now and which have ever been seen. */
+/** Fog of war: per player, which tiles are visible now and which have ever been seen. Teammates share one view. */
 export class VisionSystem {
   constructor(world) {
     this.world = world; this.size = world.map.size;
-    this.visible = world.players.map(() => new Uint8Array(this.size * this.size));
-    this.explored = world.players.map(() => new Uint8Array(this.size * this.size));
+    const perTeam = () => { const maps = new Map(); return world.players.map((p) => { if (!maps.has(p.team)) maps.set(p.team, new Uint8Array(this.size * this.size)); return maps.get(p.team); }); };
+    this.visible = perTeam(); this.explored = perTeam();
     this.timer = 0; this.version = 0;
     this.discs = new Map();
   }
@@ -50,7 +50,7 @@ export class VisionSystem {
   isExplored(p, x, z) { const S = this.size; return x >= 0 && z >= 0 && x < S && z < S && this.explored[p][(z | 0) * S + (x | 0)] === 1; }
 
   canSee(p, e) {
-    if (e.owner === p) return true;
+    if (e.team === this.world.players[p].team) return true;
     if (e.kind !== 'building') return this.isVisible(p, e.x, e.z);
     const r = e.size - 0.5;
     return this.isVisible(p, e.x, e.z) || this.isVisible(p, e.cx + 0.5, e.cz + 0.5) || this.isVisible(p, e.cx + r, e.cz + 0.5)

@@ -36,12 +36,12 @@ test('garbage from the network never throws and never changes the battle', () =>
 });
 
 test('a peer that sends turns out of order, too early or too big is cut off', () => {
-  for (const bad of [{ t: 5, c: [] }, { t: 3, c: 'x' }, { t: 3, c: Array(500).fill(['hold', []]) }, { t: '3', c: [] }, {}]) { let why = null; const l = new Lockstep({ world: make(), me: 0, delay: 3, send() {}, onDesync: (x) => { why = x; } }); l.receive(bad); assert.equal(why, 'protocol'); assert.equal(l.step(), false); }
+  for (const bad of [{ t: 5, c: [] }, { t: 3, c: 'x' }, { t: 3, c: Array(500).fill(['hold', []]) }, { t: '3', c: [] }, {}]) { let why = null; const l = new Lockstep({ world: make(), me: 0, delay: 3, send() {}, onFault: (x) => { why = x; } }); l.receive(1, bad); assert.equal(why, 'protocol'); assert.equal(l.step(), false); }
 });
 
 test('the battle waits for the other side instead of running ahead', () => {
   const sent = [], l = new Lockstep({ world: make(), me: 0, delay: 3, send: (t) => sent.push(t) }); let n = 0; while (l.step()) n++;
-  assert.equal(n, 6); assert.deepEqual(sent.map((t) => t.t), [3, 4, 5]); l.receive({ t: 3, c: [] }); assert.equal(l.step(), true);
+  assert.equal(n, 6); assert.deepEqual(sent.map((t) => t.t), [3, 4, 5]); l.receive(1, { t: 3, c: [] }); assert.equal(l.step(), true);
 });
 
 test('orders refused locally are not sent, and queued ones count towards a building', () => {

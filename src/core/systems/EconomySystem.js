@@ -1,4 +1,4 @@
-import { AGES, BUILDINGS, POP_LIMIT, TECHS, UNITS, WONDER_SECONDS } from '../config.js';
+import { AGES, BUILDINGS, TECHS, UNITS, WONDER_SECONDS } from '../config.js';
 import { edgeDistance } from '../Entities.js';
 import { atan2, cos, hypot, sin } from '../dmath.js';
 
@@ -13,7 +13,7 @@ export class EconomySystem {
     for (const b of w.buildings) {
       b.helpers = 0;
       if (!b.complete) continue;
-      b.player.popCap = Math.min(POP_LIMIT, b.player.popCap + (b.def.pop ?? 0));
+      b.player.popCap = Math.min(w.popLimit, b.player.popCap + (b.def.pop ?? 0));
     }
     for (const b of w.buildings) {
       if (!b.complete) continue;
@@ -109,7 +109,7 @@ export class EconomySystem {
   }
 }
 
-/** Decides when the war is over: no headquarters left, or a Colossus held long enough. */
+/** Decides when the war is over: a team without any headquarters, or a Colossus held long enough. `winner` is a team. */
 export class VictorySystem {
   constructor(world) { this.world = world; this.winner = null; this.timer = 1; }
   update(dt) {
@@ -118,18 +118,32 @@ export class VictorySystem {
     for (const b of w.buildings) {
       if (b.wonderLeft === null) continue;
       b.wonderLeft -= dt;
-      if (b.wonderLeft <= 0) { this.end(b.owner, 'wonder'); return; }
+      if (b.wonderLeft <= 0) { this.end(b.team, 'wonder'); return; }
     }
     if ((this.timer -= dt) > 0) return;
     this.timer = 0.5;
-    for (const p of w.players) {
-      if (w.buildings.some((b) => b.owner === p.id && b.type === 'hq' && b.complete)) continue;
-      p.defeated = true;
-      this.end(1 - p.id, 'conquest');
+    for (const team of [0, 1]) {
+      if (w.buildings.some((b) => b.team === team && b.type === 'hq' && b.complete)) continue;
+      for (const p of w.players) if (p.team === team) p.defeated = true;
+      this.end(1 - team, 'conquest');
       return;
     }
   }
-  surrender(player) { if (this.winner === null) { player.defeated = true; this.end(1 - player.id, 'surrender'); } }
+  /** A team gives up once every person on it has; bots go along with their humans. */
+  surrender(player) {
+    if (this.winner !== null || player.surrendered) return;
+    player.surrendered = true;
+    if (!this.givenUp(player.team)) this.world.events.emit('surrendered', { player });
+  }
+  /** A bot plays on for somebody who has left. Their teammate may have been waiting only for them to give up. */
+  handOver(player) { player.bot = true; if (this.winner === null) this.givenUp(player.team); }
+  givenUp(id) {
+    const team = this.world.players.filter((p) => p.team === id);
+    if (!team.some((p) => p.surrendered) || !team.every((p) => p.bot || p.surrendered)) return false;
+    for (const p of team) p.defeated = true;
+    this.end(1 - id, 'surrender');
+    return true;
+  }
   end(winner, reason) { this.winner = winner; this.world.events.emit('gameOver', { winner, reason }); }
 }
 

@@ -9,13 +9,14 @@ const KEY = 'tanks-of-empires/setup';
 export class Menu {
   constructor(onStart, onHelp, onOnline) {
     this.root = document.getElementById('menu'); this.form = document.getElementById('setup'); let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* storage is optional */ }
-    const pick = { level: DIFFICULTY[saved.level] ? saved.level : 'easy', map: MAPS[saved.map] ? saved.map : 'valley', color: TEAMS[saved.color] && saved.color !== 'red' ? saved.color : 'blue' };
+    const pick = { level: DIFFICULTY[saved.level] ? saved.level : 'easy', map: MAPS[saved.map] ? saved.map : 'valley', color: TEAMS[saved.color] && !TEAMS[saved.color].enemy ? saved.color : 'blue', size: saved.size === '4' ? '4' : '2' };
     const radio = (name, v, label, cls = '', style = '') => `<input type="radio" name="${name}" id="${name}-${v}" value="${v}" ${pick[name] === v ? 'checked' : ''}><label class="${cls}" for="${name}-${v}" ${style}>${label}</label>`;
-    this.form.innerHTML = `<fieldset><legend>Enemy commander</legend><div class="opts">${Object.entries(DIFFICULTY).map(([k, d]) => radio('level', k, d.name)).join('')}</div><p class="note"></p></fieldset>
+    this.form.innerHTML = `<fieldset><legend>Battle</legend><div class="opts">${radio('size', '2', '1 against 1')}${radio('size', '4', '2 against 2')}</div></fieldset>
+      <fieldset><legend>Enemy commander</legend><div class="opts">${Object.entries(DIFFICULTY).map(([k, d]) => radio('level', k, d.name)).join('')}</div><p class="note"></p></fieldset>
       <fieldset><legend>Battlefield</legend><div class="opts">${Object.entries(MAPS).map(([k, m]) => radio('map', k, `<i style="background:${SCENES[k]}"></i><span>${m.name}</span>`, 'map')).join('')}</div><p class="note"></p></fieldset>
-      <fieldset><legend>Your colour</legend><div class="opts">${Object.entries(TEAMS).filter(([k]) => k !== 'red').map(([k, t]) => radio('color', k, '', 'dot', `style="background:${t.css}" aria-label="${t.name}" title="${t.name}"`)).join('')}</div></fieldset>
+      <fieldset><legend>Your colour</legend><div class="opts">${Object.entries(TEAMS).filter(([, t]) => !t.enemy).map(([k, t]) => radio('color', k, '', 'dot', `style="background:${t.css}" aria-label="${t.name}" title="${t.name}"`)).join('')}</div></fieldset>
       <div class="go"><button class="big">Roll out</button><button type="button" class="flat" id="go-online">Play online</button><button type="button" class="flat" id="go-help">How to play</button></div>`;
-    const read = () => Object.fromEntries(new FormData(this.form)), notes = this.form.querySelectorAll('.note'), show = () => { const v = read(); notes[0].textContent = DIFFICULTY[v.level].blurb; notes[1].textContent = MAPS[v.map].blurb; }; show(); this.form.onchange = show;
+    const read = () => Object.fromEntries(new FormData(this.form)), notes = this.form.querySelectorAll('.note'), show = () => { const v = read(); notes[0].textContent = v.size === '4' ? `${DIFFICULTY[v.level].blurb}. Your ally is a ${DIFFICULTY[v.level].name} too` : DIFFICULTY[v.level].blurb; notes[1].textContent = MAPS[v.map].blurb; }; show(); this.form.onchange = show;
     this.form.onsubmit = (e) => { e.preventDefault(); const v = read(); try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* fine */ } onStart(v); }; document.getElementById('go-help').onclick = onHelp; document.getElementById('go-online').onclick = onOnline;
   }
   get color() { return new FormData(this.form).get('color') ?? 'blue'; }

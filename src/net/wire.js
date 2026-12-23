@@ -17,7 +17,8 @@ const ARG = {
   },
   ownBuilding: mine('building'),
   ownEntity: mine(null),
-  enemy: { pack: (e) => e.id, unpack: (id, w, p) => { const e = entity(w, id); return e && e.kind !== 'node' && e.owner !== p.id ? e : undefined; } },
+  friend: { pack: (e) => e.id, unpack: (id, w, p) => { const e = entity(w, id); return e && e.team === p.team ? e : undefined; } },
+  enemy: { pack: (e) => e.id, unpack: (id, w, p) => { const e = entity(w, id); return e && e.kind !== 'node' && e.team !== p.team ? e : undefined; } },
   node: { pack: (e) => e.id, unpack: (id, w) => { const e = entity(w, id); return e?.kind === 'node' ? e : undefined; } },
   nodeOrNone: { pack: (e) => (e?.kind === 'node' ? e.id : 0), unpack: (id, w) => { const e = entity(w, id); return e?.kind === 'node' ? e : null; } },
   coord: { pack: (v) => v, unpack: (v, w) => (Number.isFinite(v) ? Math.min(w.map.size, Math.max(0, v)) : undefined) },
@@ -30,7 +31,7 @@ const ARG = {
 
 export const COMMANDS = {
   move: ['units', 'coord', 'coord', 'flag'], attackMove: ['units', 'coord', 'coord', 'flag'], patrol: ['units', 'coord', 'coord'],
-  attack: ['units', 'enemy', 'flag'], hold: ['units'], stop: ['units'], gather: ['units', 'node', 'flag'], service: ['units', 'ownEntity', 'flag'],
+  attack: ['units', 'enemy', 'flag'], hold: ['units'], stop: ['units'], gather: ['units', 'node', 'flag'], service: ['units', 'friend', 'flag'],
   build: ['units', 'buildingType', 'int', 'int', 'flag'], train: ['ownBuilding', 'unitType'], research: ['ownBuilding', 'tech'], advanceAge: ['ownBuilding'],
   cancel: ['ownBuilding', 'int'], setRally: ['ownBuilding', 'coord', 'coord', 'nodeOrNone'], scrap: ['ownEntity'], surrender: [],
 };

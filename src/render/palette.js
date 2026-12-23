@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 
-/** `team` is the bright livery, `paint` the hull colour, `css` the UI colour. */
+/** `team` is the bright livery, `paint` the hull colour, `css` the UI colour. Players cannot pick an `enemy` colour. */
 export const TEAMS = {
   blue: { name: 'Cobalt', team: 0x2668d8, paint: 0x4c6a92, css: '#4d8df0' },
   green: { name: 'Fern', team: 0x2c9a48, paint: 0x567048, css: '#4dbb68' },
   gold: { name: 'Brass', team: 0xe0a01c, paint: 0x8f7c48, css: '#e9b540' },
   violet: { name: 'Orchid', team: 0x8f43cc, paint: 0x6d5688, css: '#b377e6' },
-  red: { name: 'Crimson', team: 0xcf2f1c, paint: 0x8a4a39, css: '#ec5a44' },
+  red: { name: 'Crimson', team: 0xcf2f1c, paint: 0x8a4a39, css: '#ec5a44', enemy: true },
+  ember: { name: 'Ember', team: 0xf07818, paint: 0x96603a, css: '#ff9a3d', enemy: true },
 };
 
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t).getHex();

@@ -6,7 +6,8 @@
  */
 export const TICK = 1 / 20;
 export const RESOURCES = ['timber', 'steel', 'oil'];
-export const POP_LIMIT = 120;
+/** Tank limit per player by number of players, so four armies together stay playable on ordinary machines. */
+export const POP_LIMITS = { 2: 120, 4: 75 };
 export const MAX_AGE = 4;
 export const WONDER_SECONDS = 240;
 
@@ -98,7 +99,7 @@ export const UNITS = {
 
 export const BUILDINGS = {
   hq: {
-    name: 'Command HQ', role: 'Trains Dozers and advances the age. Lose your last one and you lose the war',
+    name: 'Command HQ', role: 'Trains Dozers and advances the age. A side with none left loses the war',
     size: 5, hp: 9000, cost: { timber: 600, steel: 450, oil: 0 }, time: 80, age: 2, pop: 12, sight: 11, dropoff: true, trains: ['dozer'],
     weapon: shell({ damage: 26, reload: 0.9, range: 8.5, speed: 28, bonus: { light: 1.1, medium: 1, heavy: 0.8, structure: 0.5 } }), muzzle: 3.9,
   },

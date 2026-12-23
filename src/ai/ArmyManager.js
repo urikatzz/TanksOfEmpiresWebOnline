@@ -1,4 +1,5 @@
 import { AGES, UNITS } from '../core/config.js';
+import { cos, hypot, sin } from '../core/dmath.js';
 
 const strength = (list) => list.reduce((s, u) => s + (u.weapon ? u.def.pop * (0.4 + 0.6 * (u.hp / u.maxHp)) * (1 + u.def.age * 0.15) : 0), 0);
 
@@ -30,6 +31,8 @@ export class ArmyManager {
     const { bot } = this, { me, world, planner } = bot;
     const next = AGES[me.age + 1], enough = strength(bot.tanks) > 6 + me.age * 5;
     const saving = planner.savingForAge && enough && !this.underAttack;
+    // Without Dozers there is no next tank: the first steel goes to them.
+    if (bot.hq && bot.dozers.length < 4 && me.res.steel < 130) return;
     for (const b of bot.done) {
       if (!b.def.trains || b.type === 'hq' || b.queue.length >= 2) continue;
       const pick = this.choose(b.def.trains.filter((t) => UNITS[t].age <= me.age));
@@ -61,7 +64,7 @@ export class ArmyManager {
   }
 
   rallyPoint() {
-    const { home, enemyHome, world } = this.bot, d = Math.hypot(enemyHome.x - home.x, enemyHome.z - home.z);
+    const { home, enemyHome, world } = this.bot, d = hypot(enemyHome.x - home.x, enemyHome.z - home.z);
     const x = home.x + ((enemyHome.x - home.x) / d) * 14, z = home.z + ((enemyHome.z - home.z) / d) * 14;
     return world.nav.nearestFree(x, z, 20) ?? home;
   }
@@ -72,21 +75,21 @@ export class ArmyManager {
     if (!this.scoutUnit?.alive) { if (this.scoutUnit) { this.scoutUnit = bot.tanks.find((u) => u.type === 'scout' && w.time - (this.lostScout ?? -99) > 60) ?? this.scoutUnit; if (!this.scoutUnit.alive) { this.lostScout ??= w.time; return; } this.lostScout = null; } else this.scoutUnit = bot.tanks.find((u) => u.type === 'scout'); }
     const s = this.scoutUnit;
     if (!s?.alive || this.squad.includes(s)) return;
-    const threat = bot.seen.find((e) => e.weapon && Math.hypot(e.x - s.x, e.z - s.z) < 7);
+    const threat = bot.seen.find((e) => e.weapon && hypot(e.x - s.x, e.z - s.z) < 7);
     if (threat && s.order?.name !== 'move') { w.commands.move([s], bot.home.x, bot.home.z); return; }
     if (!s.idle) return;
     const S = w.map.size, ring = this.scoutLeg < 7 ? 15 : 34, a = this.scoutLeg++ * 0.95 + 1;
     const cx = this.scoutLeg < 16 ? bot.home.x : S / 2, cz = this.scoutLeg < 16 ? bot.home.z : S / 2;
-    const p = w.nav.nearestFree(Math.min(S - 4, Math.max(4, cx + Math.cos(a) * ring)), Math.min(S - 4, Math.max(4, cz + Math.sin(a) * ring)), 10);
+    const p = w.nav.nearestFree(Math.min(S - 4, Math.max(4, cx + cos(a) * ring)), Math.min(S - 4, Math.max(4, cz + sin(a) * ring)), 10);
     if (p) w.commands.move([s], p.x, p.z);
   }
 
   /** Anything hostile near our buildings brings everybody home. */
   defend() {
     const { bot } = this, w = bot.world;
-    const threats = bot.seen.filter((e) => e.weapon && bot.buildings.some((b) => Math.hypot(b.x - e.x, b.z - e.z) < b.radius + 11));
+    const threats = bot.seen.filter((e) => e.weapon && bot.buildings.some((b) => hypot(b.x - e.x, b.z - e.z) < b.radius + 11));
     this.underAttack = threats.length > 0;
-    if (!threats.length) return false;
+    if (!threats.length) return this.helpAlly();
     const big = strength(threats), t = threats[0];
     // A lone raider does not recall an army that is already fighting far away.
     const pool = this.state === 'attack' && big < strength(this.squad) * 0.6 ? bot.tanks.filter((u) => !this.squad.includes(u)) : bot.tanks;
@@ -96,15 +99,32 @@ export class ArmyManager {
     return this.state !== 'attack';
   }
 
+  /** With nothing better to do, the army drives over when a teammate's base is in real trouble. */
+  helpAlly() {
+    const { bot } = this, w = bot.world;
+    if (!bot.allies.length || this.state === 'attack') return false;
+    const bases = w.buildings.filter((b) => b.team === bot.team && b.owner !== bot.id), raiders = bot.seen.filter((e) => e.weapon && bases.some((b) => hypot(b.x - e.x, b.z - e.z) < b.radius + 9));
+    if (strength(raiders) < 7) return false;
+    const free = bot.tanks.filter((u) => u.weapon && u !== this.scoutUnit && (u.idle || u.order?.name === 'move'));
+    if (free.length) w.commands.attackMove(free, raiders[0].x, raiders[0].z);
+    return true;
+  }
+
+  /** An ally is storming the enemy right now, and we have enough to make a difference. */
+  canJoin(ready, need) {
+    const { bot } = this, { enemyHome } = bot; if (!bot.allies.length || bot.level.probes || strength(ready) < Math.min(need, 40) * 0.5) return false;
+    return strength(bot.world.units.filter((u) => u.team === bot.team && u.owner !== bot.id && u.weapon && hypot(u.x - enemyHome.x, u.z - enemyHome.z) < 34)) > 10 + bot.me.age * 3;
+  }
+
   muster() {
     const { bot } = this, w = bot.world, r = this.rallyPoint();
     const ready = bot.tanks.filter((u) => u.weapon && u !== this.scoutUnit);
-    const stray = ready.filter((u) => u.idle && Math.hypot(u.x - r.x, u.z - r.z) > 11);
+    const stray = ready.filter((u) => u.idle && hypot(u.x - r.x, u.z - r.z) > 11);
     if (stray.length) w.commands.attackMove(stray, r.x, r.z);
     const need = bot.level.waveSize + this.wave * bot.level.waveGrowth;
-    const maxed = bot.me.pop > 100 || (this.bot.me.pop >= bot.me.popCap - 2 && bot.me.popCap >= 110);
-    const wonder = bot.targets.find((b) => b.type === 'wonder') ?? w.buildings.find((b) => b.owner !== bot.id && b.type === 'wonder' && b.complete);
-    if (!(w.time > this.nextWave && strength(ready) >= Math.min(need, 70)) && !maxed && !(wonder && ready.length > 3)) return;
+    const maxed = bot.me.pop > w.popLimit * 0.83 || (bot.me.pop >= bot.me.popCap - 2 && bot.me.popCap >= w.popLimit - 10);
+    const wonder = bot.targets.find((b) => b.type === 'wonder') ?? w.buildings.find((b) => b.team !== bot.team && b.type === 'wonder' && b.complete);
+    if (!(w.time > this.nextWave && strength(ready) >= Math.min(need, w.popLimit * 0.58)) && !maxed && !(wonder && ready.length > 3) && !this.canJoin(ready, need)) return;
     this.squad = bot.level.probes ? this.raid(ready, need * 1.3) : ready; this.wave++; this.state = 'attack'; this.goal = null;
     this.startStrength = strength(this.squad);
     this.nextWave = w.time + Math.max(55, 110 - this.wave * 6);
@@ -117,7 +137,7 @@ export class ArmyManager {
 
   /** A spot short of the enemy base where fast tanks wait for slow ones. */
   stagingPoint() {
-    const { home, enemyHome, world } = this.bot, dx = home.x - enemyHome.x, dz = home.z - enemyHome.z, d = Math.hypot(dx, dz);
+    const { home, enemyHome, world } = this.bot, dx = home.x - enemyHome.x, dz = home.z - enemyHome.z, d = hypot(dx, dz);
     const p = world.nav.nearestFree(enemyHome.x + (dx / d) * 31, enemyHome.z + (dz / d) * 31, 12);
     return p && { ...p, until: world.time + 48 };
   }
@@ -125,7 +145,7 @@ export class ArmyManager {
   /** True while the squad is still forming up. */
   gathering() {
     if (!this.stage) return false;
-    const near = this.squad.filter((u) => Math.hypot(u.x - this.stage.x, u.z - this.stage.z) < 9).length;
+    const near = this.squad.filter((u) => hypot(u.x - this.stage.x, u.z - this.stage.z) < 9).length;
     if (near < this.squad.length * 0.8 && this.bot.world.time < this.stage.until) return true;
     this.stage = null; this.goal = null;
     return false;
@@ -135,7 +155,7 @@ export class ArmyManager {
   press() {
     const { bot } = this, w = bot.world;
     const now = strength(this.squad);
-    const foes = strength(bot.seen.filter((e) => this.squad.some((u) => Math.hypot(u.x - e.x, u.z - e.z) < 12)));
+    const foes = strength(bot.seen.filter((e) => this.squad.some((u) => hypot(u.x - e.x, u.z - e.z) < 12)));
     if (!this.squad.length || (now < this.startStrength * 0.35 && foes > now * 0.8)) {
       this.state = 'muster';
       const r = this.rallyPoint();
@@ -152,20 +172,20 @@ export class ArmyManager {
     const waiting = this.squad.filter((u) => u.idle);
     if (goalAlive && waiting.length < this.squad.length * 0.5) return;
     const c = { x: this.squad.reduce((s, u) => s + u.x, 0) / this.squad.length, z: this.squad.reduce((s, u) => s + u.z, 0) / this.squad.length };
-    const spread = this.squad.reduce((s, u) => s + Math.hypot(u.x - c.x, u.z - c.z), 0) / this.squad.length;
+    const spread = this.squad.reduce((s, u) => s + hypot(u.x - c.x, u.z - c.z), 0) / this.squad.length;
     if (goalAlive && spread > 14 && !this.regrouped) { this.regrouped = true; w.commands.attackMove(this.squad, c.x, c.z); return; }
     this.regrouped = false;
     this.goal = this.pickTarget(c);
     const p = w.nav.nearestFree(this.goal.x, this.goal.z, 12) ?? this.goal;
     w.commands.attackMove(this.squad, p.x, p.z);
-    if (this.goal.id && waiting.length && Math.hypot(c.x - this.goal.x, c.z - this.goal.z) < 14) w.commands.attack(this.squad, w.get(this.goal.id));
+    if (this.goal.id && waiting.length && hypot(c.x - this.goal.x, c.z - this.goal.z) < 14) w.commands.attack(this.squad, w.get(this.goal.id));
   }
 
   pickTarget(c) {
     const { bot } = this, value = { wonder: -60, hq: -4, derrick: -5, yard: -3, tower: 4, arctower: 5 };
     let best = null, bs = Infinity;
     for (const b of bot.targets) {
-      const s = Math.hypot(b.x - c.x, b.z - c.z) + (value[b.type] ?? 0) + bot.rng.next() * 6;
+      const s = hypot(b.x - c.x, b.z - c.z) + (value[b.type] ?? 0) + bot.rng.next() * 6;
       if (s < bs) { bs = s; best = b; }
     }
     if (best) return { id: best.id, x: best.x, z: best.z };

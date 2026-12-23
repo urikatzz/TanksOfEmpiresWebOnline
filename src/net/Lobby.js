@@ -1,29 +1,25 @@
-import { MAPS } from '../core/MapGenerator.js';
 import { Heartbeat } from './Heartbeat.js';
 import { Peer } from './Peer.js';
 import { Relay } from './Relay.js';
+import { GuestRoom, HostRoom, isMap, SIZES } from './Room.js';
 import { roomTopic, Secret } from './Secret.js';
 import { BUILD, cleanName, parseCode, randomCode } from './protocol.js';
 
 const BASE = 'tanks-of-empires/v1', LOBBY = `${BASE}/lobby`;
 const ANNOUNCE_MS = 2000, LISTING_MS = 7000, KNOCK_MS = 2000, NO_ANSWER_MS = 10000, CONNECT_MS = 20000, MAX_PENDING = 4, MAX_LISTED = 40;
 const GUEST_ID = /^[A-Z2-9]{10}$/;
-const isMap = (m) => typeof m === 'string' && Object.hasOwn(MAPS, m);
-
-/** One battle seen from one side: who plays, on what, and a pipe for turns. */
-class Session {
-  constructor(peer, setup) { Object.assign(this, setup); this.peer = peer; this.onTurn = this.onEnd = () => {}; }
-  send(turn) { this.peer.send({ k: 'turn', n: this.n, ...turn }); }
-}
+const FULL = 'That room is already full.';
+const REFUSED = { version: 'You two have different versions of the game. Reload the page on both sides.', full: FULL, removed: 'The host removed you from the room.' };
 
 /**
- * Finds opponents and prepares battles. Public relays carry the list of open rooms and a sealed
- * introduction; from then on the two browsers talk directly and the relay is dropped.
+ * Finds people to play with. Public relays carry the list of open rooms and a sealed introduction;
+ * from then on browsers talk directly. The relay is dropped as soon as no more people are needed.
+ * What happens inside a room is up to HostRoom and GuestRoom.
  * Screens read the public fields and are told about changes through onChange.
  */
 export class Lobby {
   constructor(name) {
-    this.name = cleanName(name); this.phase = 'closed'; this.rooms = new Map(); this.room = null; this.peer = null; this.session = null; this.matches = 0;
+    this.name = cleanName(name); this.phase = 'closed'; this.rooms = new Map(); this.room = null; this.attempt = null; this.listed = false;
     this.pending = new Map(); this.onChange = this.onStart = this.onNotice = () => {};
   }
   get online() { return this.relay?.online ?? false; }
@@ -31,130 +27,109 @@ export class Lobby {
 
   /* ---- coming and going ---- */
   open() { if (this.phase === 'closed') this.browse(); }
-  browse() { this.phase = 'browse'; this.room = null; this.connectRelay(); this.relay.on(LOBBY, (m) => this.heard(m)); this.changed(); }
-  close() { this.leave(); this.dropRelay(); this.phase = 'closed'; this.rooms.clear(); }
+  browse() { this.phase = 'browse'; this.room = this.attempt = null; this.connectRelay(); this.changed(); }
+  close() { this.leave(); this.dropRelay(); this.phase = 'closed'; }
   rename(name) { this.name = cleanName(name); }
   changed() { this.onChange(); }
 
-  connectRelay() { this.relay ??= new Relay(() => this.changed()); this.beat ??= new Heartbeat(500, () => this.tick()); }
-  dropRelay() { this.relay?.close(); this.relay = null; this.beat?.stop(); this.beat = null; }
+  connectRelay() { if (this.relay) return; this.relay = new Relay(() => this.changed()); this.beat = new Heartbeat(500, () => this.tick()); this.relay.on(LOBBY, (m) => this.heard(m)); }
+  dropRelay() { this.relay?.close(); this.relay = null; this.beat?.stop(); this.beat = null; this.rooms.clear(); }
 
   tick() {
     const now = performance.now(); let stale = false;
     for (const [code, r] of this.rooms) if (now - r.heard > LISTING_MS) { this.rooms.delete(code); stale = true; }
     if (stale) this.changed();
     for (const [id, p] of this.pending) if (now - p.since > CONNECT_MS) { this.pending.delete(id); p.peer?.close(); }
-    if (this.phase === 'room' && this.room.host && !this.peer && this.room.isPublic && now >= (this.announceAt ?? 0)) { this.announceAt = now + ANNOUNCE_MS; this.announce(); }
+    if (this.recruiting && this.room.isPublic && now >= this.announceAt) { this.announceAt = now + ANNOUNCE_MS; this.announce(); }
     if (this.phase === 'joining') this.knock(now);
   }
 
   /* ---- the public list ---- */
-  announce(gone = false) { this.relay?.send(LOBBY, gone ? { gone: this.room.code } : { code: this.room.code, name: this.name, map: this.room.map, v: BUILD }); }
+  announce() { const { code, map, size, seats } = this.room; this.listed = true; this.relay?.send(LOBBY, { code, name: this.name, map, size, free: seats.filter((s) => s.kind === 'open').length, v: BUILD }); }
+  unlist() { if (this.listed) this.relay?.send(LOBBY, { gone: this.room.code }); this.listed = false; }
   heard(m) {
     if (typeof m.gone === 'string') { if (this.rooms.delete(m.gone)) this.changed(); return; }
-    const code = parseCode(m.code); if (!code || m.v !== BUILD || !isMap(m.map) || code === this.room?.code) return;
+    const code = parseCode(m.code); if (!code || m.v !== BUILD || !isMap(m.map) || !SIZES.includes(m.size) || !Number.isInteger(m.free) || m.free < 1 || m.free >= m.size || code === this.room?.code) return;
     const old = this.rooms.get(code), now = performance.now(); if (!old && this.rooms.size >= MAX_LISTED) return;
-    const next = { code, name: cleanName(m.name), map: m.map, heard: now, since: old?.since ?? now }; this.rooms.set(code, next);
-    if (!old || old.name !== next.name || old.map !== next.map) this.changed();
+    const next = { code, name: cleanName(m.name), map: m.map, size: m.size, free: m.free, heard: now, since: old?.since ?? now }; this.rooms.set(code, next);
+    if (!old || ['name', 'map', 'size', 'free'].some((k) => old[k] !== next[k])) this.changed();
   }
 
   /* ---- hosting ---- */
-  async host(map, isPublic) {
-    const code = randomCode(); this.room = { code, map, isPublic, host: true, foe: null, ready: false }; this.phase = 'room'; this.announceAt = 0; this.changed();
-    const room = this.room; [room.topic, room.secret] = await Promise.all([roomTopic(BASE, code), Secret.create()]);
-    if (this.room === room) this.answerDoor();
+  /** True while the room still wants more people. */
+  get recruiting() { return !!(this.phase === 'room' && this.room?.host && this.room.hasSpace && !this.room.session); }
+  async host(map, size, isPublic) {
+    const room = this.room = new HostRoom({ code: randomCode(), name: this.name, map, size, isPublic, onChange: () => this.roomChanged(), onStart: (s) => this.onStart(s), onNotice: (t) => this.onNotice(t) });
+    this.phase = 'room'; this.announceAt = 0; this.changed();
+    [room.topic, room.secret] = await Promise.all([roomTopic(BASE, room.code), Secret.create()]);
+    if (this.room === room) this.roomChanged();
   }
-  answerDoor() { this.connectRelay(); this.relay.on(LOBBY, (m) => this.heard(m)); this.relay.on(this.room.topic, (m) => this.atDoor(m).catch(() => { /* garbled or hostile: ignore */ })); }
+  /** Stays reachable while there is room, and off the relays otherwise. */
+  roomChanged() {
+    const { room } = this; if (!room?.host) return;
+    if (this.recruiting) { this.announceAt = 0; this.connectRelay(); if (room.topic) this.relay.on(room.topic, (m) => this.atDoor(m).catch(() => { /* garbled or hostile: ignore */ })); }
+    else if (this.relay) { this.unlist(); this.turnAway(); this.dropRelay(); }
+    this.changed();
+  }
+  turnAway() { for (const p of this.pending.values()) p.peer?.close(); this.pending.clear(); }
   async atDoor(m) {
     const { room } = this; if (typeof m.from !== 'string' || !GUEST_ID.test(m.from) || !room?.host) return;
     const reply = (msg) => this.relay?.send(`${room.topic}/${m.from}`, msg), known = this.pending.get(m.from);
     if (m.t === 'knock') {
       if (m.v !== BUILD) { reply({ t: 'no', why: 'version' }); return; }
-      if (this.peer) { reply({ t: 'no', why: 'full' }); return; }
+      if (!room.hasSpace) { reply({ t: 'no', why: 'full' }); return; }
       if (known) { if (known.offer) reply(known.offer); return; }
       if (this.pending.size >= MAX_PENDING || typeof m.key !== 'string') return;
       const entry = { since: performance.now() }; this.pending.set(m.from, entry);
       entry.box = await room.secret.with(m.key, room.code); entry.peer = new Peer();
-      entry.peer.onOpen = () => { this.pending.delete(m.from); this.admit(entry.peer, room); };
+      entry.peer.onOpen = () => { this.pending.delete(m.from); if (this.room === room) room.admit(entry.peer); else entry.peer.close({ k: 'no', why: 'full' }); };
       entry.peer.onClose = () => this.pending.delete(m.from);
       entry.offer = { t: 'offer', key: room.secret.publicKey, box: await entry.box.seal(await entry.peer.describe()) }; reply(entry.offer);
     } else if (m.t === 'answer' && known?.box && !known.answered) {
       const d = await known.box.open(m.box); if (d?.type !== 'answer') return; known.answered = true; await known.peer.accept(d);
     }
   }
-  admit(peer, room) {
-    if (this.peer || this.room !== room) { peer.close({ k: 'no' }); return; }
-    if (room.isPublic) this.announce(true);
-    this.enter(peer); this.changed();
-  }
-  setMap(map) { if (this.room?.host && isMap(map)) { this.room.map = map; if (this.room.foe) this.room.foe.ready = false; this.peer?.send({ k: 'map', map }); this.announceAt = 0; this.changed(); } }
-  get canStart() { return !!(this.room?.host && this.room.foe?.ready && this.peer?.open); }
-  start() {
-    if (!this.canStart) return;
-    // Orders wait just long enough for the slower direction of the connection, plus a cushion.
-    const delay = Math.min(8, Math.max(2, Math.ceil((this.peer.rtt / 2 + 50) / 100) + 1));
-    const setup = { n: ++this.matches, seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 2, map: this.room.map, delay };
-    this.peer.send({ k: 'start', ...setup }); this.begin(setup);
-  }
 
   /* ---- joining ---- */
   async join(text) {
     const code = parseCode(text); if (!code) { this.onNotice('A room code has six letters and digits'); return; }
-    this.connectRelay(); const room = { code, host: false, foe: null, ready: false, map: 'valley', guest: randomCode(10), started: null }; this.room = room; this.phase = 'joining'; this.changed();
-    [room.topic, room.secret] = await Promise.all([roomTopic(BASE, code), Secret.create()]); if (this.room !== room) return;
-    room.inbox = `${room.topic}/${room.guest}`; room.wait = performance.now(); this.relay.on(room.inbox, (m) => this.fromHost(m, room).catch(() => { /* garbled or hostile: ignore */ }));
+    this.connectRelay(); const a = this.attempt = { code, guest: randomCode(10) }; this.phase = 'joining'; this.changed();
+    [a.topic, a.secret] = await Promise.all([roomTopic(BASE, code), Secret.create()]); if (this.attempt !== a) return;
+    a.inbox = `${a.topic}/${a.guest}`; a.wait = performance.now(); this.relay.on(a.inbox, (m) => this.fromHost(m, a).catch(() => { /* garbled or hostile: ignore */ }));
   }
   knock(now) {
-    const { room } = this; if (!room.inbox) return;
-    if (room.offered ? now - room.offered > CONNECT_MS : now - room.wait > NO_ANSWER_MS) { this.giveUp(room.offered ? 'Your networks do not allow a direct connection. Try another network, such as a phone hotspot.' : this.online ? 'Nobody answered. The room may be full or closed.' : 'The lobby cannot be reached. Check your connection.'); return; }
-    if (!room.offered && this.online && now >= (room.knockAt ?? 0)) { room.knockAt = now + KNOCK_MS; this.relay.send(room.topic, { t: 'knock', from: room.guest, key: room.secret.publicKey, v: BUILD }); }
+    const a = this.attempt; if (!a?.inbox) return;
+    if (a.offered ? now - a.offered > CONNECT_MS : now - a.wait > NO_ANSWER_MS) { this.giveUp(a.offered ? 'Your networks do not allow a direct connection. Try another network, such as a phone hotspot.' : this.online ? 'Nobody answered. The room may be full or closed.' : 'The lobby cannot be reached. Check your connection.'); return; }
+    if (!a.offered && this.online && now >= (a.knockAt ?? 0)) { a.knockAt = now + KNOCK_MS; this.relay.send(a.topic, { t: 'knock', from: a.guest, key: a.secret.publicKey, v: BUILD }); }
   }
-  async fromHost(m, room) {
-    if (this.room !== room || this.phase !== 'joining') return;
-    if (m.t === 'no') { this.giveUp(m.why === 'version' ? 'You two have different versions of the game. Reload the page on both sides.' : 'That room is already full.'); return; }
-    if (m.t !== 'offer' || room.offered || typeof m.key !== 'string') return;
-    const box = await room.secret.with(m.key, room.code), d = await box.open(m.box); if (d?.type !== 'offer' || room.offered) return;
-    room.offered = performance.now(); const peer = room.peer = new Peer();
-    peer.onOpen = () => { if (this.room === room) this.enter(peer); else peer.close(); };
-    peer.onClose = () => { if (this.room === room && this.phase === 'joining') this.giveUp('The connection failed. Try again.'); };
-    await peer.accept(d); this.relay?.send(room.topic, { t: 'answer', from: room.guest, box: await box.seal(await peer.describe()) });
+  async fromHost(m, a) {
+    if (this.attempt !== a) return;
+    if (m.t === 'no') { this.giveUp(REFUSED[m.why === 'version' ? 'version' : 'full']); return; }
+    if (m.t !== 'offer' || a.offered || typeof m.key !== 'string') return;
+    const box = await a.secret.with(m.key, a.code), d = await box.open(m.box); if (d?.type !== 'offer' || a.offered) return;
+    a.offered = performance.now(); const peer = a.peer = new Peer();
+    peer.onOpen = () => { if (this.attempt === a) this.enter(peer, a); else peer.close(); };
+    peer.onClose = () => { if (this.attempt === a) this.giveUp('The connection failed. Try again.'); };
+    await peer.accept(d); this.relay?.send(a.topic, { t: 'answer', from: a.guest, box: await box.seal(await peer.describe()) });
   }
-  giveUp(why) { this.room?.peer?.close(); this.browse(); this.onNotice(why); }
+  /** Connected. We are in once the host has shown us the room. */
+  enter(peer, a) {
+    const room = a.room = new GuestRoom({ code: a.code, name: this.name, peer, onStart: (s) => this.onStart(s), onClosed: (why) => (this.attempt === a ? this.giveUp(Object.hasOwn(REFUSED, why) ? REFUSED[why] : 'The connection failed. Try again.') : this.expelled(room, why)),
+      onChange: () => { if (this.attempt === a) { this.attempt = null; this.room = room; this.phase = 'room'; this.dropRelay(); } this.changed(); } });
+  }
+  giveUp(why) { const a = this.attempt; this.attempt = null; a?.peer?.close(); if (a?.inbox) this.relay?.off(a.inbox); this.browse(); this.onNotice(why); }
 
   /* ---- together in a room ---- */
-  enter(peer) {
-    this.peer = peer; peer.onMessage = (m) => this.fromPeer(m); peer.onClose = () => this.parted('lost');
-    for (const p of this.pending.values()) p.peer?.close(); this.pending.clear();
-    peer.send({ k: 'hello', name: this.name, map: this.room.host ? this.room.map : undefined });
+  /** The host closed the room, removed us or vanished. A running battle reports it first; the lobby follows afterwards. */
+  expelled(room, why) {
+    if (this.room !== room) return; this.room = null; if (room.session) { room.session.onEnd(why); return; }
+    this.browse(); this.onNotice(Object.hasOwn(REFUSED, why) ? REFUSED[why] : `${room.hostName} closed the room`);
   }
-  fromPeer(m) {
-    const { room } = this; if (!room) return;
-    if (m.k === 'turn') { if (this.session && m.n === this.session.n) this.session.onTurn(m); return; }
-    if (m.k === 'hello' && !room.foe) { room.foe = { name: cleanName(m.name), ready: false }; if (!room.host && isMap(m.map)) room.map = m.map; this.phase = 'room'; this.dropRelay(); this.rooms.clear(); }
-    else if (m.k === 'bye') { this.peer.close(); this.parted('left'); return; }
-    else if (m.k === 'no' && !room.host) { this.peer = null; this.giveUp('That room is already full.'); return; }
-    else if (m.k === 'map' && !room.host && isMap(m.map)) { room.map = m.map; room.ready = false; }
-    else if (m.k === 'ready' && room.host && room.foe) room.foe.ready = m.on === true;
-    else if (m.k === 'start' && !room.host && room.ready && isMap(m.map) && Number.isInteger(m.n) && Number.isInteger(m.seed) && Number.isInteger(m.delay) && m.delay >= 2 && m.delay <= 8) { this.begin({ n: m.n, seed: m.seed, map: m.map, delay: m.delay }); return; }
-    else return;
-    this.changed();
-  }
-  setReady(on) { if (this.room && !this.room.host) { this.room.ready = on; this.peer?.send({ k: 'ready', on }); this.changed(); } }
-  begin(setup) { const { room } = this; room.ready = room.foe.ready = false; this.session = new Session(this.peer, { ...setup, me: room.host ? 0 : 1, foe: room.foe.name }); this.onStart(this.session); }
-  /** The battle is over and this player is back in the room. */
-  returned() { this.session = null; if (this.room?.host && !this.peer) this.answerDoor(); else if (!this.peer) this.browse(); this.changed(); }
-
-  /** The other player is gone, politely or not. A host keeps the room open for the next one. */
-  parted(why) {
-    const { session, room } = this, name = room?.foe?.name; this.peer = null; if (!room) return; room.foe = null; room.ready = false;
-    if (session) { session.onEnd(why); return; }
-    if (room.host) this.answerDoor(); else this.browse();
-    this.onNotice(`${name ?? 'The other player'} left the room`); this.changed();
-  }
+  /** The battle is over and this player is back. */
+  returned() { if (this.room) this.room.returned(); else this.browse(); }
   leave() {
-    this.session = null; if (this.room?.host && this.room.isPublic && !this.peer) this.announce(true);
-    if (this.room?.topic) this.relay?.off(this.room.topic); if (this.room?.inbox) this.relay?.off(this.room.inbox);
-    for (const p of this.pending.values()) p.peer?.close(); this.pending.clear();
-    this.room?.peer?.close({ k: 'bye' }); this.peer?.close({ k: 'bye' }); this.peer = null; this.room = null;
+    if (this.room?.host) { this.unlist(); if (this.room.topic) this.relay?.off(this.room.topic); }
+    this.turnAway(); const a = this.attempt; this.attempt = null; if (a?.inbox) this.relay?.off(a.inbox); if (a?.room) a.room.close(); else a?.peer?.close();
+    const { room } = this; this.room = null; room?.close();
   }
 }
