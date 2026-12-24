@@ -1,3 +1,4 @@
+import { TOUCH } from './dom.js';
 import { icon } from './icons.js';
 
 const own = (g, type) => g.world.buildings.filter((b) => b.owner === g.me && b.type === type && b.complete).length;
@@ -16,7 +17,6 @@ const STEPS = [
   ['Destroy the enemy Command HQ', 'Attack-move with Q and bring friends', () => false],
 ];
 
-const TOUCH = matchMedia('(pointer: coarse)').matches;
 const wording = (t) => (TOUCH ? t.replace('Drag a box over them, right-click', 'Double-tap one to select all, then tap').replace('Right-click', 'Tap').replace(/, then press Q| and press Q| with Q/, ', then use the buttons') : t);
 
 export class Briefing {

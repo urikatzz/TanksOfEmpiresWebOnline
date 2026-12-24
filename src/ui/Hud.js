@@ -2,12 +2,16 @@ import { AGES, NODES, RESOURCES, TECHS } from '../core/config.js';
 import { actionsFor, HOTKEYS } from '../app/Actions.js';
 import { icon } from './icons.js';
 import { TEAMS } from '../render/palette.js';
-import { escapeHtml, h } from './dom.js';
+import { escapeHtml, h, TOUCH } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 /** What a gun can shoot at, for tooltips and the info panel. */
 const targets = ({ bonus }) => (bonus.air ? (bonus.light ? 'Ground, air' : 'Air only') : 'Ground');
+const IDLE_HELP = TOUCH
+  ? '<p>Tap a tank or building. Double-tap to take all of that type, then tap where they should go.</p><div class="facts"><span><b>Drag</b>: move</span><span><b>Pinch</b>: zoom</span></div>'
+  : '<p>Click a tank or building. Drag a box to select a group, then right-click to send it somewhere.</p><div class="facts"><span><b>WASD</b> or screen edge: move</span><span><b>Wheel</b>: zoom</span><span><b>Shift+1–9</b>: save a group</span><span><b>F1</b>: all controls</span></div>';
+const THEN_CLICK = TOUCH ? ', then tap here' : ' and right-click here';
 const NICE = { timber: 'timber', steel: 'steel', oil: 'oil' };
 
 /** Everything in HTML around the battlefield. Reads the world, never changes it directly. */
@@ -72,8 +76,7 @@ export class Hud {
     if (sig === this.gridSig) return; this.gridSig = sig;
     $('grid').hidden = !this.actions.length; $('grid').classList.toggle('wide', slots.slice(12).some(Boolean));
     const area = (i) => (i < 12 ? `${Math.floor(i / 4) + 1}/${(i % 4) + 1}` : `${i - 11}/5`);
-    $('grid').innerHTML = slots.map((a, i) => (a ? `<button data-id="${a.id}" aria-label="${a.title}" class="${a.locked ? 'locked' : a.cost && !p.canAfford(a.cost) ? 'poor' : ''} ${a.on ? 'on' : ''} ${a.cls ?? ''}" style="grid-area:${area(i)}">${a.img ? `<img alt="" src="${this.pic(...a.img)}">` : icon(a.icon)}<kbd>${HOTKEYS[i].toUpperCase()}</kbd>${a.badge ? `<sup>${a.badge}</sup>` : ''}</button>` : '')).join('');
-    if (innerWidth <= 900) for (const b of $('grid').children) b.style.gridArea = 'auto';
+    $('grid').innerHTML = slots.map((a, i) => (a ? `<button data-id="${a.id}" aria-label="${a.title}" class="${a.locked ? 'locked' : a.cost && !p.canAfford(a.cost) ? 'poor' : ''} ${a.on ? 'on' : ''} ${a.cls ?? ''} ${a.slot === undefined ? '' : 'pinned'}" style="--area:${area(i)}">${a.img ? `<img alt="" src="${this.pic(...a.img)}">` : icon(a.icon)}<kbd>${HOTKEYS[i].toUpperCase()}</kbd>${a.badge ? `<sup>${a.badge}</sup>` : ''}</button>` : '')).join('');
     if (this.tipFor) { const b = $('grid').querySelector(`[data-id="${this.tipFor}"]`); if (b) this.showTip(this.actions.find((a) => a.id === this.tipFor), b); else this.hideTip(); }
   }
   showTip(a, el) {
@@ -87,18 +90,18 @@ export class Hud {
     const { game } = this, sel = game.selection.items, box = $('info'), e = sel[0];
     const sig = `${game.selection.version}|${sel.length > 1 ? sel.slice(0, 40).map((u) => Math.round((u.hp / u.maxHp) * 10)).join('') : e ? `${Math.ceil(e.hp ?? e.amount)}|${e.queue?.map((q) => q.id).join()}|${e.queue?.[0]?.t?.toFixed(1)}|${e.stalled}|${e.order?.name}${e.order?.phase}|${Math.floor(e.cargo?.amount ?? 0)}|${Math.round((e.progress ?? 1) * 100)}|${e.kills}|${e.player?.age}` : ''}`;
     if (sig === this.infoSig) return; this.infoSig = sig;
-    box.classList.toggle('empty', !e); if (!e) { box.innerHTML = '<h2>Nothing selected</h2><p>Click a tank or building. Drag a box to select a group, then right-click to send it somewhere.</p><div class="facts"><span><b>WASD</b> or screen edge: move</span><span><b>Wheel</b>: zoom</span><span><b>Shift+1–9</b>: save a group</span><span><b>F1</b>: all controls</span></div>'; return; }
+    box.classList.toggle('empty', !e); if (!e) { box.innerHTML = `<h2>Nothing selected</h2>${IDLE_HELP}`; return; }
     if (sel.length > 1) {
       const names = {}; for (const u of sel) names[u.def.name] = (names[u.def.name] ?? 0) + 1;
       box.innerHTML = `<h2>${sel.length} selected</h2><p>${Object.entries(names).map(([n, k]) => `${k} ${n}`).join(', ')}</p><div class="many">${sel.slice(0, 27).map((u) => `<button data-u="${u.id}" aria-label="${u.def.name}"><img alt="" src="${this.pic(u.kind, u.type, u.player)}"><i style="width:${(u.hp / u.maxHp) * 100}%"></i></button>`).join('')}</div>`; return;
     }
-    if (e.kind === 'node') { const d = NODES[e.type]; box.innerHTML = `<h2>${d.name}</h2><p>${e.type === 'vent' ? 'Never runs dry. Select a Dozer and right-click here to build an Oil Derrick.' : `Holds ${NICE[d.resource]}. Select Dozers and right-click here to harvest.`}</p>${e.type === 'vent' ? '' : `<div class="facts"><span>Remaining <b>${Math.ceil(e.amount)}</b></span></div>`}`; return; }
+    if (e.kind === 'node') { const d = NODES[e.type]; box.innerHTML = `<h2>${d.name}</h2><p>${e.type === 'vent' ? `Never runs dry. Select a Dozer${THEN_CLICK} to build an Oil Derrick.` : `Holds ${NICE[d.resource]}. Select Dozers${THEN_CLICK} to harvest.`}</p>${e.type === 'vent' ? '' : `<div class="facts"><span>Remaining <b>${Math.ceil(e.amount)}</b></span></div>`}`; return; }
     const f = e.hp / e.maxHp, own = e.owner === game.me, facts = []; const fact = (k, v) => facts.push(`<span>${k} <b>${v}</b></span>`);
     if (e.weapon) { fact('Damage', Math.round(e.weapon.def.damage * (e.weapon.def.barrels ?? 1) * e.damageScale)); fact('Range', e.range.toFixed(1)); fact('Hits', targets(e.weapon.def)); }
     if (e.kind === 'unit') { fact('Speed', e.speed.toFixed(1)); if (e.weapon) { fact('Armour', { light: 'Light', medium: 'Medium', heavy: 'Heavy', air: 'Aircraft' }[e.def.armor]); fact('Kills', e.kills); } if (e.def.worker && own) { fact('Doing', { gather: e.order?.phase === 'return' ? 'Hauling' : 'Harvesting', service: e.order?.building ? 'Building' : 'Repairing', move: 'Driving' }[e.order?.name] ?? 'Idle'); if (e.cargo.amount >= 1) fact('Carrying', `${Math.floor(e.cargo.amount)} ${e.cargo.resource}`); } }
     if (e.def.income && e.complete) for (const [r, v] of Object.entries(e.def.income)) fact('Makes', `${Math.round(v * 60 * (r === 'oil' ? e.player.mods.oil : 1))} ${r}/min`); if (e.def.pop && e.kind === 'building') fact('Tank limit', `+${e.def.pop}`);
     let extra = '';
-    if (e.kind === 'building' && own) { if (!e.complete) extra = `<p>Under construction: ${Math.round(e.progress * 100)}%</p>`; else if (e.queue.length) extra = `<div class="queue">${e.queue.map((q, i) => `<button data-q="${i}" title="Cancel and refund" aria-label="Cancel">${q.type === 'unit' ? `<img alt="" src="${this.pic('unit', q.id)}">` : icon(q.type === 'age' ? 'age' : TECHS[q.id].icon)}${i ? '' : `<i style="width:${(q.t / q.total) * 100}%"></i>`}</button>`).join('')}${e.stalled ? '<p class="why" style="color:#ff9a80">Tank limit reached. Build a Supply Depot.</p>' : ''}</div>`; else if (e.def.trains) extra = '<p>Right-click the ground to set where new tanks gather.</p>'; }
+    if (e.kind === 'building' && own) { if (!e.complete) extra = `<p>Under construction: ${Math.round(e.progress * 100)}%</p>`; else if (e.queue.length) extra = `<div class="queue">${e.queue.map((q, i) => `<button data-q="${i}" title="Cancel and refund" aria-label="Cancel">${q.type === 'unit' ? `<img alt="" src="${this.pic('unit', q.id)}">` : icon(q.type === 'age' ? 'age' : TECHS[q.id].icon)}${i ? '' : `<i style="width:${(q.t / q.total) * 100}%"></i>`}</button>`).join('')}${e.stalled ? '<p class="why" style="color:#ff9a80">Tank limit: build Depots</p>' : ''}</div>`; else if (e.def.trains && !TOUCH) extra = '<p>Right-click the ground to set where new tanks gather.</p>'; }
     box.innerHTML = `<div class="one"><div><img class="face" alt="" src="${this.pic(e.kind, e.type, e.player)}"><div class="hp ${f > 0.6 ? '' : f > 0.3 ? 'mid' : 'low'}"><span style="width:${f * 100}%"></span></div><div class="hpn">${Math.ceil(e.hp)}/${Math.round(e.maxHp)}</div></div><div><h2>${e.def.name}</h2><p class="role">${own ? e.def.role : `${e.team === game.team ? 'Ally' : 'Enemy'}${game.world.players.length > 2 ? `, ${escapeHtml(e.player.name)}` : ''}. ${e.def.role}`}</p><div class="facts">${facts.join('')}</div>${extra}</div></div>`;
   }
 }
