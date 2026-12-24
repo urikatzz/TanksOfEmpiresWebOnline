@@ -61,7 +61,7 @@ export class Sound {
 
   /** Subscribes to a battle. `sees` filters out what the player should not hear. */
   attach(events, me, view) {
-    events.on('fire', ({ shooter: s, kind }) => { if (view.sees(s)) this.at(kind === 'flame' ? 'flame' : kind === 'tesla' ? 'arc' : s.type === 'scout' ? 'scout' : ['heavy', 'titan', 'artillery', 'hunter'].includes(s.type) ? 'heavy' : 'cannon', s.x, s.z); if (this.music) this.music.heat = Math.min(1, this.music.heat + 0.03); });
+    events.on('fire', ({ shooter: s, kind }) => { if (view.sees(s)) this.at(kind === 'flame' ? 'flame' : kind === 'tesla' ? 'arc' : ['scout', 'hornet'].includes(s.type) ? 'scout' : ['heavy', 'titan', 'artillery', 'hunter', 'skybreaker'].includes(s.type) ? 'heavy' : 'cannon', s.x, s.z); if (this.music) this.music.heat = Math.min(1, this.music.heat + 0.03); });
     events.on('impact', ({ x, z, kind }) => { if (view.visibleAt(x, z)) this.at(kind === 'arc' ? 'boom' : 'hit', x, z); });
     events.on('destroyed', ({ entity: e }) => { if (view.visibleAt(e.x, e.z)) this.at('boom', e.x, e.z); });
     events.on('deposit', ({ unit: u, resource }) => { if (u.owner === me) this.at(resource === 'timber' ? 'chop' : 'clank', u.x, u.z); });

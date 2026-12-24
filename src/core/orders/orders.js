@@ -34,15 +34,19 @@ export class MoveOrder extends Order {
   end(u) { u.mover.stop(); }
 }
 
+const PATIENCE = 4;
+
 /** Kills one target, chasing it if needed. A leash {x,z,r} makes guards give up and go home. */
 export class AttackOrder extends Order {
   constructor(id, leash = null) { super(); this.name = 'attack'; this.id = id; this.leash = leash; }
   update(u, w) {
     const t = w.get(this.id);
-    if (!t || !u.weapon || !w.vision.canSee(u.owner, t)) return true;
+    if (!t || !u.weapon?.canHit(t) || !w.vision.canSee(u.owner, t)) return true;
     if (this.leash && hypot(u.x - this.leash.x, u.z - this.leash.z) > this.leash.r) return true;
     u.weapon.forcedId = t.id;
     const d = edgeDistance(u.x, u.z, t);
+    // Aircraft can hover where no track can follow, so a guard does not wait below for ever.
+    if (d <= u.range) this.lostAt = null; else if (this.leash && t.def.fly && w.time - (this.lostAt ??= w.time) > PATIENCE) return true;
     if (d < u.weapon.def.minRange) {
       // Too close for artillery: back off directly away from the target.
       if (!u.mover.busy) {

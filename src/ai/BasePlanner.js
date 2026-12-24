@@ -57,12 +57,15 @@ export class BasePlanner {
       if (!c('armory')) plan.push('armory');
       if (c('tower') < me.age - 1) plan.push('tower');
     }
+    if (c('flak') < this.wantFlak()) plan.push('flak');
     if (me.age >= 3 && c('arctower') < me.age - 2) plan.push('arctower');
+    if (me.age >= 3 && level.airfields && !c('airfield')) plan.push('airfield');
     if (me.age >= 4 && !c('lab')) plan.push('lab');
     const rich = me.res.timber > 350 && me.res.steel > 380;
     if (rich && !this.savingForAge) {
       if (c('factory') < level.factories) plan.push('factory');
       if (me.age >= 2 && c('heavyworks') < level.factories) plan.push('heavyworks');
+      if (me.age >= 2 && c('airfield') < level.airfields) plan.push('airfield');
       if (me.age >= 4 && c('lab') < 2) plan.push('lab');
       if (me.age >= 2 && c('tower') < 4) plan.push('tower');
     }
@@ -77,6 +80,9 @@ export class BasePlanner {
     }
     return null;
   }
+
+  /** None until the first enemy aircraft is seen, then more the more of them there are. */
+  wantFlak() { return Math.min(4, Math.ceil(this.bot.army.memory.air / 5)); }
 
   /** A new yard is worth it once Dozers are hauling from far away. */
   wantYard() {
@@ -148,7 +154,8 @@ export class BasePlanner {
     let ax = c.x, az = c.z, min = 6;
     if (type === 'yard') { if (!this.yardAt) return null; ax = this.yardAt.x; az = this.yardAt.z; min = 1; }
     else if (type === 'tower' || type === 'arctower') { const a = (bot.rng.next() - 0.5) * 1.6, k = 13; ax += (dx / d * cos(a) - dz / d * sin(a)) * k; az += (dz / d * cos(a) + dx / d * sin(a)) * k; min = 0; }
-    else if (type === 'factory' || type === 'heavyworks' || type === 'lab') { ax += (dx / d) * 7; az += (dz / d) * 7; min = 3; }
+    else if (type === 'flak') { const a = bot.rng.next() * 6.28; ax += cos(a) * 7; az += sin(a) * 7; min = 0; } // aircraft come from any side
+    else if (type === 'factory' || type === 'heavyworks' || type === 'airfield' || type === 'lab') { ax += (dx / d) * 7; az += (dz / d) * 7; min = 3; }
     else { ax -= (dx / d) * 5; az -= (dz / d) * 5; min = 3; }
     const lane = type === 'yard' ? 0 : 1;
     for (let r = min; r < 24; r += 1) {

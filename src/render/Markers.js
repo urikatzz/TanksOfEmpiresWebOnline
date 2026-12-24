@@ -26,7 +26,7 @@ export class Markers {
     this.pings = [];
   }
   ping(x, z, color) { this.pings.push({ x, z, color, t: 0 }); }
-  ring(x, z, r, color) { this.rings.put(x, this.map.heightAt(x, z) + 0.06, z, r, color); }
+  ring(x, z, r, color, y = this.map.heightAt(x, z) + 0.06) { this.rings.put(x, y, z, r, color); }
   square(b, y, color, pad = 0.35) { this.squares.put(b.x, y + 0.1, b.z, b.size + pad, color); }
   range(x, z, r, color) { this.ranges.put(x, this.map.heightAt(x, z) + 0.15, z, r, color); }
   update(dt) {

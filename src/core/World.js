@@ -92,7 +92,7 @@ export class World {
     this.events.emit('damaged', { target: t, amount, attacker });
     if (t.hp <= 0) { if (attacker) this.weapons.credit(attacker, t); this.destroy(t, attacker); return; }
     // Idle tanks answer fire even when the shooter outranges them.
-    if (t.kind === 'unit' && t.weapon && t.idle && attacker?.alive && attacker.kind === 'unit' && this.vision.canSee(t.owner, attacker)) this.retaliate(t, attacker);
+    if (t.kind === 'unit' && t.weapon && t.idle && attacker?.alive && attacker.kind === 'unit' && t.weapon.canHit(attacker) && this.vision.canSee(t.owner, attacker)) this.retaliate(t, attacker);
   }
 
   destroy(e, attacker) {

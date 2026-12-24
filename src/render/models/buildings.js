@@ -170,6 +170,40 @@ const MAKERS = {
     return { smoke: [] };
   },
 
+  flak(k, s, mv) {
+    slab(k, 2, s);
+    k.cyl(0.66, 0.82, 0.85, 0, 0.12, 0, s.wall, { seg: 8 }).torus(0.7, 0.05, 0, 0.62, 0, s.team, { seg: 24 }).cyl(0.78, 0.7, 0.14, 0, 0.97, 0, s.trim, { seg: 8 });
+    for (let i = 0; i < 8; i++) k.box(0.34, 0.2, 0.1, Math.sin(i * 0.785) * 0.72, 1.1, Math.cos(i * 0.785) * 0.72, i % 2 ? s.wall2 : s.wall, { ry: i * 0.785 });
+    sandbags(k, 0, 0.84, 5); crates(k, -0.72, -0.7, s);
+    for (let i = 0; i < 3; i++) k.cyl(0.05, 0.05, 0.28, 0.6 + (i % 2) * 0.13, 0.12, -0.78 + i * 0.1, 0xc79a45, { seg: 8, metal: 0.9 });
+    // Four long barrels that only ever point at the sky.
+    const gun = part(mv, 'aim', [0, 1.11, 0]), e = -0.75, at = (d) => [0.5 + Math.sin(-e) * d, Math.cos(e) * d];
+    gun.cyl(0.34, 0.42, 0.16, 0, 0, 0, s.dark, { seg: 12 }).box(0.6, 0.12, 0.5, 0, 0.15, -0.05, s.wall2).box(0.12, 0.42, 0.34, -0.32, 0.22, 0, s.team, { b: 0.03 }).box(0.12, 0.42, 0.34, 0.32, 0.22, 0, s.team, { b: 0.03 });
+    for (const x of [-0.18, 0.18]) for (const up of [0, 0.13]) { const [y, z] = at(0.5), [ty, tz] = at(1.08); gun.cyl(0.032, 0.045, 1.15, x, y + up, z - up * 0.9, 0x3c3b38, { axis: 'z', rx: e, seg: 8, metal: 0.6 }).cyl(0.055, 0.045, 0.13, x, ty + up, tz - up * 0.9, 0x3c3b38, { axis: 'z', rx: e, seg: 8, metal: 0.6 }); }
+    gun.box(0.5, 0.26, 0.3, 0, 0.4, 0.02, s.dark, { rx: e });
+    if (s.age >= 4) k.torus(0.76, 0.03, 0, 0.98, 0, s.glow, { glow: 1.4, seg: 24 });
+    return { smoke: [] };
+  },
+
+  airfield(k, s, mv) {
+    slab(k, 4, s);
+    // Landing pad: a painted ring, an H and edge lights.
+    const paint = 0xe9e2c8, px = -0.55, pz = 0.72;
+    k.cyl(1.12, 1.16, 0.07, px, 0.14, pz, s.age >= 4 ? s.wall2 : 0x4f5250, { seg: 28 }).torus(0.94, 0.03, px, 0.21, pz, s.team, { seg: 32 }).box(0.13, 0.02, 0.8, px - 0.26, 0.2, pz, paint, { b: 0.004 }).box(0.13, 0.02, 0.8, px + 0.26, 0.2, pz, paint, { b: 0.004 }).box(0.42, 0.02, 0.13, px, 0.2, pz, paint, { b: 0.004 });
+    for (let i = 0; i < 8; i++) k.sphere(0.05, px + Math.cos(i * 0.785 + 0.39) * 1.08, 0.24, pz + Math.sin(i * 0.785 + 0.39) * 1.08, i % 2 ? 0xffd58a : s.glow, { glow: 1.6, seg: 7, seg2: 5 });
+    // Hangar with its doors towards the pad.
+    k.vault(0.95, 1.5, -0.6, 0.12, -1.05, s.roof, { scale: [1.2, 1, 1] }); for (let i = 0; i < 4; i++) k.vault(0.98, 0.08, -0.6, 0.12, -1.7 + i * 0.43, s.trim, { scale: [1.2, 1, 1] });
+    k.box(1.7, 0.66, 0.08, -0.6, 0.12, -0.31, s.team).box(1.5, 0.58, 0.1, -0.6, 0.12, -0.3, s.dark); for (let i = 0; i < 5; i++) k.box(0.02, 0.56, 0.03, -1.2 + i * 0.3, 0.13, -0.25, 0x55534c, { metal: 0.6, b: 0.004 });
+    // Control tower.
+    k.box(0.72, 1.7, 0.72, 1.35, 0.12, -1.2, s.wall, { tx: 0.8, tz: 0.8, b: 0.05 }).box(0.68, 0.1, 0.68, 1.35, 1.0, -1.2, s.team).box(0.98, 0.1, 0.98, 1.35, 1.8, -1.2, s.trim).box(0.86, 0.4, 0.86, 1.35, 1.9, -1.2, s.window, { glow: s.lit, tx: 1.1, tz: 1.1 }).box(1.06, 0.1, 1.06, 1.35, 2.3, -1.2, s.roof);
+    k.box(0.95, 0.6, 0.8, 1.32, 0.12, -0.25, s.wall2).box(1.02, 0.08, 0.88, 1.32, 0.72, -0.25, s.roof); windows(k, s, { x: 1.32, y: 0.34, z: -0.25, w: 0.95, d: 0.8, n: 2, faces: 'fr' });
+    for (const z of [0.72, 1.24]) k.cyl(0.24, 0.24, 0.8, 1.45, 0.4, z, s.age >= 3 ? 0xd4d6d0 : s.metal, { axis: 'x', seg: 14, metal: 0.4 }).torus(0.245, 0.02, 1.45, 0.4, z, s.team, { upright: true, ry: Math.PI / 2 });
+    const dish = part(mv, 'spin', [1.35, 2.4, -1.2], 1.4); dish.cyl(0.03, 0.05, 0.22, 0, 0, 0, s.dark, { seg: 7 }).box(0.72, 0.24, 0.05, 0, 0.2, 0.05, s.metal, { metal: 0.5, rx: -0.15 }).sphere(0.05, 0, 0.48, 0, 0xff5a3a, { glow: 2, seg: 7, seg2: 5 });
+    k.flag(-1.78, 0.12, -0.1, s.team, { h: 1.8, w: 0.75, t: 0.3 });
+    if (s.age >= 4) k.torus(1.12, 0.025, px, 0.22, pz, s.glow, { glow: 1.5, seg: 36 });
+    return { smoke: [] };
+  },
+
   arctower(k, s, mv) {
     slab(k, 2, s);
     k.cyl(0.62, 0.8, 0.5, 0, 0.12, 0, s.wall, { seg: 8 }).torus(0.68, 0.05, 0, 0.52, 0, s.team, { seg: 24 });

@@ -121,6 +121,18 @@ export class Effects {
     for (let i = 0; i < this.n(12); i++) { const a = Math.random() * 6.28, s = R(0.2, 1.7) * k; this.puff(this.smoke, x, y + 0.2 * k, z, { delay: R(0.05, 0.3), life: R(1.2, 2.8), s0: 0.4 * k, s1: 1.5 * k, c0: SMOKE, c1: [0.2, 0.19, 0.18], a: 0.62, vx: Math.cos(a) * s + 0.2, vy: R(0.8, 2.3) * k, vz: Math.sin(a) * s, drag: 1.3, fadeIn: 0.12 }); }
     this.sparks(x, y, z, 16 * k, HOT, 6.5); this.chunks(x, y, z, 9 * k); this.marks.scorch(x, z, 1.15 * k);
   }
+  /** A blast up in the air: no ring on the ground and no scorch mark. */
+  airburst(x, y, z, k = 1) {
+    this.puff(this.fire, x, y, z, { life: 0.16, s0: 1.2 * k, s1: 2.1 * k, c0: [4.5, 3, 1.3], a: 0.8 });
+    for (let i = 0; i < this.n(9); i++) this.puff(this.fire, x, y, z, { delay: R(0, 0.08), life: R(0.3, 0.6), s0: 0.4 * k, s1: 0.75 * k, c0: FIRE, c1: EMBER, a: 0.95, vx: R(-2, 2) * k, vy: R(-1, 2.2) * k, vz: R(-2, 2) * k, drag: 2.4, fade: 1.6 });
+    for (let i = 0; i < this.n(8); i++) this.puff(this.smoke, x, y, z, { delay: R(0.04, 0.25), life: R(1, 2.2), s0: 0.35 * k, s1: 1.2 * k, c0: SMOKE, c1: [0.2, 0.19, 0.18], a: 0.55, vx: R(-1.3, 1.3) * k, vy: R(-0.3, 1.4) * k, vz: R(-1.3, 1.3) * k, drag: 1.4, fadeIn: 0.12 });
+    this.sparks(x, y, z, 14 * k, HOT, 5.5); this.chunks(x, y, z, 6 * k);
+  }
+  /** The dark puff a flak shell leaves. */
+  flak(x, y, z) {
+    this.puff(this.fire, x, y, z, { life: 0.1, s0: 0.4, s1: 0.65, c0: HOT }); this.sparks(x, y, z, 5);
+    for (let i = 0; i < this.n(4); i++) this.puff(this.smoke, x + R(-0.2, 0.2), y + R(-0.2, 0.2), z + R(-0.2, 0.2), { life: R(0.8, 1.5), s0: 0.22, s1: 0.6, c0: SMOKE, a: 0.6, vx: R(-0.3, 0.3), vy: R(-0.1, 0.3), vz: R(-0.3, 0.3), drag: 1.5 });
+  }
   flame(x, y, z, tx, ty, tz) {
     for (let i = 0; i < this.n(5); i++) { const k = R(0.75, 1.1), life = R(0.28, 0.42); this.puff(this.fire, x, y, z, { delay: i * 0.03, life, s0: 0.08, s1: 0.55, c0: [4.5, 2.2, 0.5], c1: EMBER, a: 0.85, vx: ((tx - x) / life) * k + R(-0.9, 0.9), vy: ((ty - y) / life) * k + R(0, 0.8), vz: ((tz - z) / life) * k + R(-0.9, 0.9), fade: 0.8 }); }
     if (Math.random() < 0.4) { this.puff(this.smoke, tx, ty + 0.3, tz, { life: 1.1, s0: 0.3, s1: 0.95, c0: SMOKE, a: 0.4, vy: 1.4 }); this.marks.scorch(tx + R(-0.4, 0.4), tz + R(-0.4, 0.4), 0.35); }

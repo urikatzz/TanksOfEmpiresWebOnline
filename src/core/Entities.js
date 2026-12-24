@@ -1,6 +1,9 @@
 import { BUILDINGS, NODES, RANKS, UNITS } from './config.js';
 import { hypot } from './dmath.js';
 
+/** Which entry of a weapon's `bonus` table applies to this target. */
+export const armorClass = (e) => (e.kind === 'unit' ? e.def.armor : 'structure');
+
 /** A gun: tracks aim, reload and who it is shooting at. Owned by units and buildings alike. */
 export class Weapon {
   constructor(def, heading, turreted) {
@@ -10,6 +13,8 @@ export class Weapon {
     this.targetId = 0;  // what it is currently firing at
     this.forcedId = 0;  // what an order told it to fire at
   }
+  /** Most guns cannot be raised far enough to hit a flying tank, and flak cannot be lowered. */
+  canHit(target) { return this.def.bonus[armorClass(target)] > 0; }
 }
 
 /** Follows a path. Kept apart from Unit so orders never deal with waypoints. */

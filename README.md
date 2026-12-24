@@ -45,6 +45,7 @@ Battles are 1 against 1 or 2 against 2. In 2 against 2, everyone picks a seat, s
 - **Winning.** Destroy the last enemy HQ, or hold a Colossus (Fusion Age) for 4 minutes.
 - **Teams.** Allies share sight and can repair each other's tanks and buildings. A team is beaten when it has no HQ left, and surrenders once every person on it has. The tank limit is 120 each in 1 against 1 and 75 each in 2 against 2. Allied bots help defend your base and join your attacks.
 - **Counters.** Hunters beat Heavies; Scouts and Flames beat Hunters and Artillery; Artillery and Flames beat buildings.
+- **Flying tanks.** The Airfield (Blitz Age) builds the Hornet, a fast raider, and from the Atomic Age the Skybreaker, which flattens buildings. They fly straight over water, rocks and buildings, and hit only ground targets. Only Scouts, Tesla Tanks, HQs and Gun, Arc and Flak Towers can shoot them down. The Flak Tower is the strongest answer, but cannot aim at the ground. Bots build flak once they have seen an aircraft; the Recruit never builds an Airfield.
 - **Dozers.** One trained without a rally point joins the smaller harvesting crew. A mixed drag-box keeps whichever is the majority, Dozers or fighting tanks.
 - **Fairness.** Maps are the same when rotated 180°. The bot sends its orders through the same `Commands` API as the player and pays the same costs. Difficulty changes its build speed, army size, timing and income multiplier (`DIFFICULTY` in `config.js`).
 
@@ -67,7 +68,7 @@ src/app/     wiring: game loop, input, selection
 - **Raise `PROTOCOL` in `net/protocol.js` when simulation or message code changes.** Players with different versions are then kept apart. Balance changes in `config.js` are detected automatically.
 - `Game` draws a match and does not know who the opponent is: `BotMatch` and `OnlineMatch` share one interface. Online, `QueuedCommands` stands in for `world.commands`.
 - Input and the bot change the world only through `Commands`. Views and sound react to `world.events`.
-- Balance numbers are all in `core/config.js`.
+- Balance numbers are all in `core/config.js`. A weapon's `bonus` table also decides what it can aim at: without an `air` entry it cannot hit flying tanks. `fly: true` makes a unit skip pathfinding and ignore everything on the ground. Altitude exists only in the views.
 - Pathfinding requests are queued. Unreachable goals are detected from connected-region labels, so a sealed-off target does not trigger a full search.
 - Graphics quality drops automatically when the frame rate does.
 - `tests/gallery.html?age=4&color=red` shows every model side by side.

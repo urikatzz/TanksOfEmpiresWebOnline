@@ -6,6 +6,7 @@ import { tankStyle } from '../palette.js';
  *   body   - moves with the hull          turret - yaws with the gun (optional)
  *   barrel - yaws and recoils (optional)  pivot  - turret ring position
  *   muzzle - gun tip relative to pivot    exhaust - where smoke leaves
+ * Flying tanks add a spinning `rotor` drawn at each of the `rotors` positions.
  */
 const MODELS = {
   dozer(s) {
@@ -150,7 +151,57 @@ const MODELS = {
     for (const x of [-0.28, 0.28]) g.box(0.34, 0.3, 0.26, x, 0.06, 0.74, s.dark).cyl(0.085, 0.11, 1.35, x, 0.22, 1.48, s.gun, { axis: 'z', seg: 12, metal: 0.6 }).cyl(0.13, 0.13, 0.26, x, 0.22, 2.16, s.gun, { axis: 'z', seg: 12, metal: 0.5 }).cyl(0.125, 0.125, 0.2, x, 0.22, 1.2, s.dark, { axis: 'z', seg: 12 }).torus(0.12, 0.02, x, 0.22, 1.9, s.glow, { upright: true, glow: 1.2 });
     return { body: b.build({ ground: 0.5 }), turret: t.build(), barrel: g.build(), pivot: [0, 0.98, 0.05], muzzle: [0, 0.22, 2.32], barrelGap: 0.28, exhaust: [0.4, 1.6, -1.3] };
   },
+
+  hornet(s) {
+    const b = new GeoKit(), t = new GeoKit(), g = new GeoKit(), fans = [[-0.66, 0.4, 0.52], [0.66, 0.4, 0.52], [-0.66, 0.4, -0.56], [0.66, 0.4, -0.56]];
+    // Still a tank: it keeps its tracks and simply carries them along.
+    b.tracks({ x: 0.27, w: 0.13, len: 1.02, h: 0.24, wheels: 4 });
+    b.prism([[-0.68, 0.2], [0.5, 0.14], [0.78, 0.27], [0.3, 0.48], [-0.5, 0.48], [-0.74, 0.38]], 0.46, 0, 0, 0, s.paint);
+    b.box(0.3, 0.03, 0.14, 0, 0.36, 0.52, s.team, { rx: 0.42 }).box(0.3, 0.07, 0.26, 0, 0.47, -0.36, s.dark);
+    for (const [x, y, z] of fans) duct(b, s, x, y, z, 0.3);
+    for (const d of [-1, 1]) b.box(0.03, 0.26, 0.3, d * 0.2, 0.44, -0.62, s.team, { rx: -0.25, b: 0.01 }).cyl(0.045, 0.045, 0.04, d * 0.15, 0.27, 0.7, 0xfff0c0, { axis: 'z', glow: 0.8, seg: 8 });
+    t.cyl(0.17, 0.22, 0.16, 0, 0, 0, s.light, { seg: 9 }).cyl(0.09, 0.1, 0.05, 0, 0.16, -0.04, s.team, { seg: 9 });
+    g.box(0.14, 0.11, 0.12, 0, 0.03, 0.2, s.dark).cyl(0.032, 0.04, 0.5, 0, 0.085, 0.48, s.gun, { axis: 'z', seg: 8, metal: 0.6 }).cyl(0.05, 0.05, 0.09, 0, 0.085, 0.72, s.gun, { axis: 'z', seg: 8, metal: 0.5 });
+    if (s.age >= 4) for (const d of [-1, 1]) b.box(0.03, 0.03, 0.8, d * 0.24, 0.45, -0.08, s.glow, { glow: 1.2, b: 0.004 });
+    return { body: b.build({ ground: 0.15 }), turret: t.build(), barrel: g.build(), rotor: rotor(s, 0.26), rotors: fans, pivot: [0, 0.47, 0], muzzle: [0, 0.085, 0.78], exhaust: [0, 0.45, -0.76] };
+  },
+
+  skybreaker(s) {
+    const b = new GeoKit(), t = new GeoKit(), g = new GeoKit(), fans = [[-1.12, 0.62, 0.84], [1.12, 0.62, 0.84], [-1.12, 0.62, -0.86], [1.12, 0.62, -0.86]];
+    b.tracks({ x: 0.5, w: 0.24, len: 1.8, h: 0.38, wheels: 5 });
+    b.prism([[-1.15, 0.34], [0.85, 0.22], [1.25, 0.46], [0.6, 0.8], [-0.95, 0.8], [-1.25, 0.62]], 0.86, 0, 0, 0, s.paint);
+    for (const [x, y, z] of fans) duct(b, s, x, y, z, 0.5);
+    for (const d of [-1, 1]) {
+      // Bomb racks under the spars, tail fins and engine nacelles.
+      for (const z of [-0.22, 0, 0.22]) b.cyl(0.07, 0.07, 0.34, d * 0.72, 0.34, z, s.dark, { axis: 'z', seg: 8, metal: 0.4 }).sphere(0.07, d * 0.72, 0.34, z + 0.17, s.team, { seg: 8, seg2: 6 });
+      b.box(0.36, 0.07, 0.9, d * 0.62, 0.44, 0, s.light).box(0.05, 0.5, 0.5, d * 0.36, 0.72, -1.05, s.team, { rx: -0.3, b: 0.015 }).cyl(0.13, 0.1, 0.62, d * 0.2, 0.86, -0.86, s.gun, { axis: 'z', seg: 10, metal: 0.5 }).sphere(0.08, d * 0.2, 0.86, -1.17, 0xff8a2a, { glow: 1.8, seg: 8, seg2: 6 });
+      b.cyl(0.06, 0.06, 0.05, d * 0.28, 0.5, 1.14, 0xfff0c0, { axis: 'z', glow: 0.9, seg: 8 });
+    }
+    b.box(0.6, 0.04, 0.2, 0, 0.66, 0.86, s.team, { rx: 0.48 });
+    t.box(0.7, 0.28, 0.74, 0, 0, 0, s.light, { tx: 0.78, tz: 0.8, b: 0.05 }).box(0.72, 0.07, 0.12, 0, 0.08, 0, s.team, { b: 0.01 }).cyl(0.13, 0.14, 0.08, -0.12, 0.28, -0.08, s.team, { seg: 11 }).box(0.16, 0.07, 0.18, 0.14, 0.28, 0.02, s.glass, { metal: 0.6 });
+    for (const x of [-0.17, 0.17]) g.box(0.2, 0.17, 0.16, x, 0.04, 0.4, s.dark).cyl(0.055, 0.07, 0.66, x, 0.125, 0.76, s.gun, { axis: 'z', seg: 10, metal: 0.6 }).cyl(0.085, 0.085, 0.15, x, 0.125, 1.08, s.gun, { axis: 'z', seg: 10, metal: 0.5 });
+    if (s.age >= 4) for (const d of [-1, 1]) b.box(0.03, 0.03, 1.4, d * 0.45, 0.72, -0.1, s.glow, { glow: 1.2, b: 0.004 });
+    return resize({ body: b.build({ ground: 0.2 }), turret: t.build(), barrel: g.build(), rotor: rotor(s, 0.45), rotors: fans, pivot: [0, 0.8, 0.12], muzzle: [0, 0.125, 1.18], barrelGap: 0.17, exhaust: [0, 0.9, -1.25] }, 0.8);
+  },
 };
+
+/** The same model at another size, with everything that is attached to it. */
+function resize(m, k) {
+  for (const g of [m.body, m.turret, m.barrel, m.rotor]) g.scale(k, k, k);
+  const at = (p) => p.map((v) => v * k);
+  return { ...m, rotors: m.rotors.map(at), pivot: at(m.pivot), muzzle: at(m.muzzle), exhaust: at(m.exhaust), barrelGap: m.barrelGap * k };
+}
+/** A ducted fan housing on a spar that reaches back to the hull. */
+function duct(b, s, x, y, z, r) {
+  b.cyl(r + 0.04, r + 0.02, 0.15, x, y - 0.09, z, s.light, { seg: 18, open: true }).torus(r + 0.03, 0.035, x, y + 0.06, z, s.team, { seg: 20 }).torus(r + 0.02, 0.025, x, y - 0.09, z, s.dark, { seg: 20 });
+  b.box(Math.abs(x) - r, 0.07, 0.11, (x / 2) * 0.85, y - 0.05, z * 0.92, s.metal, { metal: 0.5 }).box(r * 2, 0.025, 0.04, x, y - 0.07, z, s.dark);
+}
+/** Blades for one fan, centred on its hub. */
+function rotor(s, r) {
+  const k = new GeoKit(); k.cyl(r * 0.16, r * 0.2, 0.07, 0, -0.03, 0, s.dark, { seg: 8 });
+  for (let i = 0; i < 3; i++) { const a = i * 2.094; k.box(r * 0.84, 0.014, r * 0.24, Math.cos(a) * r * 0.52, 0, -Math.sin(a) * r * 0.52, s.gun, { ry: a, rx: 0.25, b: 0.003, metal: 0.4 }); }
+  return k.build({ ground: 0.001 });
+}
 
 /** Extras bolted on as the ages go by: skirts, reactive bricks, then light strips. */
 function dress(b, s, x, len, y, low = false) {

@@ -53,7 +53,10 @@ export class Commands {
   move(units, x, z, append) { return this.march(units, x, z, append, (u, sx, sz) => new MoveOrder(sx, sz)); }
   attackMove(units, x, z, append) { return this.march(units, x, z, append, (u, sx, sz) => (u.weapon ? new AttackMoveOrder(sx, sz) : new MoveOrder(sx, sz))); }
   patrol(units, x, z) { return this.march(units, x, z, false, (u, sx, sz) => (u.weapon ? new PatrolOrder(u.x, u.z, sx, sz) : new MoveOrder(sx, sz))); }
-  attack(units, target, append) { return this.assign(units, (u) => (u.weapon ? new AttackOrder(target.id) : null), append); }
+  attack(units, target, append) {
+    const check = this.checkAttack(units, target);
+    return check.ok ? this.assign(units, (u) => (u.weapon?.canHit(target) ? new AttackOrder(target.id) : null), append) : check;
+  }
   hold(units) { return this.assign(units, () => new HoldOrder()); }
   stop(units) { for (const u of units) { this.world.setOrder(u, null); u.weapon && (u.weapon.targetId = 0); } return OK; }
   gather(units, node, append) { return this.assign(units, (u) => (u.def.worker && node.def.workers ? new GatherOrder(node) : null), append); }
@@ -85,6 +88,7 @@ export class Commands {
   }
 
   /* The check* methods answer "would this work right now?" without doing anything. */
+  checkAttack(units, target) { return !units.length || units.some((u) => u.weapon?.canHit(target)) ? OK : no(target.def.fly ? 'These tanks cannot hit aircraft' : 'These tanks cannot hit that'); }
   checkCost(p, cost) { return p.canAfford(cost) ? OK : no(`Not enough ${p.shortOf(cost)}`, p.shortOf(cost)); }
   checkQueue(building, cost) {
     if (!building.complete) return no('Still under construction');

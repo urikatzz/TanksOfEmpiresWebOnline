@@ -16,13 +16,19 @@ export class SpatialHash {
   }
 }
 
-/** Tank driving: turn, accelerate, follow the path, and do not park inside each other. */
+const sameLayer = (a, b) => !a.def.fly === !b.def.fly;
+
+/**
+ * Tank driving: turn, accelerate, follow the path, and do not park inside each other. Flying tanks
+ * use the same steering but head straight for the goal, and only make room for each other.
+ */
 export class MovementSystem {
   constructor(world) { this.world = world; this.nav = world.nav; this.hash = new SpatialHash(world.map.size); }
 
   go(u, goal) {
     const m = u.mover;
     m.stop();
+    if (u.def.fly) { this.fly(u, goal); return; }
     // A click on a blocked tile means "as close as you can get".
     if (goal.px !== undefined && !this.nav.free(goal.x0, goal.z0)) {
       const p = this.nav.nearestFree(goal.px, goal.pz);
@@ -40,13 +46,21 @@ export class MovementSystem {
     });
   }
 
+  /** Nothing is in the way up there, so the whole path is one leg. */
+  fly(u, goal) {
+    const m = u.mover, S = this.world.map.size, inside = (v) => clamp(v, 1, S - 1);
+    m.goal = goal; m.state = 'moving'; m.stuck = 0; m.i = 0;
+    m.path = [{ x: inside(goal.px ?? (goal.x0 + goal.x1 + 1) / 2), z: inside(goal.pz ?? (goal.z0 + goal.z1 + 1) / 2) }];
+    m.checkAt = this.world.time + 1; m.checkX = u.x; m.checkZ = u.z;
+  }
+
   update(dt) {
     const { units } = this.world;
     this.nav.process();
     this.hash.rebuild(units);
     for (const u of units) {
       u.px = u.x; u.pz = u.z; u.ph = u.heading;
-      if (!this.nav.freeAt(u.x, u.z)) this.escape(u, dt);
+      if (!u.def.fly && !this.nav.freeAt(u.x, u.z)) this.escape(u, dt);
       else if (u.mover.state === 'moving') this.drive(u, dt);
       else {
         u.mover.speed = Math.max(0, u.mover.speed - 9 * dt);
@@ -110,7 +124,7 @@ export class MovementSystem {
     if (this.ghost(u)) return out;
     const look = u.radius + 1.1;
     this.hash.query(u.x, u.z, look + 1, (n) => {
-      if (n === u || this.ghost(n)) return;
+      if (n === u || this.ghost(n) || !sameLayer(u, n)) return;
       const rx = n.x - u.x, rz = n.z - u.z, d = hypot(rx, rz), room = u.radius + n.radius + 0.7;
       if (d > room || d < 0.01) return;
       const ahead = (rx * dx + rz * dz) / d;
@@ -129,7 +143,7 @@ export class MovementSystem {
     const g = this.ghost(u);
     let sx = 0, sz = 0;
     this.hash.query(u.x, u.z, u.radius + 1.1, (n) => {
-      if (n === u || (g && this.ghost(n))) return;
+      if (n === u || (g && this.ghost(n)) || !sameLayer(u, n)) return;
       let rx = u.x - n.x, rz = u.z - n.z, d = hypot(rx, rz);
       const gap = u.radius + n.radius - d;
       if (gap <= 0) return;
@@ -142,7 +156,7 @@ export class MovementSystem {
 
   shift(u, dx, dz) {
     const lim = this.world.map.size - 0.6, nav = this.nav;
-    const ok = (x, z) => x > 0.6 && z > 0.6 && x < lim && z < lim && nav.freeAt(x, z);
+    const ok = (x, z) => x > 0.6 && z > 0.6 && x < lim && z < lim && (u.def.fly || nav.freeAt(x, z));
     if (ok(u.x + dx, u.z + dz)) { u.x += dx; u.z += dz; }
     else if (ok(u.x + dx, u.z)) u.x += dx;
     else if (ok(u.x, u.z + dz)) u.z += dz;

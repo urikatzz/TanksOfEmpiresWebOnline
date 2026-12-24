@@ -21,11 +21,11 @@ export const AGES = [
   { name: 'Trench Age', numeral: 'I' },
   {
     name: 'Blitz Age', numeral: 'II', time: 42, cost: { timber: 320, steel: 260, oil: 0 }, requires: 'factory',
-    unlocks: 'Heavy Works, Armory, Gun Tower, Flame Tank, Hunter',
+    unlocks: 'Heavy Works, Armory, Airfield, Gun Tower, Flak Tower, Flame Tank, Hunter, Hornet',
   },
   {
     name: 'Atomic Age', numeral: 'III', time: 58, cost: { timber: 450, steel: 600, oil: 300 }, requires: 'heavyworks',
-    unlocks: 'Heavy Tank, Artillery, Arc Tower',
+    unlocks: 'Heavy Tank, Artillery, Skybreaker, Arc Tower',
   },
   {
     name: 'Fusion Age', numeral: 'IV', time: 75, cost: { timber: 700, steel: 1000, oil: 750 }, requires: 'armory',
@@ -39,6 +39,10 @@ export const AGE_BONUS = { hp: 0.1, damage: 0.08 };
 /** Promotion thresholds in kills; each rank adds damage and slow self-repair. */
 export const RANKS = { kills: [3, 7, 13], damage: 0.1, regen: 0.8 };
 
+/**
+ * `bonus` scales damage by the target's armour class, and is also the list of what a gun can aim at:
+ * a class that is missing cannot be hit at all. Only guns with an `air` entry reach flying tanks.
+ */
 const shell = (o) => ({ kind: 'shell', speed: 24, splash: 0, minRange: 0, ...o });
 
 export const UNITS = {
@@ -48,10 +52,10 @@ export const UNITS = {
     speed: 2.5, turn: 4.2, radius: 0.46, sight: 7, age: 1, from: 'hq', worker: true, turreted: false,
   },
   scout: {
-    name: 'Scout Tank', role: 'Fast raider. Runs down artillery and Hunters',
+    name: 'Scout Tank', role: 'Fast raider. Runs down artillery and Hunters, and shoots at aircraft',
     cost: { timber: 0, steel: 60, oil: 15 }, time: 11, pop: 1, hp: 125, armor: 'light',
     speed: 4.1, turn: 4.6, radius: 0.44, sight: 10, age: 1, from: 'factory', turreted: true,
-    weapon: shell({ damage: 8, reload: 0.62, range: 4.6, speed: 30, bonus: { light: 1.35, medium: 0.8, heavy: 0.4, structure: 0.25 } }),
+    weapon: shell({ damage: 8, reload: 0.62, range: 4.6, speed: 30, bonus: { light: 1.35, medium: 0.8, heavy: 0.4, structure: 0.25, air: 1.1 } }),
   },
   battle: {
     name: 'Battle Tank', role: 'The backbone. Solid against everything',
@@ -87,7 +91,7 @@ export const UNITS = {
     name: 'Tesla Tank', role: 'Hovering coil. Lightning jumps between targets',
     cost: { timber: 0, steel: 180, oil: 210 }, time: 30, pop: 3, hp: 430, armor: 'medium',
     speed: 3.0, turn: 3.4, radius: 0.66, sight: 9, age: 4, from: 'lab', turreted: true, hover: true,
-    weapon: { kind: 'tesla', damage: 52, reload: 1.8, range: 6.2, minRange: 0, splash: 0, chain: 3, speed: 0, bonus: { light: 1.2, medium: 1.1, heavy: 1, structure: 0.5 } },
+    weapon: { kind: 'tesla', damage: 52, reload: 1.8, range: 6.2, minRange: 0, splash: 0, chain: 3, speed: 0, bonus: { light: 1.2, medium: 1.1, heavy: 1, structure: 0.5, air: 1.1 } },
   },
   titan: {
     name: 'Titan', role: 'A landship. Twin guns, terrible manners',
@@ -95,13 +99,26 @@ export const UNITS = {
     speed: 1.4, turn: 1.2, radius: 1.05, sight: 9.5, age: 4, from: 'lab', turreted: true,
     weapon: shell({ damage: 130, reload: 2.5, range: 7.2, splash: 1, barrels: 2, bonus: { light: 0.9, medium: 1, heavy: 1.1, structure: 0.9 } }),
   },
+  // Flying tanks cross water, rocks and buildings in a straight line.
+  hornet: {
+    name: 'Hornet', role: 'Light flying tank. Raids Dozers and artillery, crosses any terrain',
+    cost: { timber: 0, steel: 100, oil: 80 }, time: 20, pop: 2, hp: 160, armor: 'air',
+    speed: 4.4, turn: 4.2, radius: 0.78, sight: 10, age: 2, from: 'airfield', turreted: true, fly: true,
+    weapon: shell({ damage: 13, reload: 0.8, range: 4.8, speed: 30, bonus: { light: 1.4, medium: 0.8, heavy: 0.45, structure: 0.35 } }),
+  },
+  skybreaker: {
+    name: 'Skybreaker', role: 'Heavy flying tank. Flattens buildings from above',
+    cost: { timber: 0, steel: 220, oil: 210 }, time: 34, pop: 4, hp: 520, armor: 'air',
+    speed: 2.6, turn: 2.2, radius: 1.1, sight: 9.5, age: 3, from: 'airfield', turreted: true, fly: true,
+    weapon: shell({ damage: 38, reload: 2.6, range: 4.6, splash: 1.1, barrels: 2, bonus: { light: 0.9, medium: 0.9, heavy: 0.85, structure: 1.6 } }),
+  },
 };
 
 export const BUILDINGS = {
   hq: {
     name: 'Command HQ', role: 'Trains Dozers and advances the age. A side with none left loses the war',
     size: 5, hp: 9000, cost: { timber: 600, steel: 450, oil: 0 }, time: 80, age: 2, pop: 12, sight: 11, dropoff: true, trains: ['dozer'],
-    weapon: shell({ damage: 26, reload: 0.9, range: 8.5, speed: 28, bonus: { light: 1.1, medium: 1, heavy: 0.8, structure: 0.5 } }), muzzle: 3.9,
+    weapon: shell({ damage: 26, reload: 0.9, range: 8.5, speed: 28, bonus: { light: 1.1, medium: 1, heavy: 0.8, structure: 0.5, air: 0.8 } }),
   },
   depot: { name: 'Supply Depot', role: 'Raises the tank limit by 10', size: 2, hp: 700, cost: { timber: 55, steel: 0, oil: 0 }, time: 13, age: 1, pop: 10, sight: 5 },
   yard: {
@@ -113,20 +130,26 @@ export const BUILDINGS = {
   tower: {
     name: 'Gun Tower', role: 'Guards a position with a rapid cannon',
     size: 2, hp: 1250, cost: { timber: 70, steel: 110, oil: 0 }, time: 20, age: 2, sight: 10,
-    weapon: shell({ damage: 26, reload: 1.05, range: 8.6, speed: 30, bonus: { light: 1.15, medium: 1, heavy: 0.8, structure: 0.5 } }), muzzle: 2.75,
+    weapon: shell({ damage: 26, reload: 1.05, range: 8.6, speed: 30, bonus: { light: 1.15, medium: 1, heavy: 0.8, structure: 0.5, air: 0.7 } }),
+  },
+  flak: {
+    name: 'Flak Tower', role: 'Shreds flying tanks. Cannot aim at the ground',
+    size: 2, hp: 1100, cost: { timber: 80, steel: 90, oil: 0 }, time: 18, age: 2, sight: 11,
+    weapon: shell({ damage: 17, reload: 0.8, range: 10, speed: 32, splash: 1.2, barrels: 2, bonus: { air: 1.4 } }),
   },
   heavyworks: { name: 'Heavy Works', role: 'Builds Flame Tanks, Hunters, Heavies and Artillery', size: 4, hp: 2300, cost: { timber: 220, steel: 160, oil: 0 }, time: 34, age: 2, sight: 7, trains: ['flame', 'hunter', 'heavy', 'artillery'] },
+  airfield: { name: 'Airfield', role: 'Builds flying tanks: Hornets and Skybreakers', size: 4, hp: 1700, cost: { timber: 200, steel: 170, oil: 60 }, time: 32, age: 2, sight: 8, trains: ['hornet', 'skybreaker'] },
   armory: { name: 'Armory', role: 'Researches guns, armour and engines', size: 3, hp: 1400, cost: { timber: 180, steel: 110, oil: 0 }, time: 26, age: 2, sight: 6, techs: ['shells1', 'shells2', 'shells3', 'plating1', 'plating2', 'plating3', 'engines', 'optics', 'crews'] },
   arctower: {
     name: 'Arc Tower', role: 'Lightning that jumps between attackers',
     size: 2, hp: 1700, cost: { timber: 80, steel: 220, oil: 120 }, time: 28, age: 3, sight: 10,
-    weapon: { kind: 'tesla', damage: 62, reload: 1.9, range: 8, minRange: 0, splash: 0, chain: 4, speed: 0, bonus: { light: 1.1, medium: 1.1, heavy: 1.1, structure: 0.5 } }, muzzle: 3.9,
+    weapon: { kind: 'tesla', damage: 62, reload: 1.9, range: 8, minRange: 0, splash: 0, chain: 4, speed: 0, bonus: { light: 1.1, medium: 1.1, heavy: 1.1, structure: 0.5, air: 1.1 } },
   },
   lab: { name: 'Titan Forge', role: 'Builds Tesla Tanks and Titans', size: 4, hp: 2800, cost: { timber: 280, steel: 450, oil: 200 }, time: 42, age: 4, sight: 8, trains: ['tesla', 'titan'] },
   wonder: { name: 'The Colossus', role: `Hold it for ${WONDER_SECONDS / 60} minutes to win the war`, size: 5, hp: 6500, cost: { timber: 1200, steel: 1500, oil: 1000 }, time: 120, age: 4, sight: 10 },
 };
 
-export const BUILD_MENU = ['depot', 'yard', 'derrick', 'factory', 'tower', 'heavyworks', 'armory', 'arctower', 'lab', 'hq', 'wonder'];
+export const BUILD_MENU = ['depot', 'yard', 'derrick', 'factory', 'tower', 'heavyworks', 'armory', 'arctower', 'lab', 'hq', 'wonder', 'flak', 'airfield'];
 
 /** `effect` keys are read by Player.recomputeModifiers. */
 export const TECHS = {
@@ -157,8 +180,8 @@ export const NODES = {
  * gets an economic edge, and the menu says so.
  */
 export const DIFFICULTY = {
-  easy: { name: 'Recruit', blurb: 'Builds slowly and sends small raids. Start here', think: 2.2, dozers: [0, 9, 13, 16, 18], income: 0.8, probes: true, firstWave: 560, waveSize: 5, waveGrowth: 2.5, factories: 1, wells: [0, 1, 2, 3, 4], ageDelay: 1.5, techs: false },
-  normal: { name: 'Officer', blurb: 'A steady opponent that expands and counters you', think: 1.1, dozers: [0, 14, 20, 25, 28], income: 1, firstWave: 350, waveSize: 7, waveGrowth: 4, factories: 2, wells: [0, 1, 3, 4, 6], ageDelay: 1.1, techs: true },
-  hard: { name: 'General', blurb: 'Out-builds you, then arrives all at once', think: 0.55, dozers: [0, 17, 27, 34, 38], income: 1, firstWave: 400, waveSize: 28, waveGrowth: 9, factories: 3, wells: [0, 1, 3, 5, 7], staging: true, ageDelay: 1, techs: true },
-  brutal: { name: 'Warlord', blurb: 'The General, with 30% extra income', think: 0.4, dozers: [0, 20, 28, 34, 38], income: 1.3, firstWave: 300, waveSize: 20, waveGrowth: 11, factories: 4, wells: [0, 1, 4, 6, 8], staging: true, ageDelay: 0.9, techs: true },
+  easy: { name: 'Recruit', blurb: 'Builds slowly and sends small raids. Start here', think: 2.2, dozers: [0, 9, 13, 16, 18], income: 0.8, probes: true, firstWave: 560, waveSize: 5, waveGrowth: 2.5, factories: 1, airfields: 0, wells: [0, 1, 2, 3, 4], ageDelay: 1.5, techs: false },
+  normal: { name: 'Officer', blurb: 'A steady opponent that expands and counters you', think: 1.1, dozers: [0, 14, 20, 25, 28], income: 1, firstWave: 350, waveSize: 7, waveGrowth: 4, factories: 2, airfields: 1, wells: [0, 1, 3, 4, 6], ageDelay: 1.1, techs: true },
+  hard: { name: 'General', blurb: 'Out-builds you, then arrives all at once', think: 0.55, dozers: [0, 17, 27, 34, 38], income: 1, firstWave: 400, waveSize: 28, waveGrowth: 9, factories: 3, airfields: 1, wells: [0, 1, 3, 5, 7], staging: true, ageDelay: 1, techs: true },
+  brutal: { name: 'Warlord', blurb: 'The General, with 30% extra income', think: 0.4, dozers: [0, 20, 28, 34, 38], income: 1.3, firstWave: 300, waveSize: 20, waveGrowth: 11, factories: 4, airfields: 2, wells: [0, 1, 4, 6, 8], staging: true, ageDelay: 0.9, techs: true },
 };

@@ -1,7 +1,7 @@
 import * as config from '../core/config.js';
 
 /** Raise this whenever simulation or message code changes, so old cached copies cannot join new ones. */
-const PROTOCOL = 2;
+const PROTOCOL = 3;
 
 /** Changes by itself when any balance number changes. Only equal builds can play each other. */
 export const BUILD = `${PROTOCOL}-${fnv(JSON.stringify(config)).toString(36)}`;

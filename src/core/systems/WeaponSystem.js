@@ -1,5 +1,5 @@
 import { RANKS } from '../config.js';
-import { edgeDistance } from '../Entities.js';
+import { armorClass, edgeDistance } from '../Entities.js';
 import { angleDelta, headingTo, turnToward } from '../math.js';
 import { cos, hypot, sin } from '../dmath.js';
 
@@ -45,7 +45,7 @@ export class WeaponSystem {
   usable(e, id) {
     if (!id) return null;
     const t = this.world.get(id);
-    if (!t || t.team === e.team || !this.world.vision.canSee(e.owner, t)) return null;
+    if (!t || t.team === e.team || !e.weapon.canHit(t) || !this.world.vision.canSee(e.owner, t)) return null;
     const d = edgeDistance(e.x, e.z, t) - (e.kind === 'building' ? e.radius * 0.5 : 0);
     return d <= e.range && d >= e.weapon.def.minRange ? t : null;
   }
@@ -53,11 +53,14 @@ export class WeaponSystem {
   /** Picks the most sensible enemy within `radius`: close, armed, and weak to this gun. */
   findTarget(e, radius) {
     const w = this.world, def = e.weapon.def, reach = radius + (e.kind === 'building' ? e.radius * 0.5 : 0);
+    // Ground tanks fire at aircraft overhead but do not drive after them: they would be led into lakes and rocks.
+    const airReach = e.kind === 'unit' && !e.def.fly ? Math.min(reach, e.range) : reach;
     let best = null, score = Infinity;
     const consider = (t, bias) => {
+      if (!e.weapon.canHit(t)) return;
       const d = edgeDistance(e.x, e.z, t);
-      if (d > reach || d < def.minRange || !w.vision.canSee(e.owner, t)) return;
-      const s = d + bias - (def.bonus[armorOf(t)] - 1) * 3;
+      if (d > (t.def.fly ? airReach : reach) || d < def.minRange || !w.vision.canSee(e.owner, t)) return;
+      const s = d + bias - (def.bonus[armorClass(t)] - 1) * 3;
       if (s < score) { score = s; best = t; }
     };
     w.movement.hash.query(e.x, e.z, reach + 1, (t) => { if (t.team !== e.team && t.alive) consider(t, t.weapon ? 0 : 2.5); });
@@ -114,13 +117,13 @@ export class WeaponSystem {
   }
 
   splash(x, z, r, d, shooter, except) {
-    const w = this.world, hits = [];
-    w.movement.hash.query(x, z, r + 1.2, (u) => { if (u.team !== shooter.team && u !== except && u.alive && edgeDistance(x, z, u) < r) hits.push(u); });
-    for (const b of w.buildings) if (b.team !== shooter.team && b !== except && edgeDistance(x, z, b) < r * 0.6) hits.push(b);
+    const w = this.world, hits = [], hurts = (t) => d.bonus[armorClass(t)] > 0;
+    w.movement.hash.query(x, z, r + 1.2, (u) => { if (u.team !== shooter.team && u !== except && u.alive && hurts(u) && edgeDistance(x, z, u) < r) hits.push(u); });
+    for (const b of w.buildings) if (b.team !== shooter.team && b !== except && hurts(b) && edgeDistance(x, z, b) < r * 0.6) hits.push(b);
     for (const t of hits) w.damage(t, this.amount(shooter, d, t) * (except ? 0.45 : 1 - 0.5 * (edgeDistance(x, z, t) / r)), shooter);
   }
 
-  amount(shooter, def, target) { return def.damage * shooter.damageScale * def.bonus[armorOf(target)]; }
+  amount(shooter, def, target) { return def.damage * shooter.damageScale * def.bonus[armorClass(target)]; }
 
   credit(shooter, target) {
     const s = shooter.player.stats;
@@ -131,5 +134,3 @@ export class WeaponSystem {
     if (rank > shooter.rank) { shooter.rank = rank; this.world.events.emit('promoted', { unit: shooter }); }
   }
 }
-
-const armorOf = (t) => (t.kind === 'unit' ? t.def.armor : 'structure');

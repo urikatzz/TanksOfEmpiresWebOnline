@@ -1,7 +1,8 @@
 import { AGES, BUILDINGS, BUILD_MENU, MAX_AGE, TECHS, UNITS } from '../core/config.js';
 import { Rules } from '../core/systems/EconomySystem.js';
 
-export const HOTKEYS = ['q', 'e', 'r', 't', 'f', 'g', 'z', 'x', 'c', 'v', 'b', 'n'];
+/** The first twelve fill a 4 by 3 grid; the last three are an extra column that only a long list opens. */
+export const HOTKEYS = ['q', 'e', 'r', 't', 'f', 'g', 'z', 'x', 'c', 'v', 'b', 'n', 'y', 'i', 'o'];
 
 /**
  * Describes the buttons for the current selection as plain data. The HUD draws them and
@@ -27,7 +28,7 @@ export function actionsFor(game) {
   if (!sel.units.length) return out;
   if (sel.dozers.length && !sel.army.length) {
     for (const t of BUILD_MENU) { const d = BUILDINGS[t]; out.push({ id: `build:${t}`, img: ['building', t], title: d.name, text: d.role, cost: d.cost, time: d.time, locked: Rules.building(p, t), on: game.input?.placing === t, run: () => { if (!p.canAfford(d.cost)) return { ok: false, reason: `Not enough ${p.shortOf(d.cost)}`, short: p.shortOf(d.cost) }; game.input.startPlacing(t); return { ok: true }; } }); }
-    out.push({ id: 'stop', icon: 'stop', title: 'Stop', text: 'Drop everything and wait.', run: () => cmd.stop(sel.units) });
+    out.push({ id: 'stop', icon: 'stop', title: 'Stop', text: 'Drop everything and wait.', slot: 11, run: () => cmd.stop(sel.units) });
     return out;
   }
   const mode = game.input?.mode;

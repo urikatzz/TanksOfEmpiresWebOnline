@@ -46,6 +46,9 @@ class BuildingView {
   dispose() { this.siteMat?.dispose(); }
 }
 
+/** Where shots leave each kind of armed building: height above the slab, distance from the middle, offset along z. */
+const GUNS = { hq: [2.9, 1.4, -0.35], tower: [2.3, 1.4, 0], arctower: [3.5, 0, 0], flak: [2.35, 0.8, 0] };
+
 export class BuildingViews {
   constructor(world, fx, marks, material, nature) {
     Object.assign(this, { world, fx, marks, material, nature }); this.group = new THREE.Group(); this.views = new Map(); this.falling = [];
@@ -58,7 +61,7 @@ export class BuildingViews {
     this.marks.apron(b.x, b.z, b.size / 2 + 0.9); this.nature.flatten(b.cx, b.cz, b.size);
     return v;
   }
-  muzzle(b, side = 0) { const v = this.views.get(b.id), a = b.weapon.aim, h = b.def.muzzle, r = b.type === 'arctower' ? 0 : 1.4; return [b.x + Math.sin(a) * r + Math.cos(a) * side * 0.15, (v?.y ?? 0) + (b.type === 'arctower' ? h - 0.4 : b.type === 'hq' ? 2.9 : 2.3), b.z + Math.cos(a) * r - Math.sin(a) * side * 0.15 - (b.type === 'hq' ? 0.35 : 0)]; }
+  muzzle(b, side = 0) { const v = this.views.get(b.id), a = b.weapon.aim, [h, r, dz] = GUNS[b.type]; return [b.x + Math.sin(a) * r + Math.cos(a) * side * 0.15, (v?.y ?? 0) + h, b.z + Math.cos(a) * r - Math.sin(a) * side * 0.15 + dz]; }
   kick(b) { const v = this.views.get(b.id); if (v) v.recoil = 1; }
 
   update(alpha, dt, simDt, sees) {

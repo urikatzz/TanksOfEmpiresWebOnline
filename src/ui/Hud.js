@@ -6,6 +6,8 @@ import { escapeHtml, h } from './dom.js';
 
 const $ = (id) => document.getElementById(id);
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+/** What a gun can shoot at, for tooltips and the info panel. */
+const targets = ({ bonus }) => (bonus.air ? (bonus.light ? 'Ground, air' : 'Air only') : 'Ground');
 const NICE = { timber: 'timber', steel: 'steel', oil: 'oil' };
 
 /** Everything in HTML around the battlefield. Reads the world, never changes it directly. */
@@ -30,7 +32,7 @@ export class Hud {
   refresh() { this.sig = ''; this.timer = 0; }
 
   /** Buttons mapped to hotkey slots; `slot` pins one to a fixed corner. */
-  slots(list) { const s = Array(12).fill(null); for (const a of list) if (a.slot !== undefined) s[a.slot] = a; let i = 0; for (const a of list) if (a.slot === undefined) { while (s[i]) i++; if (i < 12) s[i] = a; } return s; }
+  slots(list) { const s = Array(HOTKEYS.length).fill(null); for (const a of list) if (a.slot !== undefined) s[a.slot] = a; let i = 0; for (const a of list) if (a.slot === undefined) { while (s[i]) i++; if (i < s.length) s[i] = a; } return s; }
   trigger(a, ev) {
     if (a.locked) { this.refuse({ reason: a.locked }); return; }
     const r = a.run(ev); if (r && !r.ok) this.refuse(r); else this.game.sound.ui('click'); this.refresh();
@@ -68,14 +70,15 @@ export class Hud {
   grid() {
     const { game } = this, p = game.player; this.actions = actionsFor(game); const slots = this.slots(this.actions), sig = slots.map((a) => (a ? `${a.id}${a.locked ? 'L' : a.cost && !p.canAfford(a.cost) ? 'P' : ''}${a.on ? 'O' : ''}${a.badge ?? ''}` : '-')).join('|') + p.age;
     if (sig === this.gridSig) return; this.gridSig = sig;
-    $('grid').hidden = !this.actions.length;
-    $('grid').innerHTML = slots.map((a, i) => (a ? `<button data-id="${a.id}" aria-label="${a.title}" class="${a.locked ? 'locked' : a.cost && !p.canAfford(a.cost) ? 'poor' : ''} ${a.on ? 'on' : ''} ${a.cls ?? ''}" style="grid-area:${Math.floor(i / 4) + 1}/${(i % 4) + 1}">${a.img ? `<img alt="" src="${this.pic(...a.img)}">` : icon(a.icon)}<kbd>${HOTKEYS[i].toUpperCase()}</kbd>${a.badge ? `<sup>${a.badge}</sup>` : ''}</button>` : '')).join('');
+    $('grid').hidden = !this.actions.length; $('grid').classList.toggle('wide', slots.slice(12).some(Boolean));
+    const area = (i) => (i < 12 ? `${Math.floor(i / 4) + 1}/${(i % 4) + 1}` : `${i - 11}/5`);
+    $('grid').innerHTML = slots.map((a, i) => (a ? `<button data-id="${a.id}" aria-label="${a.title}" class="${a.locked ? 'locked' : a.cost && !p.canAfford(a.cost) ? 'poor' : ''} ${a.on ? 'on' : ''} ${a.cls ?? ''}" style="grid-area:${area(i)}">${a.img ? `<img alt="" src="${this.pic(...a.img)}">` : icon(a.icon)}<kbd>${HOTKEYS[i].toUpperCase()}</kbd>${a.badge ? `<sup>${a.badge}</sup>` : ''}</button>` : '')).join('');
     if (innerWidth <= 900) for (const b of $('grid').children) b.style.gridArea = 'auto';
     if (this.tipFor) { const b = $('grid').querySelector(`[data-id="${this.tipFor}"]`); if (b) this.showTip(this.actions.find((a) => a.id === this.tipFor), b); else this.hideTip(); }
   }
   showTip(a, el) {
     if (!a) return; this.tipFor = a.id; const t = $('tip'), p = this.game.player, s = a.stats, w = s?.weapon;
-    t.innerHTML = `<h3>${a.title}</h3><p>${a.text}</p>${a.cost ? `<div class="cost">${RESOURCES.filter((r) => a.cost[r]).map((r) => `<span class="${p.res[r] < a.cost[r] ? 'lack' : ''}">${icon(r)}${a.cost[r]}</span>`).join('')}${s ? `<span>${icon('pop')}${s.pop}</span>` : ''}<span>${icon('time')}${a.time ?? s?.time}s</span></div>` : ''}${s ? `<div class="facts"><span>Health <b>${Math.round(s.hp * p.mods.hp)}</b></span>${w ? `<span>Damage/s <b>${Math.round((w.damage * (w.barrels ?? 1) * p.mods.damage) / w.reload)}</b></span><span>Range <b>${w.range}</b></span>` : ''}<span>Speed <b>${s.speed}</b></span></div>` : ''}${a.locked ? `<p class="why">${a.locked}</p>` : a.id.startsWith('train') ? '<p>Shift-click queues five.</p>' : ''}`;
+    t.innerHTML = `<h3>${a.title}</h3><p>${a.text}</p>${a.cost ? `<div class="cost">${RESOURCES.filter((r) => a.cost[r]).map((r) => `<span class="${p.res[r] < a.cost[r] ? 'lack' : ''}">${icon(r)}${a.cost[r]}</span>`).join('')}${s ? `<span>${icon('pop')}${s.pop}</span>` : ''}<span>${icon('time')}${a.time ?? s?.time}s</span></div>` : ''}${s ? `<div class="facts"><span>Health <b>${Math.round(s.hp * p.mods.hp)}</b></span>${w ? `<span>Damage/s <b>${Math.round((w.damage * (w.barrels ?? 1) * p.mods.damage) / w.reload)}</b></span><span>Range <b>${w.range}</b></span><span>Hits <b>${targets(w)}</b></span>` : ''}<span>Speed <b>${s.speed}</b></span></div>` : ''}${a.locked ? `<p class="why">${a.locked}</p>` : a.id.startsWith('train') ? '<p>Shift-click queues five.</p>' : ''}`;
     t.hidden = false; const r = el.getBoundingClientRect(); t.style.left = `${Math.max(8, Math.min(innerWidth - t.offsetWidth - 8, r.left + r.width / 2 - t.offsetWidth / 2))}px`; t.style.top = `${Math.max(8, $('grid').getBoundingClientRect().top - t.offsetHeight - 10)}px`;
   }
   hideTip() { this.tipFor = null; $('tip').hidden = true; }
@@ -91,8 +94,8 @@ export class Hud {
     }
     if (e.kind === 'node') { const d = NODES[e.type]; box.innerHTML = `<h2>${d.name}</h2><p>${e.type === 'vent' ? 'Never runs dry. Select a Dozer and right-click here to build an Oil Derrick.' : `Holds ${NICE[d.resource]}. Select Dozers and right-click here to harvest.`}</p>${e.type === 'vent' ? '' : `<div class="facts"><span>Remaining <b>${Math.ceil(e.amount)}</b></span></div>`}`; return; }
     const f = e.hp / e.maxHp, own = e.owner === game.me, facts = []; const fact = (k, v) => facts.push(`<span>${k} <b>${v}</b></span>`);
-    if (e.weapon) { fact('Damage', Math.round(e.weapon.def.damage * (e.weapon.def.barrels ?? 1) * e.damageScale)); fact('Range', e.range.toFixed(1)); }
-    if (e.kind === 'unit') { fact('Speed', e.speed.toFixed(1)); if (e.weapon) { fact('Armour', { light: 'Light', medium: 'Medium', heavy: 'Heavy' }[e.def.armor]); fact('Kills', e.kills); } if (e.def.worker && own) { fact('Doing', { gather: e.order?.phase === 'return' ? 'Hauling' : 'Harvesting', service: e.order?.building ? 'Building' : 'Repairing', move: 'Driving' }[e.order?.name] ?? 'Idle'); if (e.cargo.amount >= 1) fact('Carrying', `${Math.floor(e.cargo.amount)} ${e.cargo.resource}`); } }
+    if (e.weapon) { fact('Damage', Math.round(e.weapon.def.damage * (e.weapon.def.barrels ?? 1) * e.damageScale)); fact('Range', e.range.toFixed(1)); fact('Hits', targets(e.weapon.def)); }
+    if (e.kind === 'unit') { fact('Speed', e.speed.toFixed(1)); if (e.weapon) { fact('Armour', { light: 'Light', medium: 'Medium', heavy: 'Heavy', air: 'Aircraft' }[e.def.armor]); fact('Kills', e.kills); } if (e.def.worker && own) { fact('Doing', { gather: e.order?.phase === 'return' ? 'Hauling' : 'Harvesting', service: e.order?.building ? 'Building' : 'Repairing', move: 'Driving' }[e.order?.name] ?? 'Idle'); if (e.cargo.amount >= 1) fact('Carrying', `${Math.floor(e.cargo.amount)} ${e.cargo.resource}`); } }
     if (e.def.income && e.complete) for (const [r, v] of Object.entries(e.def.income)) fact('Makes', `${Math.round(v * 60 * (r === 'oil' ? e.player.mods.oil : 1))} ${r}/min`); if (e.def.pop && e.kind === 'building') fact('Tank limit', `+${e.def.pop}`);
     let extra = '';
     if (e.kind === 'building' && own) { if (!e.complete) extra = `<p>Under construction: ${Math.round(e.progress * 100)}%</p>`; else if (e.queue.length) extra = `<div class="queue">${e.queue.map((q, i) => `<button data-q="${i}" title="Cancel and refund" aria-label="Cancel">${q.type === 'unit' ? `<img alt="" src="${this.pic('unit', q.id)}">` : icon(q.type === 'age' ? 'age' : TECHS[q.id].icon)}${i ? '' : `<i style="width:${(q.t / q.total) * 100}%"></i>`}</button>`).join('')}${e.stalled ? '<p class="why" style="color:#ff9a80">Tank limit reached. Build a Supply Depot.</p>' : ''}</div>`; else if (e.def.trains) extra = '<p>Right-click the ground to set where new tanks gather.</p>'; }

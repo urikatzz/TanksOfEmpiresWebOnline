@@ -45,22 +45,23 @@ export class BattleView {
       (s.kind === 'unit' ? this.units : this.buildings).kick(s);
       if (kind === 'flame') { fx.flame(...this.muzzle(s), ...this.centre(t)); return; }
       if (kind === 'tesla') return;
-      const power = { scout: 0.55, titan: 2, artillery: 1.8, heavy: 1.4, hunter: 1.3 }[s.type] ?? 1;
+      const power = { scout: 0.55, titan: 2, artillery: 1.8, heavy: 1.4, hunter: 1.3, hornet: 0.6, skybreaker: 1.4, flak: 0.8 }[s.type] ?? 1;
       for (const side of s.weapon.def.barrels ? [-1, 1] : [0]) fx.muzzle(...this.muzzle(s, side), s.weapon.aim, power);
-      if (power > 1.3) { fx.dust(s.x, s.z, 0.8, 0.4); this.rattle(s.x, s.z, power * 0.09); }
+      if (power > 1.3) { if (!s.def.fly) fx.dust(s.x, s.z, 0.8, 0.4); this.rattle(s.x, s.z, power * 0.09); }
     });
     ev.on('lightning', ({ links }) => { for (const { from, to } of links) if (this.sees(from) || this.sees(to)) fx.bolt(from === links[0].from ? this.muzzle(from) : this.centre(from), this.centre(to)); });
     ev.on('impact', ({ x, z, kind, splash, target }) => {
       if (!this.visibleAt(x, z)) return;
       if (kind === 'arc') { fx.explosion(x, z, 0.95); this.rattle(x, z, 0.25); return; }
       const c = target ? this.centre(target) : [x, this.world.map.heightAt(x, z) + 0.2, z], j = target?.kind === 'building' ? target.size * 0.3 : 0.15;
+      if (target?.def.fly && splash) { fx.flak(c[0] + (Math.random() - 0.5) * 0.9, c[1] + (Math.random() - 0.5) * 0.6, c[2] + (Math.random() - 0.5) * 0.9); return; }
       fx.impact(c[0] + (Math.random() - 0.5) * j * 2, c[1], c[2] + (Math.random() - 0.5) * j * 2, splash > 0.6);
     });
     ev.on('damaged', ({ target }) => { if (target.kind === 'unit') this.units.hit(target); });
     ev.on('destroyed', ({ entity: e }) => {
       if (e.kind === 'building') { this.buildings.collapse(e); if (this.visibleAt(e.x, e.z) || e.owner === this.viewer) { fx.explosion(e.x, e.z, e.size * 0.62, 1); this.rattle(e.x, e.z, 0.7); } return; }
       this.units.wreck(e);
-      if (this.visibleAt(e.x, e.z)) { fx.explosion(e.x, e.z, 0.5 + e.radius); this.rattle(e.x, e.z, 0.16 + e.radius * 0.25); }
+      if (this.visibleAt(e.x, e.z)) { if (e.def.fly) fx.airburst(...this.centre(e), 0.4 + e.radius * 0.8); else fx.explosion(e.x, e.z, 0.5 + e.radius); this.rattle(e.x, e.z, 0.16 + e.radius * 0.25); }
     });
     ev.on('built', ({ building: b }) => { if (this.sees(b)) { fx.celebrate(b.x, b.z, b.size * 0.6, [3, 2.4, 1], 26); for (let i = 0; i < 10; i++) fx.dust(b.x + (Math.random() - 0.5) * b.size, b.z + (Math.random() - 0.5) * b.size, 0.8, 0.35); } });
     ev.on('promoted', ({ unit: u }) => { if (this.sees(u)) fx.celebrate(u.x, u.z, 0.6, [4, 3, 0.8]); });
@@ -82,7 +83,8 @@ export class BattleView {
     for (const p of this.world.weapons.projectiles) {
       const t = clamp((p.t + alpha * 0.05) / p.time, 0, 1); if (p.t < 0) continue;
       if (!p.from) p.from = this.muzzle(p.shooter, p.side);
-      const tx = p.tx, tz = p.tz, ty = this.world.map.heightAt(tx, tz) + 0.45, [fx, fy, fz] = p.from, x = fx + (tx - fx) * t, z = fz + (tz - fz) * t;
+      const aim = p.kind === 'shell' && this.world.get(p.targetId); if (aim?.def.fly) p.high = this.centre(aim)[1]; // keep the height if it dies before the shell arrives
+      const tx = p.tx, tz = p.tz, ty = p.high ?? this.world.map.heightAt(tx, tz) + 0.45, [fx, fy, fz] = p.from, x = fx + (tx - fx) * t, z = fz + (tz - fz) * t;
       if (!this.visibleAt(x, z)) continue;
       const arc = p.kind === 'arc' ? Math.hypot(tx - fx, tz - fz) * 0.34 : 0, h = (q) => fy + (ty - fy) * q + arc * 4 * q * (1 - q), b = Math.max(0, t - (p.kind === 'arc' ? 0.05 : 0.6 / Math.max(1, Math.hypot(tx - fx, tz - fz)) * 1.5));
       const w = Math.min(0.13, 0.035 + p.def.damage * 0.0011);
