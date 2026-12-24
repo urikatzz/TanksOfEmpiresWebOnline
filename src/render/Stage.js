@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { clamp } from '../core/math.js';
+import { SmoothScenePass } from './passes.js';
 
 const QUALITY = {
   high: { ratio: 2, shadow: 3072, bloom: true, samples: 4 },
@@ -57,10 +58,10 @@ export class Stage {
     this.quality = name; const q = QUALITY[name];
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.ratio));
     this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null;
-    this.composer?.dispose();
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: q.samples });
+    for (const p of this.composer?.passes ?? []) p.dispose(); this.composer?.dispose();
+    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: !q.samples }); // SmoothScenePass brings its own depth
     this.composer = new EffectComposer(this.renderer, rt); this.composer.setPixelRatio(this.renderer.getPixelRatio());
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(q.samples ? new SmoothScenePass(this.scene, this.camera, q.samples) : new RenderPass(this.scene, this.camera));
     if (q.bloom) { this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.34, 0.5, 1.0); this.composer.addPass(this.bloom); }
     this.composer.addPass(new OutputPass()); this.grade = new ShaderPass(Grade); this.composer.addPass(this.grade);
     if (this.w) this.resize(this.w, this.h);
@@ -80,7 +81,7 @@ export class Stage {
 
 /** RTS camera: fixed diagonal heading, smooth pan and zoom, light shake. */
 export class CameraRig {
-  constructor(camera, map) { this.camera = camera; this.map = map; this.x = this.gx = map.size / 2; this.z = this.gz = map.size / 2; this.d = this.gd = 34; this.shake = 0; this.y = 0; this.yaw = Math.PI / 4; this.min = 13; this.max = 62; }
+  constructor(camera, map) { this.camera = camera; this.map = map; this.x = this.gx = map.size / 2; this.z = this.gz = map.size / 2; this.d = this.gd = 34; this.shake = 0; this.y = 0; this.yaw = Math.PI / 4; this.min = 13; this.max = 62; this.frustum = new THREE.Frustum(); this.clip = new THREE.Matrix4(); this.ball = new THREE.Sphere(); }
   jump(x, z, d = this.gd) { this.x = this.gx = x; this.z = this.gz = z; this.d = this.gd = d; this.clampGoal(); }
   /** Show a place at once. Unlike a drag, the height over hills must not ease in either. */
   cut(x, z) { this.jump(x, z); this.y = Math.max(0, this.map.heightAt(this.x, this.z)); }
@@ -97,5 +98,8 @@ export class CameraRig {
     const q = this.shake ** 2 * 0.55, sx = (Math.random() - 0.5) * q, sy = (Math.random() - 0.5) * q;
     this.camera.position.set(this.x + Math.sin(this.yaw) * h + sx, this.y + Math.sin(p) * this.d + sy, this.z + Math.cos(this.yaw) * h - sx);
     this.camera.lookAt(this.x + sx, this.y + sy, this.z - sx);
+    this.camera.updateMatrixWorld(); this.frustum.setFromProjectionMatrix(this.clip.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
   }
+  /** Could any part of a ball at this point be in the picture? */
+  inView(x, y, z, r) { this.ball.center.set(x, y, z); this.ball.radius = r; return this.frustum.intersectsSphere(this.ball); }
 }

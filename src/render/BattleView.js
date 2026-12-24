@@ -14,6 +14,9 @@ import { UnitViews } from './UnitViews.js';
 import { createArmyMaterial, shared } from './materials.js';
 import { buildingModel } from './models/buildings.js';
 
+/** Effects starting further than this outside the picture are skipped: most drift less than this while they last. */
+const EFFECT_MARGIN = 5;
+
 const DUST = { meadow: [0.42, 0.34, 0.22], desert: [0.72, 0.45, 0.27], snow: [0.86, 0.9, 0.95] };
 
 /** Everything visible about one world. Listens to simulation events and turns them into light. */
@@ -26,6 +29,7 @@ export class BattleView {
     this.marks = new GroundMarks(stage.renderer, world.map.size); this.terrain = new TerrainView(world.map, biome, this.marks);
     this.nature = new NatureView(world, name, biome); this.fx = new Effects(world.map, this.marks, DUST[name]);
     this.units = new UnitViews(world, this.fx, this.marks, this.army); this.buildings = new BuildingViews(world, this.fx, this.marks, this.army, this.nature); this.markers = new Markers(world.map);
+    this.fx.inView = (x, y, z) => this.rig.inView(x, y, z, EFFECT_MARGIN);
     this.root.add(this.terrain.group, this.nature.group, this.units.group, this.buildings.group, this.fx.group, this.markers.group);
     this.rig = new CameraRig(stage.camera, world.map); this.ray = new THREE.Raycaster(); this.hurt = 0; this.workTimer = 0;
     this.listen(world.events);
@@ -83,7 +87,7 @@ export class BattleView {
     for (const p of this.world.weapons.projectiles) {
       const t = clamp((p.t + alpha * 0.05) / p.time, 0, 1); if (p.t < 0) continue;
       if (!p.from) p.from = this.muzzle(p.shooter, p.side);
-      const aim = p.kind === 'shell' && this.world.get(p.targetId); if (aim?.def.fly) p.high = this.centre(aim)[1]; // keep the height if it dies before the shell arrives
+      const aim = p.kind === 'shell' ? this.world.get(p.targetId) : null; if (aim?.def.fly) p.high = this.centre(aim)[1]; // keep the height if it dies before the shell arrives
       const tx = p.tx, tz = p.tz, ty = p.high ?? this.world.map.heightAt(tx, tz) + 0.45, [fx, fy, fz] = p.from, x = fx + (tx - fx) * t, z = fz + (tz - fz) * t;
       if (!this.visibleAt(x, z)) continue;
       const arc = p.kind === 'arc' ? Math.hypot(tx - fx, tz - fz) * 0.34 : 0, h = (q) => fy + (ty - fy) * q + arc * 4 * q * (1 - q), b = Math.max(0, t - (p.kind === 'arc' ? 0.05 : 0.6 / Math.max(1, Math.hypot(tx - fx, tz - fz)) * 1.5));
@@ -116,8 +120,8 @@ export class BattleView {
 
   update(alpha, dt, simDt) {
     shared.uTime.value += dt; this.hurt = Math.max(0, this.hurt - dt * 0.8);
-    this.rig.update(dt); this.fog.update(dt); const sees = (e) => this.sees(e);
-    this.units.update(alpha, dt, simDt, sees); this.buildings.update(alpha, dt, simDt, sees); if (simDt > 0) this.work(simDt);
+    this.rig.update(dt); this.fog.update(dt); const sees = (e) => this.sees(e), inView = (x, y, z, r) => this.rig.inView(x, y, z, r);
+    this.units.update(alpha, dt, simDt, sees, inView); this.buildings.update(alpha, dt, simDt, sees); if (simDt > 0) this.work(simDt);
     this.projectiles(alpha); this.nature.update(simDt); this.fx.update(simDt || 0.0001); this.marks.flush(); this.markers.update(dt);
     const a = this.stage.camera.aspect, up = this.rig.d * 0.12; this.stage.aimSun(this.rig.x - up, this.rig.z - up, this.rig.d * (0.42 + 0.3 * Math.max(1, a * 0.75)));
     this.stage.render(this.hurt);

@@ -1,26 +1,29 @@
 import * as THREE from 'three';
-import { FOG_GLSL, NOISE_GLSL, bindShared } from './materials.js';
+import { CLOUD_SPAN, FOG_GLSL, NOISE_GLSL, bindShared, cloudTexture } from './materials.js';
 
 const MAX_P = 2600, MAX_B = 420;
 
-/** Camera-facing particles. One instance of this per blend mode. */
+/**
+ * Camera-facing particles. One instance of this per blend mode. Fog of war is looked up once per
+ * particle, in the vertex shader; what it hides is folded away before it costs any pixels.
+ */
 class ParticlePool {
-  constructor(additive) {
+  constructor(additive, clouds) {
     this.list = []; this.additive = additive;
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(MAX_P * 4), 4); this.c = new THREE.InstancedBufferAttribute(new Float32Array(MAX_P * 4), 4); this.r = new THREE.InstancedBufferAttribute(new Float32Array(MAX_P * 2), 2);
     for (const x of [this.a, this.c, this.r]) x.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('iA', this.a); g.setAttribute('iC', this.c); g.setAttribute('iR', this.r);
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: {},
-      vertexShader: 'attribute vec4 iA; attribute vec4 iC; attribute vec2 iR; varying vec2 vP; varying vec4 vC; varying vec3 vW; varying float vS; void main(){ vP=position.xy; vC=iC; vS=iR.y; vW=iA.xyz; float s=sin(iR.x),c=cos(iR.x); vec2 q=mat2(c,s,-s,c)*position.xy*iA.w; vec4 mv=viewMatrix*vec4(iA.xyz,1.); mv.xy+=q; mv.z+=iA.w*.4; gl_Position=projectionMatrix*mv; }',
-      fragmentShader: `varying vec2 vP; varying vec4 vC; varying vec3 vW; varying float vS; ${NOISE_GLSL}${FOG_GLSL}
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, uniforms: { uClouds: { value: clouds } },
+      vertexShader: 'attribute vec4 iA; attribute vec4 iC; attribute vec2 iR; uniform sampler2D uFog; uniform float uFogOn; uniform float uMap; varying vec2 vP; varying vec4 vC; varying float vS; void main(){ vP=position.xy; vC=iC; vS=iR.y; vC.a*=smoothstep(.55,.95,mix(1.,texture2D(uFog,iA.xz/uMap).r,uFogOn)); if(vC.a<.004){ gl_Position=vec4(2.,2.,2.,1.); return; } float s=sin(iR.x),c=cos(iR.x); vec2 q=mat2(c,s,-s,c)*position.xy*iA.w; vec4 mv=viewMatrix*vec4(iA.xyz,1.); mv.xy+=q; mv.z+=iA.w*.4; gl_Position=projectionMatrix*mv; }',
+      fragmentShader: `uniform sampler2D uClouds; varying vec2 vP; varying vec4 vC; varying float vS;
         void main(){ float r=length(vP); if(r>1.) discard; float a;
           if(vS<0.) a=step(max(abs(vP.x),abs(vP.y)),.62);
           else if(vS>50.) a=smoothstep(1.,.86,r)*smoothstep(.55,.9,r);
-          else { float n=fbm2(vP*1.6+vS*7.); a=smoothstep(1.,.1,r+(n-.5)*.9); }
+          else { float n=texture2D(uClouds,(vP*1.6+vS*7.)/${CLOUD_SPAN.toFixed(1)}).r; a=smoothstep(1.,.1,r+(n-.5)*.9); }
           vec3 c=vC.rgb; ${additive ? '' : 'if(vS>=0.) c*=.72+.5*smoothstep(-.8,.8,vP.y-vP.x*.4);'}
-          float f=mix(1.,texture2D(uFog,vW.xz/uMap).r,uFogOn); a*=vC.a*smoothstep(.55,.95,f); if(a<.004) discard;
+          a*=vC.a; if(a<.004) discard;
           gl_FragColor=vec4(c,a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -86,11 +89,13 @@ const HOT = [4.2, 2.5, 0.9], FIRE = [2.5, 0.92, 0.2], EMBER = [1.2, 0.18, 0.03],
 export class Effects {
   constructor(map, marks, tone = [0.42, 0.33, 0.22]) {
     this.map = map; this.marks = marks; this.dustTone = tone;
-    this.fire = new ParticlePool(true); this.smoke = new ParticlePool(false); this.beams = new BeamPool();
+    this.clouds = cloudTexture(); this.fire = new ParticlePool(true, this.clouds); this.smoke = new ParticlePool(false, this.clouds); this.beams = new BeamPool();
     this.group = new THREE.Group(); this.group.add(this.smoke.mesh, this.fire.mesh, this.beams.mesh);
     this.density = 1;
+    /** Set by BattleView. Puffs nobody can see would only crowd out the visible ones. */
+    this.inView = () => true;
   }
-  puff(pool, x, y, z, o) { pool.add({ t: -(o.delay ?? 0), life: o.life, x, y, z, vx: o.vx ?? 0, vy: o.vy ?? 0, vz: o.vz ?? 0, s0: o.s0, s1: o.s1, c0: o.c0, c1: o.c1, a: o.a ?? 1, rot: Math.random() * 6.28, spin: o.spin ?? R(-0.8, 0.8), g: o.g, drag: o.drag, fade: o.fade, fadeIn: o.fadeIn, floor: o.floor, shape: o.shape, seed: Math.random() * 40 }); }
+  puff(pool, x, y, z, o) { if (this.inView(x, y, z)) pool.add({ t: -(o.delay ?? 0), life: o.life, x, y, z, vx: o.vx ?? 0, vy: o.vy ?? 0, vz: o.vz ?? 0, s0: o.s0, s1: o.s1, c0: o.c0, c1: o.c1, a: o.a ?? 1, rot: Math.random() * 6.28, spin: o.spin ?? R(-0.8, 0.8), g: o.g, drag: o.drag, fade: o.fade, fadeIn: o.fadeIn, floor: o.floor, shape: o.shape, seed: Math.random() * 40 }); }
   n(k) { return Math.max(1, Math.round(k * this.density)); }
 
   muzzle(x, y, z, h, power = 1) {
@@ -151,5 +156,5 @@ export class Effects {
   celebrate(x, z, r, c, n = 14) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, q = Math.sqrt(Math.random()) * r; this.puff(this.fire, x + Math.cos(a) * q, this.map.heightAt(x, z) + 0.1, z + Math.sin(a) * q, { delay: R(0, 0.5), life: R(0.7, 1.4), s0: 0.09, s1: 0.03, c0: c, vy: R(1, 2.6) }); } }
 
   update(dt) { this.fire.update(dt); this.smoke.update(dt); this.beams.flush(dt); }
-  dispose() { for (const p of [this.fire, this.smoke, this.beams]) { p.mesh.geometry.dispose(); p.mesh.material.dispose(); } }
+  dispose() { for (const p of [this.fire, this.smoke, this.beams]) { p.mesh.geometry.dispose(); p.mesh.material.dispose(); } this.clouds.dispose(); }
 }

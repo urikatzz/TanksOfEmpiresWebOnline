@@ -71,6 +71,7 @@ src/app/     wiring: game loop, input, selection
 - Balance numbers are all in `core/config.js`. A weapon's `bonus` table also decides what it can aim at: without an `air` entry it cannot hit flying tanks. `fly: true` makes a unit skip pathfinding and ignore everything on the ground. Altitude exists only in the views.
 - Pathfinding requests are queued. Unreachable goals are detected from connected-region labels, so a sealed-off target does not trigger a full search.
 - Graphics quality drops automatically when the frame rate does.
+- In big fights the graphics card is the limit, not the simulation. Tanks and effects outside the picture are not drawn, smoke reads its noise from a small texture, and only the scene itself is multisampled (`render/passes.js`), never the full-screen steps after it.
 - `tests/gallery.html?age=4&color=red` shows every model side by side.
 
 ## Hosting

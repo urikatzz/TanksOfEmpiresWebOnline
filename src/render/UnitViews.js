@@ -7,6 +7,8 @@ const _m = new THREE.Matrix4(), _b = new THREE.Matrix4(), _t = new THREE.Matrix4
 
 /** How high flying tanks cruise above the ground or the water. Only looks: the rules have no heights. */
 const ALTITUDE = 2.9, SEA = -0.24, ROTOR_SPEED = 26;
+/** Tanks this far outside the picture are still drawn: a barrel or a shadow may reach into it. */
+const DRAW_MARGIN = 3.5;
 
 /** One InstancedMesh for one part of one tank type, grown on demand. */
 class Bucket {
@@ -34,7 +36,7 @@ export class UnitViews {
 
   view(u) {
     let s = this.state.get(u.id);
-    if (!s) this.state.set(u.id, s = { x: u.x, y: this.world.map.heightAt(u.x, u.z), z: u.z, h: u.heading, aim: u.heading, pitch: 0, roll: 0, l: 0, r: 0, recoil: 0, flash: 0, rut: 0, puff: Math.random(), rock: 0, hidden: false });
+    if (!s) this.state.set(u.id, s = { x: u.x, y: this.world.map.heightAt(u.x, u.z), z: u.z, h: u.heading, aim: u.heading, pitch: 0, roll: 0, l: 0, r: 0, recoil: 0, flash: 0, rut: 0, puff: Math.random(), rock: 0, hidden: false, away: false });
     return s;
   }
 
@@ -46,22 +48,24 @@ export class UnitViews {
   kick(u) { const s = this.view(u); s.recoil = 1; s.rock = u.type === 'artillery' || u.type === 'titan' ? 0.09 : 0.05; }
   hit(u) { this.view(u).flash = 1; }
 
-  update(alpha, dt, simDt, sees) {
+  update(alpha, dt, simDt, sees, inView = () => true) {
     const { map } = this.world, seen = new Set();
     for (const u of this.world.units) {
       seen.add(u.id);
       const s = this.view(u), ox = s.x, oz = s.z, oh = s.h;
       s.x = lerp(u.px, u.x, alpha); s.z = lerp(u.pz, u.z, alpha); s.h = lerpAngle(u.ph, u.heading, alpha);
       s.aim = u.weapon ? lerpAngle(u.weapon.prevAim, u.weapon.aim, alpha) : s.h;
-      const appeared = s.hidden; s.hidden = !sees(u);
+      const appeared = s.hidden || s.away; s.hidden = !sees(u);
       if (s.hidden) continue;
+      s.recoil *= Math.exp(-dt * 8); s.flash *= Math.exp(-dt * 12);
+      if (s.away = !inView(s.x, s.y, s.z, u.radius + DRAW_MARGIN)) { this.passUnseen(u, s, Math.hypot(s.x - ox, s.z - oz), simDt); continue; }
       const model = this.model(u), R = u.radius * 1.2, sn = Math.sin(s.h), cs = Math.cos(s.h);
       const hf = map.heightAt(s.x + sn * R, s.z + cs * R), hb = map.heightAt(s.x - sn * R, s.z - cs * R), hr = map.heightAt(s.x + cs * R * 0.7, s.z - sn * R * 0.7), hl = map.heightAt(s.x - cs * R * 0.7, s.z + sn * R * 0.7);
       const k = 1 - Math.exp(-dt * 9), hover = u.def.hover, ground = Math.max((hf + hb) / 2, SEA);
       if (u.def.fly) {
         // New ones climb away from the Airfield; one that comes out of the fog is already up there.
         const want = ground + ALTITUDE + Math.sin(this.world.time * 1.7 + u.seed * 9) * 0.09; s.y += (want - s.y) * (appeared ? 1 : 1 - Math.exp(-dt * 1.8));
-      } else s.y += ((hover ? ground + 0.16 + Math.sin(this.world.time * 2.4 + u.seed * 9) * 0.035 : (hf + hb + hr + hl) / 4) - s.y) * Math.min(1, k * 1.8);
+      } else s.y += ((hover ? ground + 0.16 + Math.sin(this.world.time * 2.4 + u.seed * 9) * 0.035 : (hf + hb + hr + hl) / 4) - s.y) * (appeared ? 1 : Math.min(1, k * 1.8));
       const fwd = (s.x - ox) * sn + (s.z - oz) * cs, turn = angleDelta(oh, s.h);
       s.rock *= Math.exp(-dt * 7);
       const accel = clamp((u.mover.speed - (s.v ?? 0)) * 0.05, -0.06, 0.06); s.v = lerp(s.v ?? 0, u.mover.speed, k);
@@ -69,7 +73,6 @@ export class UnitViews {
       const tilt = u.def.fly ? u.mover.speed * 0.045 - accel : Math.atan2(hb - hf, R * 2) - accel, bank = u.def.fly ? (dt > 0 ? clamp((-turn / dt) * 0.12, -0.32, 0.32) : s.roll) : Math.atan2(hl - hr, R * 1.4) * -1;
       s.pitch += (tilt - s.pitch) * k; s.roll += (bank - s.roll) * (u.def.fly ? k * 0.4 : k); s.spin = (s.spin ?? 0) + simDt * ROTOR_SPEED;
       if (!u.def.fly) { s.l += fwd + turn * u.radius; s.r += fwd - turn * u.radius; }
-       s.recoil *= Math.exp(-dt * 8); s.flash *= Math.exp(-dt * 12);
 
       const aimOff = angleDelta(s.h, s.aim);
       _b.compose(_p.set(s.x, s.y, s.z), _q.setFromEuler(_e.set(s.pitch - s.rock * Math.cos(aimOff), s.h, s.roll + s.rock * Math.sin(aimOff))), _one);
@@ -80,6 +83,13 @@ export class UnitViews {
     for (const id of this.state.keys()) if (!seen.has(id)) this.state.delete(id);
     this.updateWrecks(dt);
     for (const b of this.buckets.values()) b.flush();
+  }
+
+  /** Outside the picture: keep the height roughly right for tracers, and still leave ruts to be found later. */
+  passUnseen(u, s, moved, dt) {
+    const { map } = this.world, ground = map.heightAt(s.x, s.z);
+    s.y = u.def.fly ? Math.max(ground, SEA) + ALTITUDE : ground;
+    if (dt > 0 && !u.def.fly) this.ruts(u, s, moved, map.cell(s.x | 0, s.z | 0) === SHALLOW);
   }
 
   emit(type, color, age, model, base, aimOff, s, burn) {
@@ -102,14 +112,18 @@ export class UnitViews {
     if (dt <= 0) return;
     const sn = Math.sin(s.h), cs = Math.cos(s.h), w = u.radius * 0.8, wet = this.world.map.cell(s.x | 0, s.z | 0) === SHALLOW;
     if (u.def.fly) { this.airTrail(u, s, model, moved, dt); return; }
-    s.rut += moved;
-    if (s.rut > 0.42 && !u.def.hover && !wet) { for (const d of [-1, 1]) this.marks.rut(s.x + cs * w * d, s.z - sn * w * d, u.radius * 0.2, 0.26, s.h); s.rut = 0; }
+    this.ruts(u, s, moved, wet);
     s.puff -= dt * (moved > 0.004 ? 9 : 1.2);
     if (s.puff > 0) return;
     s.puff = 1 + Math.random() * 0.6;
     if (moved > 0.004) for (const d of [-1, 1]) { const x = s.x - sn * u.radius + cs * w * d, z = s.z - cs * u.radius - sn * w * d; if (wet) this.fx.splash(x, z); else this.fx.dust(x, z, u.radius * 0.5); }
     if (model.exhaust && Math.random() < 0.7) { const [ex, ey, ez] = model.exhaust; this.fx.exhaust(s.x + cs * ex + sn * ez, s.y + ey, s.z - sn * ex + cs * ez, u.radius * 1.5); }
     if (u.hp < u.maxHp * 0.4) this.fx.burning(s.x, s.y + 0.6, s.z, u.radius * 0.8);
+  }
+
+  ruts(u, s, moved, wet) {
+    s.rut += moved; if (s.rut <= 0.42 || u.def.hover || wet) return;
+    const w = u.radius * 0.8; for (const d of [-1, 1]) this.marks.rut(s.x + Math.cos(s.h) * w * d, s.z - Math.sin(s.h) * w * d, u.radius * 0.2, 0.26, s.h); s.rut = 0;
   }
 
   airTrail(u, s, model, moved, dt) {

@@ -16,6 +16,22 @@ float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
 float fbm2(vec2 p){ return vnoise(p)*.55+vnoise(p*2.1+7.3)*.28+vnoise(p*4.3+3.1)*.17; }
 `;
 
+/**
+ * The same clouds as fbm2, painted once into a small repeating texture. Smoke covers the screen many
+ * times over in a big fight, and one lookup is far cheaper than twelve hashes for every pixel.
+ */
+export const CLOUD_SPAN = 16; // noise units before the texture repeats
+export function cloudTexture(res = 256) {
+  const data = new Uint8Array(res * res), hash = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const layer = (u, v, n) => {
+    const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, a = f * f * (3 - 2 * f), b = g * g * (3 - 2 * g), at = (p, q) => hash(p % n + n, q % n + n * 3);
+    return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+  };
+  for (let y = 0; y < res; y++) for (let x = 0; x < res; x++) { const u = x / res, v = y / res; data[y * res + x] = 255 * (layer(u, v, CLOUD_SPAN) * 0.55 + layer(u, v, CLOUD_SPAN * 2) * 0.28 + layer(u, v, CLOUD_SPAN * 4) * 0.17); }
+  const t = new THREE.DataTexture(data, res, res, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
+  return t;
+}
+
 export const FOG_GLSL = /* glsl */`
 uniform sampler2D uFog; uniform float uFogOn; uniform float uMap; uniform vec3 uFogTint; uniform float uTime;
 vec3 fogOfWar(vec3 c, vec3 w){
