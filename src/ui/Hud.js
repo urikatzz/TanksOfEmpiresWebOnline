@@ -3,6 +3,7 @@ import { actionsFor, HOTKEYS } from '../app/Actions.js';
 import { icon } from './icons.js';
 import { TEAMS } from '../render/palette.js';
 import { escapeHtml, h, TOUCH } from './dom.js';
+import { WonderClock } from './WonderClock.js';
 
 const $ = (id) => document.getElementById(id);
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
@@ -30,9 +31,9 @@ export class Hud {
     grid.onpointerover = (e) => { const b = btn(e); if (b && e.pointerType !== 'touch') this.showTip(this.actions.find((x) => x.id === b.dataset.id), b); }; grid.onpointerleave = () => this.hideTip(); grid.oncontextmenu = info.oncontextmenu = (e) => e.preventDefault();
     info.onclick = (e) => { const b = btn(e); if (!b) return; if (b.dataset.q) { game.commands.cancel(game.selection.building, +b.dataset.q); game.sound.ui('click'); this.refresh(); } else if (b.dataset.u) { const u = game.world.get(+b.dataset.u); if (u) game.selection.set(e.shiftKey ? game.selection.items.filter((x) => x !== u) : [u]); } };
     if (game.match.online) $('t-speed').hidden = $('t-pause').hidden = true;
-    $('hud').hidden = false; this.refresh();
+    this.wonders = new WonderClock(game, $('wonders')); $('hud').hidden = false; this.refresh();
   }
-  dispose() { $('hud').hidden = true; $('banner').className = ''; $('toasts').innerHTML = ''; this.waiting(null); this.hideTip(); }
+  dispose() { $('hud').hidden = true; $('banner').className = ''; $('toasts').innerHTML = ''; this.waiting(null); this.hideTip(); this.wonders.clear(); }
   refresh() { this.sig = ''; this.timer = 0; }
 
   /** Buttons mapped to hotkey slots; `slot` pins one to a fixed corner. */
@@ -50,7 +51,7 @@ export class Hud {
 
   update(dt) {
     if ((this.timer -= dt) > 0) return; this.timer = 0.12; const { game } = this, { world, me } = game, p = game.player;
-    this.stock(p, world); this.age(p, world); this.roster(world); $('tools').firstChild.textContent = clock(world.time);
+    this.stock(p, world); this.age(p, world); this.roster(world); this.wonders.update(); $('tools').firstChild.textContent = clock(world.time);
     const idle = world.units.filter((u) => u.owner === me && u.def.worker && u.idle).length, em = $('m-idle').querySelector('em'); em.hidden = !idle; em.textContent = idle;
     $('box-select').classList.toggle('on', game.input.boxing); $('box-select').setAttribute('aria-pressed', game.input.boxing);
     this.grid(); this.info();

@@ -103,6 +103,10 @@ h1, h2 { font-family: var(--stencil); font-weight: 400; margin: 0; line-height: 
 #lobby h3 { margin: 0 0 6px; font: 400 17px var(--stencil); color: var(--dim); } .teams { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .teams li { gap: 8px; } .teams em { min-width: 0; padding-right: 4px; } .teams b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .teams .rooms { max-height: none; }
 .seats .flat { min-height: 38px; padding-block: 4px; } .seats .none .flat { margin-left: auto; } select.field { min-width: 0; flex: 1 1 auto; min-height: 38px; padding: 4px 8px; }
 .roster { position: absolute; right: 0; top: 60px; list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 14px; font-weight: 600; text-shadow: 0 1px 3px #000; pointer-events: none; } .roster li { display: flex; align-items: center; gap: 7px; padding: 2px 9px; background: #1b2216b8; border-radius: 3px; } .roster i { width: 10px; height: 10px; border-radius: 2px; } .roster b { flex: 1; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .roster span { color: var(--dim); min-width: 18px; text-align: right; } .roster .friend + li:not(.friend) { margin-top: 5px; }
+.wonders { position: absolute; right: 0; top: 64px; display: grid; gap: 6px; } .roster:not([hidden]) ~ .wonders { top: 174px; }
+.wonders button { display: block; min-width: 148px; padding: 7px 14px 9px; text-align: right; color: var(--cream); border-right: 4px solid var(--team); } .wonders small { display: block; font-size: 14px; color: var(--dim); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wonders b { display: block; font: 400 32px/1.1 var(--stencil); color: var(--brass); font-variant-numeric: tabular-nums; } .wonders .foe b { color: #ff8a70; } .wonders i { display: block; height: 5px; margin-top: 5px; background: var(--deep); border-radius: 3px; overflow: hidden; } .wonders i span { display: block; height: 100%; background: var(--brass); } .wonders .foe i span { background: var(--red); }
+.wonders .urgent b { animation: tick 1s infinite; } @keyframes tick { 50% { opacity: .45; } }
 #dialog table.wide { font-size: 15px; } #dialog .wide th { max-width: 110px; overflow: hidden; text-overflow: ellipsis; } #dialog .wide th.friend { color: var(--green); }
 #waiting { position: absolute; left: 50%; top: 34%; transform: translateX(-50%); padding: 14px 24px; font-size: 19px; font-weight: 600; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
 
@@ -114,6 +118,7 @@ h1, h2 { font-family: var(--stencil); font-weight: 400; margin: 0; line-height: 
   .top { inset: 6px 6px auto; gap: 5px; flex-wrap: wrap; } .stock { padding: 3px; } .stock div { min-width: 0; padding: 1px 6px; column-gap: 4px; grid-template-columns: 18px auto; } .stock .ico { width: 18px; height: 18px; } .stock b { font-size: 15px; }
   .agebox { padding: 5px 10px; min-width: 0; } .agebox b { font-size: 15px; } .tools { padding: 3px; } .tools time { font-size: 14px; padding: 0 5px; }
   #briefing { top: 104px; left: 6px; width: 214px; padding: 8px 10px; } #briefing li:not(.now) { display: none; } #toasts { bottom: 300px; }
+  .wonders { gap: 4px; } .wonders button { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; min-height: 36px; padding: 3px 9px; } .wonders small { font-size: 13px; max-width: 124px; } .wonders b { font-size: 20px; } .wonders i { display: none; }
   .deck { inset: auto 6px 6px; gap: 6px; flex-wrap: wrap; } .mapbox { width: 156px; height: 156px; margin: 0; } #minimap { inset: 6px; width: 144px; height: 144px; }
   .mapbox button { width: 38px; height: 38px; } .mapbox button:nth-of-type(-n+2) { top: 0; } .mapbox button:nth-of-type(n+3) { bottom: 0; } .mapbox button:nth-of-type(odd) { left: 0; } .mapbox button:nth-of-type(even) { right: 0; }
   .grid, .grid.wide { order: -1; width: 100%; min-height: 0; grid-template-columns: repeat(6, 1fr); grid-auto-rows: 50px; padding: 6px; } .grid.wide { grid-template-columns: repeat(8, 1fr); }
@@ -131,10 +136,11 @@ h1, h2 { font-family: var(--stencil); font-weight: 400; margin: 0; line-height: 
   .queue { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 6px; align-self: start; } .queue button, .queue button:first-child { width: auto; height: 34px; grid-template: 100% / 100%; } .queue img { object-fit: contain; } .queue p { grid-column: 1 / -1; } .queue:has(p) button:nth-of-type(n) { height: 30px; }
 }
 @media (max-width: 560px) {
+  .wonders { top: 98px; } .roster:not([hidden]) ~ .wonders { top: 200px; }
   .stock { flex: 1 0 100%; } .stock div { flex: 1 1 auto; } .top { align-items: stretch; } .agebox { flex: 1 1 0; display: grid; align-content: center; } #briefing { width: min(214px, 100vw - 150px); }
   .teams { grid-template-columns: 1fr; } .roster { top: 98px; font-size: 13px; } .roster b { max-width: 70px; } .go { flex-wrap: wrap; } .rooms span { display: none; } .seats span { display: inline; } .rooms li .flat { margin-left: auto; } .opts label { flex-basis: 76px; padding-inline: 6px; } #banner { top: max(30%, 224px); } #toasts { width: 100%; }
 }
 @media (max-height: 760px) and (min-width: 901px) { .title h1 { font-size: clamp(40px, 6vw, 72px); } #setup { gap: 9px; margin-top: 14px; } .opts .map i { height: 34px; } }
 @media (max-height: 700px) and (min-width: 901px) { .title h1 { font-size: 44px; } .title p { display: none; } #setup { gap: 6px; margin-top: 8px; } #setup .big { padding-block: 12px; } #setup .opts label:not(.dot) { min-height: 36px; } .opts .map i { height: 24px; } }
-@media (max-height: 520px) { .grid, .grid.wide { width: 46%; max-width: 420px; order: 1; } .deck { flex-wrap: nowrap; } #briefing { display: none; } #toasts { bottom: 172px; } }
-@media (prefers-reduced-motion: reduce) { #banner, .stock .short, #toasts p { transition: none; animation: none; } }
+@media (max-height: 520px) { .wonders { top: 52px; } .roster:not([hidden]) ~ .wonders { top: 60px; right: 142px; } .grid, .grid.wide { width: 46%; max-width: 420px; order: 1; } .deck { flex-wrap: nowrap; } #briefing { display: none; } #toasts { bottom: 172px; } }
+@media (prefers-reduced-motion: reduce) { #banner, .stock .short, #toasts p, .wonders .urgent b { transition: none; animation: none; } }
