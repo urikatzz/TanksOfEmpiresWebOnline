@@ -17,6 +17,7 @@ const P = {
   attack: '<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 2.200a6.800 6.800 0 1 1 0 13.600 6.800 6.800 0 0 1 0-13.600zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM11 0h2v6h-2zM11 18h2v6h-2zM0 11h6v2H0zM18 11h6v2h-6z" fill="currentColor"/>',
   stop: '<path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z" fill="currentColor"/>',
   box: '<path d="M3 3h5v2H5v3H3zM16 3h5v5h-2V5h-3zM3 16h2v3h3v2H3zM19 16h2v5h-5v-2h3zM10 3h4v2h-4zM10 19h4v2h-4zM3 10h2v4H3zM19 10h2v4h-2z" fill="currentColor"/>',
+  rally: '<path d="M5 2h2v20H5zM8 3h12l-3 4.500 3 4.500H8z" fill="currentColor"/>',
   hold: '<path d="M12 2l8 3v6c0 5.500-3.500 9-8 11-4.500-2-8-5.500-8-11V5zM8 9v2h8V9zm0 4v2h8v-2z" fill="currentColor" fill-rule="evenodd"/>',
   patrol: '<path d="M7 4L2 9l5 5v-3.500h8v-3H7zM17 10l5 5-5 5v-3.500H9v-3h8z" fill="currentColor"/>',
   scrap: '<path d="M8 2h8l1 3h5v2H2V5h5zM4 8h16l-1.500 14h-13zM8.500 11l.600 8h1.600l-.500-8zM13.800 11l-.500 8h1.600l.600-8z" fill="currentColor" fill-rule="evenodd"/>',

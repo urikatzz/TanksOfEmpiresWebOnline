@@ -109,15 +109,22 @@ export class Input {
     if (!r.ok) { hud.refuse(r); return; } sound.ui('place'); if (!again || !world.players[me].canAfford(BUILDINGS[this.placing].cost)) this.cancel();
   }
   targeted(x, y, append) {
+    if (this.mode === 'rally') { this.rally(this.ground(x, y), this.pick(x, y)); this.cancel(); return; }
     const { sound, view } = this.game, p = this.ground(x, y), units = this.sel.units, t = this.pick(x, y, false);
     if (this.mode === 'attackMove') { if (t && t.kind !== 'node' && t.team !== this.game.team) { const r = this.game.commands.attack(units, t, append); if (!r.ok) { this.game.hud.refuse(r); return; } } else this.game.commands.attackMove(units, p.x, p.z, append); } else this.game.commands.patrol(units, p.x, p.z);
     view.markers.ping(p.x, p.z, 0xff5a40); sound.ui('order'); if (!append) this.cancel();
   }
 
+  /** Where tanks from the selected buildings gather. */
+  rally(p, target) {
+    const { buildings } = this.sel; if (!buildings.some((b) => b.def.trains)) return;
+    for (const b of buildings) this.game.commands.setRally(b, p.x, p.z, target); this.view.markers.ping(p.x, p.z, 0xe2ad45); this.game.sound.ui('order');
+  }
+
   /** Right click: the obvious thing for this target. */
   command(x, y, append, at = null) {
     const { sound, view, hud } = this.game, c = this.game.commands, sel = this.sel, p = at ?? this.ground(x, y), t = at ? null : this.pick(x, y), units = sel.units;
-    if (!units.length) { if (sel.buildings.some((b) => b.def.trains)) { for (const b of sel.buildings) c.setRally(b, p.x, p.z, t); view.markers.ping(p.x, p.z, 0xe2ad45); sound.ui('order'); } return; }
+    if (!units.length) { this.rally(p, t); return; }
     const { dozers, army } = sel; let color = 0x8fdf7a;
     if (t && t.kind !== 'node' && t.team !== this.game.team) { const r = c.attack(army, t, append); if (!r.ok) { hud.refuse(r); return; } if (dozers.length) c.move(dozers, p.x, p.z, append); color = 0xff5a40; }
     else if (t?.kind === 'node' && dozers.length) {
@@ -151,7 +158,7 @@ export class Input {
   }
   hover() {
     if (this.touches.size) return; const over = document.elementFromPoint(this.mouse.x, this.mouse.y) === this.el, t = over && !this.placing ? this.pick(this.mouse.x, this.mouse.y) : null; this.hovered = t; let c = 'normal';
-    if (this.mode) c = 'attack'; else if (t && this.sel.units.length) { if (t.kind !== 'node' && t.team !== this.game.team && this.sel.army.some((u) => u.weapon.canHit(t))) c = 'attack'; else if (this.sel.dozers.length && (t.kind === 'node' || (t.team === this.game.team && t.hp < t.maxHp))) c = 'work'; }
+    if (this.mode) c = this.mode === 'rally' ? 'work' : 'attack'; else if (t && this.sel.units.length) { if (t.kind !== 'node' && t.team !== this.game.team && this.sel.army.some((u) => u.weapon.canHit(t))) c = 'attack'; else if (this.sel.dozers.length && (t.kind === 'node' || (t.team === this.game.team && t.hp < t.maxHp))) c = 'work'; }
     if (c !== this.cursor) { this.cursor = c; this.el.style.cursor = CURSORS[c]; }
   }
 }

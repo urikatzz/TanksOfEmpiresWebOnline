@@ -24,6 +24,7 @@ export function actionsFor(game) {
         out.push({ id: `tech:${id}`, icon: t.icon, title: t.name, text: t.desc, cost: t.cost, time: t.time, locked: Rules.tech(p, id), run: () => cmd.research(twins.find((x) => !x.queue.length) ?? b, id) });
       }
     }
+    if (b.complete && b.def.trains) out.push({ id: 'rally', icon: 'rally', title: 'Gathering point', text: 'Choose where new tanks go. Pick trees or ore to put new Dozers straight to work.', on: game.input?.mode === 'rally', slot: 10, run: () => { game.input.arm('rally'); return { ok: true }; } });
     out.push({ id: 'scrap', icon: 'scrap', title: b.complete ? 'Demolish' : 'Cancel construction', text: b.complete ? 'Blows it up. No refund.' : 'Returns most of the cost.', slot: 11, run: () => game.confirmScrap(b) });
     return out;
   }

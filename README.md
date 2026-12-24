@@ -25,7 +25,7 @@ Node 18 or later. There is nothing to install or build: Three.js 0.187 is in `ve
 | Shift+1–9, then 1–9 | Save, recall a group |
 | `.` `U` `H` `Space` | Idle Dozer, whole army, HQ, last alert |
 | `P` `+` `-` `M` `Esc` | Pause, speed, sound, cancel or menu |
-| Touch | Tap to select and order, drag to pan, pinch to zoom. The box button lets you drag over a group |
+| Touch | Tap to select and order, drag to pan, pinch to zoom. The box button lets you drag over a group, the flag button sets where new tanks gather |
 
 ## Playing online
 
