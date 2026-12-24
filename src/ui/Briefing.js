@@ -17,7 +17,7 @@ const STEPS = [
   ['Destroy the enemy Command HQ', 'Attack-move with Q and bring friends', () => false],
 ];
 
-const wording = (t) => (TOUCH ? t.replace('Drag a box over them, right-click', 'Double-tap one to select all, then tap').replace('Right-click', 'Tap').replace(/, then press Q| and press Q| with Q/, ', then use the buttons') : t);
+const wording = (t) => (TOUCH ? t.replace('Drag a box over them, right-click', 'Tap the box button, drag over them, then tap').replace('Right-click', 'Tap').replace(/, then press Q| and press Q| with Q/, ', then use the buttons') : t);
 
 export class Briefing {
   constructor(game) { this.game = game; this.done = new Set(); this.timer = 0; this.el = document.getElementById('briefing'); this.el.hidden = false; this.draw(); }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Bot } from '../src/ai/Bot.js';
-import { BUILDINGS, TECHS, TICK, UNITS } from '../src/core/config.js';
+import { BUILDINGS, POP_LIMIT, TECHS, TICK, UNITS } from '../src/core/config.js';
 import { generateMap, MAPS } from '../src/core/MapGenerator.js';
 import { NavGrid } from '../src/core/NavGrid.js';
 import { World } from '../src/core/World.js';
@@ -112,4 +112,20 @@ test('the bot plays by the rules and grows an army on every map', () => {
 test('data is consistent', () => {
   for (const [id, u] of Object.entries(UNITS)) assert.ok(BUILDINGS[u.from].trains.includes(id), id);
   for (const b of Object.values(BUILDINGS)) for (const t of b.techs ?? []) assert.ok(TECHS[t], t);
+});
+
+test('depots raise the tank limit to 200 for every player, in small and big battles', () => {
+  assert.equal(POP_LIMIT, 200);
+  for (const count of [2, 4]) {
+    const w = make({ players: Array.from({ length: count }, (_, i) => ({ name: `P${i}`, team: i % 2 })) });
+    // Where the depots stand does not matter here, only that there are more than enough.
+    for (let i = 0; i < 25; i++) raise(w, 'depot');
+    assert.equal(w.players[0].popCap, 200, `${count} players`);
+  }
+});
+
+test('destroying your own tanks and Dozers frees their room under the tank limit', () => {
+  const w = make(), p = w.players[0], h = hq(w), tank = w.addUnit('heavy', 0, h.x + 6, h.z), [dozer] = mine(w, 'dozer'); w.economy.update(0);
+  const before = p.pop; w.commands.scrap(tank); w.commands.scrap(dozer); run(w, 1);
+  assert.ok(!tank.alive && !dozer.alive); assert.equal(p.pop, before - UNITS.heavy.pop - UNITS.dozer.pop);
 });

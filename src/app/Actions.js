@@ -4,6 +4,8 @@ import { Rules } from '../core/systems/EconomySystem.js';
 /** The first twelve fill a 4 by 3 grid; the last three are an extra column that only a long list opens. */
 export const HOTKEYS = ['q', 'e', 'r', 't', 'f', 'g', 'z', 'x', 'c', 'v', 'b', 'n', 'y', 'i', 'o'];
 
+const destroyUnits = (game, slot) => ({ id: 'scrap', icon: 'scrap', title: 'Destroy', text: 'Blows up the selected tanks to free up the tank limit. No refund. The Delete key does the same.', slot, run: () => game.confirmScrap(...game.selection.units) });
+
 /**
  * Describes the buttons for the current selection as plain data. The HUD draws them and
  * the keyboard triggers them, so both always agree.
@@ -28,7 +30,7 @@ export function actionsFor(game) {
   if (!sel.units.length) return out;
   if (sel.dozers.length && !sel.army.length) {
     for (const t of BUILD_MENU) { const d = BUILDINGS[t]; out.push({ id: `build:${t}`, img: ['building', t], title: d.name, text: d.role, cost: d.cost, time: d.time, locked: Rules.building(p, t), on: game.input?.placing === t, run: () => { if (!p.canAfford(d.cost)) return { ok: false, reason: `Not enough ${p.shortOf(d.cost)}`, short: p.shortOf(d.cost) }; game.input.startPlacing(t); return { ok: true }; } }); }
-    out.push({ id: 'stop', icon: 'stop', title: 'Stop', text: 'Drop everything and wait.', slot: 11, run: () => cmd.stop(sel.units) });
+    out.push({ id: 'stop', icon: 'stop', title: 'Stop', text: 'Drop everything and wait.', slot: 11, run: () => cmd.stop(sel.units) }, destroyUnits(game, 14));
     return out;
   }
   const mode = game.input?.mode;
@@ -36,6 +38,6 @@ export function actionsFor(game) {
   out.push({ id: 'patrol', icon: 'patrol', title: 'Patrol', text: 'Drive back and forth between here and a point.', on: mode === 'patrol', run: () => { game.input.arm('patrol'); return { ok: true }; } });
   out.push({ id: 'hold', icon: 'hold', title: 'Hold position', text: 'Fire at what comes in range but never chase.', on: sel.army.length > 0 && sel.army.every((u) => u.order?.name === 'hold'), run: () => cmd.hold(sel.units) });
   out.push({ id: 'stop', icon: 'stop', title: 'Stop', text: 'Cancel orders and stand guard.', run: () => cmd.stop(sel.units) });
-  out.push({ id: 'scrap', icon: 'scrap', title: 'Scuttle', text: 'Destroys the selected tanks. Frees up the tank limit.', slot: 11, run: () => game.confirmScrap(...sel.units) });
+  out.push(destroyUnits(game, 11));
   return out;
 }

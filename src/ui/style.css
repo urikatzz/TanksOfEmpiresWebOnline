@@ -58,6 +58,9 @@ h1, h2 { font-family: var(--stencil); font-weight: 400; margin: 0; line-height: 
 .mapbox button { position: absolute; pointer-events: auto; box-shadow: inset 0 1px 0 #75836459, 0 2px 6px #0008; }
 .mapbox button:nth-of-type(1) { left: 6px; top: 8px; } .mapbox button:nth-of-type(2) { right: 6px; top: 8px; } .mapbox button:nth-of-type(3) { left: 6px; bottom: 8px; } .mapbox button:nth-of-type(4) { right: 6px; bottom: 8px; }
 .mapbox em { position: absolute; right: -6px; top: -7px; min-width: 20px; height: 20px; border-radius: 10px; background: var(--red); font: 700 13px/20px var(--ui); text-align: center; padding: 0 4px; } .mapbox .alert { background: #a2331f; }
+/* One finger moves the camera on touch screens, so drawing a selection box needs its own button. */
+#box-select { display: none; position: absolute; left: 0; bottom: calc(100% + 6px); width: 44px; height: 44px; place-items: center; pointer-events: auto; background: var(--steel-2); border: 1px solid #1a2015; border-radius: 5px; box-shadow: inset 0 1px 0 #75836459, 0 2px 6px #0008; }
+#box-select.on { background: var(--steel-3); outline: 2px solid var(--brass); color: var(--brass); } @media (any-pointer: coarse) { #box-select { display: grid; } }
 
 .info { flex: 1 1 auto; max-width: 560px; height: 206px; padding: 13px 15px; overflow: hidden; }
 .info.empty { height: auto; } .info.empty h2 { font-size: 18px; }
@@ -113,7 +116,7 @@ h1, h2 { font-family: var(--stencil); font-weight: 400; margin: 0; line-height: 
   #briefing { top: 104px; left: 6px; width: 214px; padding: 8px 10px; } #briefing li:not(.now) { display: none; } #toasts { bottom: 300px; }
   .deck { inset: auto 6px 6px; gap: 6px; flex-wrap: wrap; } .mapbox { width: 156px; height: 156px; margin: 0; } #minimap { inset: 6px; width: 144px; height: 144px; }
   .mapbox button { width: 38px; height: 38px; } .mapbox button:nth-of-type(-n+2) { top: 0; } .mapbox button:nth-of-type(n+3) { bottom: 0; } .mapbox button:nth-of-type(odd) { left: 0; } .mapbox button:nth-of-type(even) { right: 0; }
-  .grid, .grid.wide { order: -1; width: 100%; min-height: 0; grid-template-columns: repeat(6, 1fr); grid-auto-rows: 50px; padding: 6px; } .grid.wide { grid-template-columns: repeat(7, 1fr); }
+  .grid, .grid.wide { order: -1; width: 100%; min-height: 0; grid-template-columns: repeat(6, 1fr); grid-auto-rows: 50px; padding: 6px; } .grid.wide { grid-template-columns: repeat(8, 1fr); }
   .grid button { grid-area: auto; } .grid .pinned { order: 1; } .grid img { height: 48px; } .grid kbd { display: none; }
   /* The two halves of the info panel dissolve into one grid: picture, name and health on top, everything else at full width. */
   .info { flex: 1 1 120px; height: 156px; max-width: none; padding: 8px; } .info h2 { font-size: 17px; } .info p { font-size: 13px; line-height: 1.25; } .info p.role { display: none; }

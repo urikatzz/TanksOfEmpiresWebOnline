@@ -9,7 +9,7 @@ const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStar
 /** What a gun can shoot at, for tooltips and the info panel. */
 const targets = ({ bonus }) => (bonus.air ? (bonus.light ? 'Ground, air' : 'Air only') : 'Ground');
 const IDLE_HELP = TOUCH
-  ? '<p>Tap a tank or building. Double-tap to take all of that type, then tap where they should go.</p><div class="facts"><span><b>Drag</b>: move</span><span><b>Pinch</b>: zoom</span></div>'
+  ? '<p>Tap a tank or building, or use the box button and drag over a group. Then tap where they should go.</p><div class="facts"><span><b>Drag</b>: move</span><span><b>Pinch</b>: zoom</span></div>'
   : '<p>Click a tank or building. Drag a box to select a group, then right-click to send it somewhere.</p><div class="facts"><span><b>WASD</b> or screen edge: move</span><span><b>Wheel</b>: zoom</span><span><b>Shift+1–9</b>: save a group</span><span><b>F1</b>: all controls</span></div>';
 const THEN_CLICK = TOUCH ? ', then tap here' : ' and right-click here';
 const NICE = { timber: 'timber', steel: 'steel', oil: 'oil' };
@@ -24,7 +24,7 @@ export class Hud {
     $('mapbox').querySelectorAll('button').forEach((b) => b.remove());
     $('mapbox').insertAdjacentHTML('beforeend', `<button id="m-idle" title="Next idle Dozer (.)" aria-label="Next idle Dozer">${icon('idle')}<em hidden></em></button><button id="m-army" title="Select all tanks (U)" aria-label="Select all tanks">${icon('army')}</button><button id="m-home" title="Go to HQ (H)" aria-label="Go to HQ">${icon('home')}</button><button id="m-alert" title="Go to last alert (Space)" aria-label="Go to last alert">${icon('bell')}</button>`);
     const on = (id, f) => { $(id).onclick = () => { game.sound.ui('click'); f(); $(id).blur(); }; };
-    on('t-speed', () => game.setSpeed(0)); on('t-pause', () => game.togglePause()); on('t-mute', () => game.toggleMute()); on('t-menu', () => game.pauseMenu()); on('m-idle', () => game.nextIdle()); on('m-army', () => game.selectArmy()); on('m-home', () => game.goHome()); on('m-alert', () => game.goAlert());
+    on('t-speed', () => game.setSpeed(0)); on('t-pause', () => game.togglePause()); on('t-mute', () => game.toggleMute()); on('t-menu', () => game.pauseMenu()); on('m-idle', () => game.nextIdle()); on('m-army', () => game.selectArmy()); on('m-home', () => game.goHome()); on('m-alert', () => game.goAlert()); $('box-select').innerHTML = icon('box'); on('box-select', () => game.input.toggleBoxing());
     const grid = $('grid'), info = $('info'), btn = (e) => e.target.closest('button');
     grid.onclick = (e) => { const b = btn(e); if (b) { const a = this.actions.find((x) => x.id === b.dataset.id); if (a) this.trigger(a, e); b.blur(); } };
     grid.onpointerover = (e) => { const b = btn(e); if (b && e.pointerType !== 'touch') this.showTip(this.actions.find((x) => x.id === b.dataset.id), b); }; grid.onpointerleave = () => this.hideTip(); grid.oncontextmenu = info.oncontextmenu = (e) => e.preventDefault();
@@ -52,6 +52,7 @@ export class Hud {
     if ((this.timer -= dt) > 0) return; this.timer = 0.12; const { game } = this, { world, me } = game, p = game.player;
     this.stock(p, world); this.age(p, world); this.roster(world); $('tools').firstChild.textContent = clock(world.time);
     const idle = world.units.filter((u) => u.owner === me && u.def.worker && u.idle).length, em = $('m-idle').querySelector('em'); em.hidden = !idle; em.textContent = idle;
+    $('box-select').classList.toggle('on', game.input.boxing); $('box-select').setAttribute('aria-pressed', game.input.boxing);
     this.grid(); this.info();
   }
   stock(p, world) {

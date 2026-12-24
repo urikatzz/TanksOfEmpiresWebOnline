@@ -11,9 +11,9 @@ const EDGE = 6, CURSORS = {
 /** Mouse, touch and keyboard. Translates gestures into selections and commands. */
 export class Input {
   constructor(game, surface) {
-    this.game = game; this.el = surface; this.keys = new Set(); this.mode = null; this.placing = null; this.box = null; this.mouse = { x: innerWidth / 2, y: innerHeight / 2, inside: false }; this.touches = new Map(); this.box3 = new THREE.Box3(); this.hit = new THREE.Vector3(); this.lastTap = { t: 0 };
+    this.game = game; this.el = surface; this.keys = new Set(); this.mode = null; this.placing = null; this.box = null; this.boxing = false; this.mouse = { x: innerWidth / 2, y: innerHeight / 2, inside: false }; this.touches = new Map(); this.box3 = new THREE.Box3(); this.hit = new THREE.Vector3(); this.lastTap = { t: 0 };
     this.off = []; const on = (t, e, f, o) => { t.addEventListener(e, f, o); this.off.push(() => t.removeEventListener(e, f, o)); };
-    on(surface, 'pointerdown', (e) => this.down(e)); on(window, 'pointermove', (e) => this.move(e)); on(window, 'pointerup', (e) => this.up(e)); on(window, 'pointercancel', (e) => this.touches.delete(e.pointerId));
+    on(surface, 'pointerdown', (e) => this.down(e)); on(window, 'pointermove', (e) => this.move(e)); on(window, 'pointerup', (e) => this.up(e)); on(window, 'pointercancel', (e) => { if (this.touches.delete(e.pointerId)) this.box = null; });
     on(surface, 'wheel', (e) => { e.preventDefault(); this.view.rig.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.012 : 0.0035))); }, { passive: false });
     on(window, 'contextmenu', (e) => e.preventDefault()); on(window, 'keydown', (e) => this.key(e)); on(window, 'keyup', (e) => this.keys.delete(e.key.toLowerCase())); on(window, 'blur', () => { this.keys.clear(); this.mouse.inside = false; }); on(document, 'pointerleave', () => { this.mouse.inside = false; });
   }
@@ -37,9 +37,11 @@ export class Input {
   }
 
   /* ---- modes ---- */
-  startPlacing(type) { this.placing = type; this.mode = null; this.game.hud.refresh(); }
-  arm(mode) { this.mode = mode; this.placing = null; this.game.hud.refresh(); }
-  cancel() { const had = this.placing || this.mode; this.placing = this.mode = null; this.view.setGhost(null); this.game.hud.refresh(); return had; }
+  startPlacing(type) { this.placing = type; this.mode = null; this.boxing = false; this.game.hud.refresh(); }
+  arm(mode) { this.mode = mode; this.placing = null; this.boxing = false; this.game.hud.refresh(); }
+  /** Touch only: the next one-finger drag draws a selection box instead of moving the camera. */
+  toggleBoxing() { const on = !this.boxing; this.cancel(); this.boxing = on; }
+  cancel() { const had = this.placing || this.mode; this.placing = this.mode = null; this.boxing = false; this.view.setGhost(null); this.game.hud.refresh(); return had; }
   /** Footprint corner for the building being placed, snapped to seeps for Derricks. */
   siteAt(p) {
     const size = BUILDINGS[this.placing].size; let cx = Math.round(p.x - size / 2), cz = Math.round(p.z - size / 2);
@@ -50,7 +52,7 @@ export class Input {
   /* ---- pointer ---- */
   down(e) {
     this.game.sound.unlock(); this.mouse.x = e.clientX; this.mouse.y = e.clientY; document.activeElement?.blur?.();
-    if (e.pointerType === 'touch') { this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false }); return; }
+    if (e.pointerType === 'touch') { this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, moved: false }); this.box = this.boxing && this.touches.size === 1 ? { x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY, live: false } : null; return; }
     if (e.button === 1) { this.drag = { x: e.clientX, y: e.clientY }; e.preventDefault(); return; }
     const right = e.button === 2 || (e.button === 0 && e.ctrlKey);
     if (right) { if (!this.cancel()) this.command(e.clientX, e.clientY, e.shiftKey); return; }
@@ -64,7 +66,8 @@ export class Input {
     const t = this.touches.get(e.pointerId);
     if (t) {
       const px = t.x, py = t.y; t.x = e.clientX; t.y = e.clientY; if (Math.hypot(t.x - t.sx, t.y - t.sy) > 9) t.moved = true;
-      if (this.touches.size === 1 && t.moved) { const a = this.ground(px, py), b = this.ground(t.x, t.y); this.view.rig.jump(this.view.rig.gx + a.x - b.x, this.view.rig.gz + a.z - b.z); }
+      if (this.box) { this.box.x1 = t.x; this.box.y1 = t.y; this.box.live = t.moved; }
+      else if (this.touches.size === 1 && t.moved) { const a = this.ground(px, py), b = this.ground(t.x, t.y); this.view.rig.jump(this.view.rig.gx + a.x - b.x, this.view.rig.gz + a.z - b.z); }
       else if (this.touches.size === 2) { const [a, b] = [...this.touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (this.pinch) this.view.rig.zoom(this.pinch / d); this.pinch = d; a.moved = b.moved = true; }
       return;
     }
@@ -73,7 +76,7 @@ export class Input {
   }
   up(e) {
     const t = this.touches.get(e.pointerId);
-    if (t) { this.touches.delete(e.pointerId); this.pinch = null; if (!t.moved) this.tap(t.x, t.y); return; }
+    if (t) { this.touches.delete(e.pointerId); this.pinch = null; const b = this.box; this.box = null; if (b?.live) this.boxSelect(b, false); else if (!t.moved) this.tap(t.x, t.y); return; }
     if (e.button === 1) this.drag = null;
     if (e.button !== 0 || !this.box) return;
     const b = this.box; this.box = null; if (b.live) this.boxSelect(b, e.shiftKey); else this.click(e.clientX, e.clientY, e.shiftKey);
@@ -92,6 +95,7 @@ export class Input {
     this.game.sound.ui('select');
   }
   boxSelect(b, shift) {
+    this.boxing = false;
     const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1), y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1), s = {}, inside = (e) => { this.view.project(...this.view.centre(e), s); return s.x > x0 && s.x < x1 && s.y > y0 && s.y < y1; };
     let list = this.game.world.units.filter((u) => u.owner === this.game.me && inside(u));
     // Mixed boxes keep whichever is the majority: no Dozers dragged into battle, no stray Scout in a work crew.
@@ -130,7 +134,9 @@ export class Input {
     this.keys.add(k); g.sound.unlock();
     if (/^[0-9]$/.test(e.key) || /^Digit\d$/.test(e.code)) { const n = +e.code.slice(-1); e.preventDefault(); if (e.shiftKey || e.ctrlKey) { this.sel.save(n); g.hud.toast(`Group ${n} set`); } else { const l = this.sel.recall(n); if (l.length && this.lastGroup === n && performance.now() - this.groupAt < 350) this.view.rig.glide(l[0].x, l[0].z); this.lastGroup = n; this.groupAt = performance.now(); } return; }
     if (e.ctrlKey || e.repeat) return;
-    const quick = { escape: () => { if (!this.cancel()) { if (this.sel.items.length) this.sel.clear(); else g.pauseMenu(); } }, p: () => g.togglePause(), h: () => g.goHome(), ' ': () => g.goAlert(), '.': () => g.nextIdle(), tab: () => g.nextIdle(), u: () => g.selectArmy(), m: () => g.toggleMute(), delete: () => { if (this.sel.items.length) g.confirmScrap(...this.sel.items.filter((x) => x.owner === g.me)); }, '+': () => g.setSpeed(1), '=': () => g.setSpeed(1), '-': () => g.setSpeed(-1), f1: () => g.help() };
+    // The delete key on a Mac keyboard reports itself as Backspace.
+    const scrap = () => g.confirmScrap(...this.sel.items.filter((x) => x.owner === g.me));
+    const quick = { escape: () => { if (!this.cancel()) { if (this.sel.items.length) this.sel.clear(); else g.pauseMenu(); } }, p: () => g.togglePause(), h: () => g.goHome(), ' ': () => g.goAlert(), '.': () => g.nextIdle(), tab: () => g.nextIdle(), u: () => g.selectArmy(), m: () => g.toggleMute(), delete: scrap, backspace: scrap, '+': () => g.setSpeed(1), '=': () => g.setSpeed(1), '-': () => g.setSpeed(-1), f1: () => g.help() };
     if (quick[k]) { e.preventDefault(); quick[k](); return; }
     const i = HOTKEYS.indexOf(k); if (i >= 0) { const a = g.hud.slots(actionsFor(g))[i]; if (a) g.hud.trigger(a, e); }
   }

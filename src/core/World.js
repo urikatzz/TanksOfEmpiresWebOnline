@@ -1,4 +1,4 @@
-import { POP_LIMITS, START, TICK } from './config.js';
+import { POP_LIMIT, START, TICK } from './config.js';
 import { Commands } from './Commands.js';
 import { Building, ResourceNode, Unit } from './Entities.js';
 import { generateMap, ROCK, WATER } from './MapGenerator.js';
@@ -19,7 +19,7 @@ import { atan2, cos, sin } from './dmath.js';
 export class World {
   constructor({ seed = 1, mapId = 'valley', players }) {
     this.map = generateMap({ seed, mapId, teamSize: players.length / 2 });
-    this.popLimit = POP_LIMITS[players.length];
+    this.popLimit = POP_LIMIT;
     this.rng = new Rng(seed ^ 0x5bd1e995);
     this.events = new EventBus();
     const S = this.map.size, blocked = new Uint8Array(S * S);

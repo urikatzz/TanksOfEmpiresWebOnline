@@ -6,8 +6,8 @@
  */
 export const TICK = 1 / 20;
 export const RESOURCES = ['timber', 'steel', 'oil'];
-/** Tank limit per player by number of players, so four armies together stay playable on ordinary machines. */
-export const POP_LIMITS = { 2: 120, 4: 75 };
+/** The most tank slots Supply Depots can give one player, in every mode. Big tanks take several slots. */
+export const POP_LIMIT = 200;
 export const MAX_AGE = 4;
 export const WONDER_SECONDS = 240;
 

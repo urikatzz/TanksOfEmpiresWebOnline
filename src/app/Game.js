@@ -60,7 +60,7 @@ export class Game {
 
   confirmScrap(...list) {
     if (!list.length) return { ok: true }; const live = list.filter((e) => e.kind === 'building' && !e.complete); if (live.length === list.length) { for (const e of list) this.commands.scrap(e); return { ok: true }; }
-    this.dialog(`<h2>Destroy ${list.length > 1 ? `${list.length} tanks` : `this ${list[0].def.name}`}?</h2><p class="lead">There is no refund and no undo.</p>`, [['Keep', () => this.closeDialog()], ['Destroy', () => { for (const e of list) if (e.alive) this.commands.scrap(e); this.closeDialog(); }]]); return { ok: true };
+    this.dialog(`<h2>Destroy ${list.length > 1 ? `${list.length} ${list[0].kind === 'building' ? 'buildings' : 'tanks'}` : `this ${list[0].def.name}`}?</h2><p class="lead">There is no refund and no undo.</p>`, [['Keep', () => this.closeDialog()], ['Destroy', () => { for (const e of list) if (e.alive) this.commands.scrap(e); this.closeDialog(); }]]); return { ok: true };
   }
   dialog(html, buttons) { this.modal = true; this.hud.hideTip(); openDialog(html, buttons); }
   closeDialog() { if (this.over) return; this.modal = false; closeDialog(); }

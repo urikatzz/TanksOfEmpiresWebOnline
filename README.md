@@ -25,7 +25,7 @@ Node 18 or later. There is nothing to install or build: Three.js 0.187 is in `ve
 | Shift+1–9, then 1–9 | Save, recall a group |
 | `.` `U` `H` `Space` | Idle Dozer, whole army, HQ, last alert |
 | `P` `+` `-` `M` `Esc` | Pause, speed, sound, cancel or menu |
-| Touch | Tap to select and order, drag to pan, pinch to zoom |
+| Touch | Tap to select and order, drag to pan, pinch to zoom. The box button lets you drag over a group |
 
 ## Playing online
 
@@ -43,7 +43,7 @@ Battles are 1 against 1 or 2 against 2. In 2 against 2, everyone picks a seat, s
 
 - **Resources.** Dozers harvest timber and steel. Oil comes from Derricks on black seeps and never runs out. Yards also trickle a little steel, so a match cannot deadlock when the ore is gone.
 - **Winning.** Destroy the last enemy HQ, or hold a Colossus (Fusion Age) for 4 minutes.
-- **Teams.** Allies share sight and can repair each other's tanks and buildings. A team is beaten when it has no HQ left, and surrenders once every person on it has. The tank limit is 120 each in 1 against 1 and 75 each in 2 against 2. Allied bots help defend your base and join your attacks.
+- **Teams.** Allies share sight and can repair each other's tanks and buildings. A team is beaten when it has no HQ left, and surrenders once every person on it has. The tank limit is 200 each, in 1 against 1 and in 2 against 2. Allied bots help defend your base and join your attacks.
 - **Counters.** Hunters beat Heavies; Scouts and Flames beat Hunters and Artillery; Artillery and Flames beat buildings.
 - **Flying tanks.** The Airfield (Blitz Age) builds the Hornet, a fast raider, and from the Atomic Age the Skybreaker, which flattens buildings. They fly straight over water, rocks and buildings, and hit only ground targets. Only Scouts, Tesla Tanks, HQs and Gun, Arc and Flak Towers can shoot them down. The Flak Tower is the strongest answer, but cannot aim at the ground. Bots build flak once they have seen an aircraft; the Recruit never builds an Airfield.
 - **Dozers.** One trained without a rally point joins the smaller harvesting crew. A mixed drag-box keeps whichever is the majority, Dozers or fighting tanks.

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { atan2, cos, hypot, sin } from '../src/core/dmath.js';
+import { POP_LIMIT } from '../src/core/config.js';
 import { World } from '../src/core/World.js';
 import { Lockstep } from '../src/net/Lockstep.js';
 import { PacketReader, publishPacket, readPublish } from '../src/net/Mqtt.js';
@@ -68,4 +69,9 @@ test('only the two players can read the introduction', async () => {
   assert.ok(!box.includes('10.0')); assert.deepEqual(await (await b.with(a.publicKey, code)).open(box), { sdp: '10.0.0.1' });
   await assert.rejects(async () => (await c.with(a.publicKey, code)).open(box)); await assert.rejects(async () => (await b.with(a.publicKey, 'ZZZZZZ')).open(box));
   assert.ok(!(await roomTopic('t', code)).includes(code));
+});
+
+test('one order can move a whole army at the tank limit', () => {
+  const w = make(), h = w.buildings.find((b) => b.owner === 0); while (of(w, 0).length < POP_LIMIT) w.addUnit('scout', 0, h.x + 5, h.z);
+  const all = of(w, 0); execute(w, w.players[0], JSON.parse(JSON.stringify(encode('move', [all, 30, 30, false])))); assert.ok(all.every((u) => u.order?.name === 'move'));
 });
