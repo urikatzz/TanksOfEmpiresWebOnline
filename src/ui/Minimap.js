@@ -11,7 +11,7 @@ export class Minimap {
     this.canvas = canvas; this.game = game; this.S = game.world.map.size; this.pings = []; this.t = 0;
     const css = canvas.clientWidth || 218, k = Math.min(2, devicePixelRatio || 1); canvas.width = canvas.height = Math.round(css * k); this.scale = canvas.width / (this.S * Math.SQRT2);
     this.paintTerrain(); this.fog = document.createElement('canvas'); this.fog.width = this.fog.height = this.S; this.fogData = new ImageData(this.S, this.S); this.fogVersion = -1;
-    const go = (e) => { const r = canvas.getBoundingClientRect(), p = this.toWorld(((e.clientX - r.left) / r.width) * canvas.width, ((e.clientY - r.top) / r.height) * canvas.height); if (e.button === 2 || e.ctrlKey) game.input.command(0, 0, e.shiftKey, p); else game.view.rig.glide(p.x, p.z); };
+    const go = (e) => { const r = canvas.getBoundingClientRect(), p = this.toWorld(((e.clientX - r.left) / r.width) * canvas.width, ((e.clientY - r.top) / r.height) * canvas.height); if (e.button === 2 || e.ctrlKey) game.input.command(0, 0, e.shiftKey, p); else { game.view.rig.cut(p.x, p.z); this.t = 0; } };
     canvas.onpointerdown = (e) => { this.held = e.button !== 2 && !e.ctrlKey; canvas.setPointerCapture(e.pointerId); go(e); }; canvas.onpointermove = (e) => { if (this.held) go(e); }; canvas.onpointerup = () => { this.held = false; };
   }
   toWorld(px, py) { const h = this.canvas.width / 2, a = (px - h) / this.scale, b = (py - h) / this.scale; return { x: Math.min(this.S - 1, Math.max(1, (a + b) * RC + this.S / 2)), z: Math.min(this.S - 1, Math.max(1, (b - a) * RC + this.S / 2)) }; }

@@ -82,6 +82,8 @@ export class Stage {
 export class CameraRig {
   constructor(camera, map) { this.camera = camera; this.map = map; this.x = this.gx = map.size / 2; this.z = this.gz = map.size / 2; this.d = this.gd = 34; this.shake = 0; this.y = 0; this.yaw = Math.PI / 4; this.min = 13; this.max = 62; }
   jump(x, z, d = this.gd) { this.x = this.gx = x; this.z = this.gz = z; this.d = this.gd = d; this.clampGoal(); }
+  /** Show a place at once. Unlike a drag, the height over hills must not ease in either. */
+  cut(x, z) { this.jump(x, z); this.y = Math.max(0, this.map.heightAt(this.x, this.z)); }
   glide(x, z) { this.gx = x; this.gz = z; this.clampGoal(); }
   /** Pan in screen space: right and up. */
   pan(r, u) { const c = Math.cos(this.yaw), s = Math.sin(this.yaw); this.gx += r * c - u * s; this.gz += -r * s - u * c; this.clampGoal(); }
