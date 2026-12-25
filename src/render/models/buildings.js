@@ -1,7 +1,8 @@
 import { BUILDINGS } from '../../core/config.js';
 import { DEFAULT_RACE } from '../../core/Race.js';
 import { GeoKit } from '../GeoKit.js';
-import { buildingStyle, campStyle } from '../palette.js';
+import { buildingStyle, campStyle, surfacesOf } from '../palette.js';
+import { SURFACE } from '../TextureLibrary.js';
 import { CAMP } from './camp.js';
 import { chimney, crates, door, part, sandbags, windows } from './masonry.js';
 
@@ -228,7 +229,7 @@ const RACE_LOOKS = { legion: [MAKERS, buildingStyle], reapers: [CAMP, campStyle]
 export function buildingModel(type, color, age, race = DEFAULT_RACE) {
   const key = `${type}/${color}/${age}/${race}`, [makers, style] = RACE_LOOKS[race]?.[0][type] ? RACE_LOOKS[race] : RACE_LOOKS[DEFAULT_RACE];
   if (cache.has(key)) return cache.get(key);
-  const k = new GeoKit(), mv = [], extra = makers[type](k, style(color, age), mv) ?? {};
+  const look = style(color, age), surfaces = surfacesOf(look), k = new GeoKit(surfaces), mv = Object.assign([], { surfaces }), extra = makers[type](k, look, mv) ?? {};
   const model = { body: k.build({ ground: 0.55 }), moving: mv.map(({ kit, ...m }) => ({ ...m, geo: kit.build({ ground: 0.01 }) })), smoke: extra.smoke ?? [], fires: extra.fires ?? [] };
   model.height = model.body.boundingBox.max.y;
   cache.set(key, model);
@@ -251,7 +252,7 @@ export function rubbleModel(size) {
   if (cache.has(key)) return cache.get(key);
   const k = new GeoKit(), c = [0x3b3733, 0x57514a, 0x2a2725, 0x6a6157, 0x4a2f20];
   let r = 0.37; const rnd = () => (r = (r * 16807.13) % 1);
-  for (let i = 0; i < size * size * 2.6; i++) { const w = 0.15 + rnd() * 0.4; k.box(w, 0.1 + rnd() * 0.3, 0.15 + rnd() * 0.45, (rnd() - 0.5) * size * 0.86, rnd() * 0.12 - 0.05, (rnd() - 0.5) * size * 0.86, c[(rnd() * 5) | 0], { rx: rnd() * 0.9, ry: rnd() * 6, rz: rnd() * 0.9 }); }
+  for (let i = 0; i < size * size * 2.6; i++) { const w = 0.15 + rnd() * 0.4; k.box(w, 0.1 + rnd() * 0.3, 0.15 + rnd() * 0.45, (rnd() - 0.5) * size * 0.86, rnd() * 0.12 - 0.05, (rnd() - 0.5) * size * 0.86, c[(rnd() * 5) | 0], { surface: SURFACE.concrete, rx: rnd() * 0.9, ry: rnd() * 6, rz: rnd() * 0.9 }); }
   for (let i = 0; i < size * 1.4; i++) k.box(0.08, 0.6 + rnd() * 0.7, 0.08, (rnd() - 0.5) * size * 0.7, -0.1, (rnd() - 0.5) * size * 0.7, 0x55524c, { rx: (rnd() - 0.5) * 1.2, rz: (rnd() - 0.5) * 1.2, metal: 0.6 });
   const g = k.build({ ground: 0.3 }); cache.set(key, g); return g;
 }

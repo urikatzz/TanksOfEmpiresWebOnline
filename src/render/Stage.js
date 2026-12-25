@@ -6,11 +6,14 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { clamp } from '../core/math.js';
 import { SmoothScenePass } from './passes.js';
+import { groundTextures, skyTexture, surfaceTextures } from './TextureLibrary.js';
+import { shared } from './materials.js';
+import { BIOMES } from './biomes.js';
 
 const QUALITY = {
-  high: { ratio: 2, shadow: 3072, bloom: true, samples: 4 },
-  medium: { ratio: 1.25, shadow: 2048, bloom: true, samples: 2 },
-  low: { ratio: 1, shadow: 1024, bloom: false, samples: 0 },
+  high: { ratio: 2, shadow: 3072, bloom: true, samples: 4, occlusion: true },
+  medium: { ratio: 1.25, shadow: 2048, bloom: true, samples: 2, occlusion: true },
+  low: { ratio: 1, shadow: 1024, bloom: false, samples: 0, occlusion: false },
 };
 
 /** Final colour grade: gentle contrast, warm highlights, soft vignette. */
@@ -32,7 +35,7 @@ export class Stage {
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.92;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(32, 1, 1, 260);
-    this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.035;
+    this.sun = new THREE.DirectionalLight(0xffffff, 3); this.sun.castShadow = true; this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.035; this.sun.shadow.radius = 2.2;
     this.sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1);
     this.scene.add(this.sun, this.sun.target, this.sky);
     this.dir = new THREE.Vector3(-0.6, 0.85, 0.3).normalize();
@@ -40,18 +43,28 @@ export class Stage {
     this.setQuality('high');
   }
 
-  /** A tiny painted sky, prefiltered so metal has something to reflect. */
+  /** A tiny painted sky, prefiltered so metal has something to reflect. Used until a photographed one has loaded. */
   makeEnvironment() {
     const s = new THREE.Scene();
     s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide,
       vertexShader: 'varying vec3 p; void main(){ p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: 'varying vec3 p; void main(){ vec3 d=normalize(p); vec3 c=mix(vec3(.30,.27,.22),vec3(.95,.86,.72),smoothstep(-.25,.08,d.y)); c=mix(c,vec3(.28,.46,.75),smoothstep(.05,.8,d.y)); c+=vec3(6.,4.8,3.2)*pow(max(dot(d,normalize(vec3(-.6,.75,.3))),0.),60.); gl_FragColor=vec4(c,1.); }' })));
-    const pm = new THREE.PMREMGenerator(this.renderer); this.scene.environment = pm.fromScene(s, 0.03).texture; this.scene.environmentIntensity = 0.42; pm.dispose();
+    const pm = new THREE.PMREMGenerator(this.renderer); this.painted = pm.fromScene(s, 0.03).texture; this.scene.environment = this.painted; this.scene.environmentIntensity = 0.42; pm.dispose();
   }
+
+  /** Light from a photographed sky, turned so that its sun stands where ours does. */
+  async useSky(b) {
+    this.mood = b; const panorama = await skyTexture(b.panorama); if (!panorama || this.mood !== b) return;
+    this.skies ??= new Map(); if (!this.skies.has(b)) { const pm = new THREE.PMREMGenerator(this.renderer); this.skies.set(b, pm.fromEquirectangular(panorama).texture); pm.dispose(); }
+    this.scene.environment = this.skies.get(b); this.scene.environmentIntensity = b.ambient; this.scene.environmentRotation.set(0, Math.atan2(this.dir.x, this.dir.z) - Math.PI / 2, 0);
+  }
+  /** Settles once everything a biome is drawn with has loaded. The game never waits for it. */
+  ready(name) { const b = BIOMES[name], g = groundTextures(b.ground); return Promise.all([surfaceTextures().loaded, g.color.loaded, g.shape.loaded, this.useSky(b)]); }
 
   setMood(b) {
     this.sun.color.set(b.sun); this.sun.intensity = b.sunPower; this.sky.color.set(b.sky); this.sky.groundColor.set(b.bounce); this.sky.intensity = b.fill;
     this.dir.set(...b.sunDir).normalize(); this.scene.background = new THREE.Color(b.fog);
+    this.haze = new THREE.Color(b.haze).multiplyScalar(0.55); this.scenePass?.haze.copy(this.haze); shared.uDust.value.set(b.dust); shared.uCloudShade.value = b.clouds; this.useSky(b);
   }
 
   setQuality(name) {
@@ -61,13 +74,14 @@ export class Stage {
     for (const p of this.composer?.passes ?? []) p.dispose(); this.composer?.dispose();
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: !q.samples }); // SmoothScenePass brings its own depth
     this.composer = new EffectComposer(this.renderer, rt); this.composer.setPixelRatio(this.renderer.getPixelRatio());
-    this.composer.addPass(q.samples ? new SmoothScenePass(this.scene, this.camera, q.samples) : new RenderPass(this.scene, this.camera));
+    this.scenePass = q.samples ? new SmoothScenePass(this.scene, this.camera, q.samples, q) : null; if (this.haze) this.scenePass?.haze.copy(this.haze);
+    this.composer.addPass(this.scenePass ?? new RenderPass(this.scene, this.camera));
     if (q.bloom) { this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.34, 0.5, 1.0); this.composer.addPass(this.bloom); }
     this.composer.addPass(new OutputPass()); this.grade = new ShaderPass(Grade); this.composer.addPass(this.grade);
     if (this.w) this.resize(this.w, this.h);
   }
 
-  resize(w, h) { this.w = w; this.h = h; this.renderer.setSize(w, h, false); this.composer.setSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  resize(w, h) { this.w = w; this.h = h; this.renderer.setSize(w, h, false); this.composer.setSize(w, h); this.scenePass?.setOcclusionSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   /** Keeps the shadow frustum tight around what the camera can see, snapped to whole texels. */
   aimSun(x, z, reach) {

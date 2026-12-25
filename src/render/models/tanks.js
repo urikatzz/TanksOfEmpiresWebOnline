@@ -40,7 +40,7 @@ const MODELS = {
     t.cyl(0.17, 0.22, 0.17, 0, 0, 0, s.light, { seg: 9 }).cyl(0.09, 0.1, 0.06, -0.03, 0.17, -0.04, s.team, { seg: 9 }).box(0.16, 0.09, 0.12, 0, 0.03, -0.22, s.dark).cyl(0.008, 0.012, 0.55, -0.12, 0.14, -0.16, s.gun, { seg: 5 });
     g.box(0.13, 0.1, 0.12, 0, 0.04, 0.2, s.dark).cyl(0.022, 0.026, 0.42, -0.035, 0.09, 0.42, s.gun, { axis: 'z', seg: 7, metal: 0.6 }).cyl(0.022, 0.026, 0.42, 0.035, 0.09, 0.42, s.gun, { axis: 'z', seg: 7, metal: 0.6 });
     dress(b, s, 0.47, 0.98, 0.3);
-    return { body: b.build(), turret: t.build(), barrel: g.build(), pivot: [0, 0.46, -0.06], muzzle: [0, 0.09, 0.66], exhaust: [0.3, 0.45, -0.62] };
+    return { body: b.build(), turret: t.build({ ground: 0.02 }), barrel: g.build({ ground: 0.02 }), pivot: [0, 0.46, -0.06], muzzle: [0, 0.09, 0.66], exhaust: [0.3, 0.45, -0.62] };
   },
 
   battle(s) {
@@ -55,7 +55,7 @@ const MODELS = {
     t.box(0.6, 0.05, 0.12, 0, 0.13, -0.02, s.team, { b: 0.01 }).cyl(0.01, 0.014, 0.7, 0.2, 0.2, -0.34, s.gun, { seg: 5 });
     g.box(0.28, 0.2, 0.16, 0, 0.02, 0.36, s.dark, { tx: 0.8 }).cyl(0.045, 0.055, 0.78, 0, 0.12, 0.8, s.gun, { axis: 'z', seg: 10, metal: 0.6 }).cyl(0.07, 0.07, 0.13, 0, 0.12, 1.18, s.gun, { axis: 'z', seg: 10, metal: 0.5 });
     dress(b, s, 0.62, 1.4, 0.4);
-    return { body: b.build(), turret: t.build(), barrel: g.build(), pivot: [0, 0.6, 0], muzzle: [0, 0.12, 1.28], exhaust: [0.26, 0.55, -1] };
+    return { body: b.build(), turret: t.build({ ground: 0.02 }), barrel: g.build({ ground: 0.02 }), pivot: [0, 0.6, 0], muzzle: [0, 0.12, 1.28], exhaust: [0.26, 0.55, -1] };
   },
 
   flame(s) {
@@ -70,7 +70,7 @@ const MODELS = {
     t.cyl(0.26, 0.32, 0.22, 0, 0, 0, s.light, { seg: 8 }).cyl(0.11, 0.12, 0.07, 0, 0.21, -0.05, s.team, { seg: 8 }).cyl(0.03, 0.03, 0.34, 0.18, 0.14, -0.22, s.rust, { axis: 'z', seg: 6 });
     g.box(0.2, 0.17, 0.2, 0, 0.02, 0.3, s.dark).cyl(0.06, 0.05, 0.34, 0, 0.11, 0.54, s.gun, { axis: 'z', seg: 9, metal: 0.6 }).cyl(0.1, 0.065, 0.16, 0, 0.11, 0.76, s.gun, { axis: 'z', seg: 10, metal: 0.4 }).sphere(0.05, 0, 0.11, 0.84, 0xff8a2a, { glow: 2.2, seg: 8, seg2: 6 });
     dress(b, s, 0.62, 1.36, 0.42);
-    return { body: b.build(), turret: t.build(), barrel: g.build(), pivot: [0, 0.56, 0.2], muzzle: [0, 0.11, 0.9], exhaust: [0.4, 0.5, -0.9] };
+    return { body: b.build(), turret: t.build({ ground: 0.02 }), barrel: g.build({ ground: 0.02 }), pivot: [0, 0.56, 0.2], muzzle: [0, 0.11, 0.9], exhaust: [0.4, 0.5, -0.9] };
   },
 
   hunter(s) {
@@ -83,7 +83,7 @@ const MODELS = {
     b.box(0.3, 0.1, 0.2, 0.18, 0.76, -0.36, 0x5f6b3a).box(0.08, 0.1, 0.06, 0.18, 0.77, 0, s.glass, { metal: 0.7 });
     g.sphere(0.17, 0, 0.48, 0.5, s.dark, { scale: [1.2, 0.9, 1] }).cyl(0.05, 0.065, 1.25, 0, 0.48, 1.1, s.gun, { axis: 'z', seg: 10, metal: 0.6 }).cyl(0.085, 0.085, 0.2, 0, 0.48, 1.74, s.gun, { axis: 'z', seg: 10, metal: 0.5 }).box(0.2, 0.04, 0.05, 0, 0.46, 1.74, s.dark);
     dress(b, s, 0.66, 1.4, 0.36, true);
-    return { body: b.build(), barrel: g.build(), pivot: [0, 0, 0], muzzle: [0, 0.48, 1.9], exhaust: [0.3, 0.5, -0.95] };
+    return { body: b.build(), barrel: g.build({ ground: 0.02 }), pivot: [0, 0, 0], muzzle: [0, 0.48, 1.9], exhaust: [0.3, 0.5, -0.95] };
   },
 
   heavy(s) {
@@ -98,7 +98,7 @@ const MODELS = {
     for (const x of [-0.5, 0.5]) for (let i = 0; i < 3; i++) t.cyl(0.035, 0.035, 0.14, x * 0.82, 0.16, 0.2 + i * 0.08, s.gun, { rx: 0.8, seg: 6 });
     g.box(0.44, 0.27, 0.2, 0, 0.03, 0.5, s.dark, { tx: 0.8 }).cyl(0.075, 0.095, 1.05, 0, 0.17, 1.08, s.gun, { axis: 'z', seg: 12, metal: 0.6 }).cyl(0.115, 0.115, 0.2, 0, 0.17, 1.62, s.gun, { axis: 'z', seg: 12, metal: 0.5 }).cyl(0.105, 0.105, 0.14, 0, 0.17, 1.0, s.dark, { axis: 'z', seg: 12 });
     dress(b, s, 0.84, 1.8, 0.5);
-    return { body: b.build(), turret: t.build(), barrel: g.build(), pivot: [0, 0.74, 0.02], muzzle: [0, 0.17, 1.76], exhaust: [0.34, 1.05, -1.1] };
+    return { body: b.build(), turret: t.build({ ground: 0.02 }), barrel: g.build({ ground: 0.02 }), pivot: [0, 0.74, 0.02], muzzle: [0, 0.17, 1.76], exhaust: [0.34, 1.05, -1.1] };
   },
 
   artillery(s) {
@@ -117,7 +117,7 @@ const MODELS = {
     g.box(0.72, 0.4, 0.05, 0, 0.72, 0.2, s.light, { rx: -0.4 });
     dress(b, s, 0.68, 1.5, 0.4);
     const [my, mz] = along(1.75);
-    return { body: b.build(), barrel: g.build(), pivot: [0, 0, 0], muzzle: [0, my, mz], exhaust: [0.4, 0.55, -1] };
+    return { body: b.build(), barrel: g.build({ ground: 0.02 }), pivot: [0, 0, 0], muzzle: [0, my, mz], exhaust: [0.4, 0.55, -1] };
   },
 
   tesla(s) {
@@ -150,7 +150,7 @@ const MODELS = {
     t.box(0.5, 0.26, 0.42, -0.2, 0.45, -0.2, s.paint, { tx: 0.86, tz: 0.86 }).box(0.44, 0.09, 0.38, -0.2, 0.55, -0.16, s.glow, { glow: 0.9 }).cyl(0.17, 0.18, 0.1, 0.3, 0.45, -0.16, s.team, { seg: 12 });
     t.cyl(0.013, 0.02, 1.1, 0.4, 0.4, -0.5, s.gun, { seg: 5 }).cyl(0.013, 0.02, 0.8, -0.46, 0.4, -0.5, s.gun, { seg: 5 }).torus(0.13, 0.02, 0.3, 0.68, -0.16, s.metal, { upright: true, metal: 1 });
     for (const x of [-0.28, 0.28]) g.box(0.34, 0.3, 0.26, x, 0.06, 0.74, s.dark).cyl(0.085, 0.11, 1.35, x, 0.22, 1.48, s.gun, { axis: 'z', seg: 12, metal: 0.6 }).cyl(0.13, 0.13, 0.26, x, 0.22, 2.16, s.gun, { axis: 'z', seg: 12, metal: 0.5 }).cyl(0.125, 0.125, 0.2, x, 0.22, 1.2, s.dark, { axis: 'z', seg: 12 }).torus(0.12, 0.02, x, 0.22, 1.9, s.glow, { upright: true, glow: 1.2 });
-    return { body: b.build({ ground: 0.5 }), turret: t.build(), barrel: g.build(), pivot: [0, 0.98, 0.05], muzzle: [0, 0.22, 2.32], barrelGap: 0.28, exhaust: [0.4, 1.6, -1.3] };
+    return { body: b.build({ ground: 0.5 }), turret: t.build({ ground: 0.02 }), barrel: g.build({ ground: 0.02 }), pivot: [0, 0.98, 0.05], muzzle: [0, 0.22, 2.32], barrelGap: 0.28, exhaust: [0.4, 1.6, -1.3] };
   },
 
   hornet(s) {
@@ -164,7 +164,7 @@ const MODELS = {
     t.cyl(0.17, 0.22, 0.16, 0, 0, 0, s.light, { seg: 9 }).cyl(0.09, 0.1, 0.05, 0, 0.16, -0.04, s.team, { seg: 9 });
     g.box(0.14, 0.11, 0.12, 0, 0.03, 0.2, s.dark).cyl(0.032, 0.04, 0.5, 0, 0.085, 0.48, s.gun, { axis: 'z', seg: 8, metal: 0.6 }).cyl(0.05, 0.05, 0.09, 0, 0.085, 0.72, s.gun, { axis: 'z', seg: 8, metal: 0.5 });
     if (s.age >= 4) for (const d of [-1, 1]) b.box(0.03, 0.03, 0.8, d * 0.24, 0.45, -0.08, s.glow, { glow: 1.2, b: 0.004 });
-    return { body: b.build({ ground: 0.15 }), turret: t.build(), barrel: g.build(), rotor: rotor(s, 0.26), rotors: fans, pivot: [0, 0.47, 0], muzzle: [0, 0.085, 0.78], exhaust: [0, 0.45, -0.76] };
+    return { body: b.build({ ground: 0.15 }), turret: t.build({ ground: 0.02 }), barrel: g.build({ ground: 0.02 }), rotor: rotor(s, 0.26), rotors: fans, pivot: [0, 0.47, 0], muzzle: [0, 0.085, 0.78], exhaust: [0, 0.45, -0.76] };
   },
 
   skybreaker(s) {
@@ -182,7 +182,7 @@ const MODELS = {
     t.box(0.7, 0.28, 0.74, 0, 0, 0, s.light, { tx: 0.78, tz: 0.8, b: 0.05 }).box(0.72, 0.07, 0.12, 0, 0.08, 0, s.team, { b: 0.01 }).cyl(0.13, 0.14, 0.08, -0.12, 0.28, -0.08, s.team, { seg: 11 }).box(0.16, 0.07, 0.18, 0.14, 0.28, 0.02, s.glass, { metal: 0.6 });
     for (const x of [-0.17, 0.17]) g.box(0.2, 0.17, 0.16, x, 0.04, 0.4, s.dark).cyl(0.055, 0.07, 0.66, x, 0.125, 0.76, s.gun, { axis: 'z', seg: 10, metal: 0.6 }).cyl(0.085, 0.085, 0.15, x, 0.125, 1.08, s.gun, { axis: 'z', seg: 10, metal: 0.5 });
     if (s.age >= 4) for (const d of [-1, 1]) b.box(0.03, 0.03, 1.4, d * 0.45, 0.72, -0.1, s.glow, { glow: 1.2, b: 0.004 });
-    return resize({ body: b.build({ ground: 0.2 }), turret: t.build(), barrel: g.build(), rotor: rotor(s, 0.45), rotors: fans, pivot: [0, 0.8, 0.12], muzzle: [0, 0.125, 1.18], barrelGap: 0.17, exhaust: [0, 0.9, -1.25] }, 0.8);
+    return resize({ body: b.build({ ground: 0.2 }), turret: t.build({ ground: 0.02 }), barrel: g.build({ ground: 0.02 }), rotor: rotor(s, 0.45), rotors: fans, pivot: [0, 0.8, 0.12], muzzle: [0, 0.125, 1.18], barrelGap: 0.17, exhaust: [0, 0.9, -1.25] }, 0.8);
   },
 };
 

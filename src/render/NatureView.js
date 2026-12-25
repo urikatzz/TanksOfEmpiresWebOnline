@@ -1,26 +1,42 @@
 import * as THREE from 'three';
 import { GROUND, WATER_LEVEL } from '../core/MapGenerator.js';
 import { Rng } from '../core/math.js';
-import { FOG_GLSL, NOISE_GLSL, bindShared } from './materials.js';
-import { oreModel, rockModel, treeModels, tuftModel, ventModel } from './models/nature.js';
+import { CLOUD_GLSL, CLOUD_LIGHTS, FOG_GLSL, NOISE_GLSL, bindShared } from './materials.js';
+import { leafTexture, treeModels } from './models/foliage.js';
+import { oreModel, rockModel, tuftModel, ventModel } from './models/nature.js';
+import { groundTextures } from './TextureLibrary.js';
 
-/** Material for plants and rocks: vertex colours, optional wind, fog of war. */
-function natureMaterial({ sway = 0, metal = false } = {}) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: sway > 1 ? THREE.DoubleSide : THREE.FrontSide });
+/**
+ * Material for plants and rocks: vertex colours, optional wind, fog of war. `leaves` cuts cards out
+ * of the leaf picture, `stone` lays the biome's own rock texture (a set from groundTextures) over the model.
+ */
+function natureMaterial({ sway = 0, stone = null, leaves = false, snow = 0 } = {}) {
+  const grass = sway > 1, m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: grass || leaves ? THREE.DoubleSide : THREE.FrontSide, ...(leaves ? { map: leafTexture(), alphaTest: 0.42 } : {}) });
   m.onBeforeCompile = (s) => {
-    bindShared(s);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform float uTime; attribute vec4 aFx; varying vec3 vW; varying float vM;')
+    bindShared(s, stone ? { uGround: { value: stone.color.texture }, uShape: { value: stone.shape.texture }, uGroundOn: { get value() { return stone.color.ready.value * stone.shape.ready.value; } } } : {});
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform float uTime; attribute vec4 aFx; varying vec3 vW; varying vec3 vWN; varying float vM;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vM=aFx.y; vec3 io=(instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
+        vM=aFx.y; vec3 io=(instanceMatrix*vec4(0.,0.,0.,1.)).xyz; vWN=mat3(instanceMatrix)*normal;
         float sw=${sway.toFixed(2)}*max(0.,position.y)*max(0.,position.y); transformed.x+=sin(uTime*1.7+io.x*.6+io.z*.35)*sw*.028; transformed.z+=cos(uTime*1.3+io.z*.7)*sw*.02;`)
       .replace('#include <project_vertex>', '#include <project_vertex>\n vW=(instanceMatrix*vec4(transformed,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n varying vec3 vW; varying float vM; ${NOISE_GLSL}${FOG_GLSL}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb*=.8+.4*vnoise(vW.xz*3.+vW.y*4.);')
-      .replace('#include <metalnessmap_fragment>', metal ? '#include <metalnessmap_fragment>\n metalnessFactor=vM; roughnessFactor=mix(.92,.28,vM);' : '#include <metalnessmap_fragment>')
-      .replace('#include <normal_fragment_begin>', sway > 1 ? '#include <normal_fragment_begin>\n normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);' : '#include <normal_fragment_begin>') // grass is lit like the ground it grows on
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vW; varying vec3 vWN; varying float vM; ${stone ? 'uniform highp sampler2DArray uGround, uShape; uniform float uGroundOn; vec3 bump_=vec3(0.);' : ''} ${NOISE_GLSL}${FOG_GLSL}${CLOUD_GLSL}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb*=${leaves ? '1.7+.8*vnoise(vW.xz*.9)' : '.8+.4*vnoise(vW.xz*3.+vW.y*4.)'};
+        ${stone ? `if(uGroundOn>.5&&vM<.5){
+          vec3 n=normalize(vWN), a=pow(abs(n),vec3(4.)), q=vW*.42; a/=a.x+a.y+a.z; float sx=n.x<0.?-1.:1., sz=n.z<0.?-1.:1.; vec2 ux=vec2(-sx*q.z,-q.y), uz=vec2(sz*q.x,-q.y);
+          vec3 c=a.x*texture(uGround,vec3(ux,3.)).rgb+a.y*texture(uGround,vec3(q.xz,3.)).rgb+a.z*texture(uGround,vec3(uz,3.)).rgb, hx=texture(uShape,vec3(ux,3.)).rgb, hy=texture(uShape,vec3(q.xz,3.)).rgb, hz=texture(uShape,vec3(uz,3.)).rgb; vec2 bx=hx.rg*2.-1., by=hy.rg*2.-1., bz=hz.rg*2.-1.;
+          bump_=a.x*vec3(0.,bx.y,-sx*bx.x)+a.y*vec3(by.x,0.,-by.y)+a.z*vec3(sz*bz.x,bz.y,0.); float h=dot(a,vec3(hx.b,hy.b,hz.b));
+          float own=dot(diffuseColor.rgb,vec3(.33)); diffuseColor.rgb=c*mix(1.,own*4.,.35)*(.55+.6*h); }` : ''}
+        ${snow ? `diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.79,.85),${snow.toFixed(2)}*smoothstep(.45,.85,normalize(vWN).y+(vnoise(vW.xz*5.+vW.y*3.)-.5)*.5)*(1.-vM));` : ''}`)
+      .replace('#include <metalnessmap_fragment>', stone ? '#include <metalnessmap_fragment>\n metalnessFactor=vM; roughnessFactor=mix(.9,.3,vM);' : '#include <metalnessmap_fragment>')
+      // Grass is lit like the ground it grows on, leaves like the round crown they belong to, whichever side is seen.
+      .replace('#include <normal_fragment_begin>', grass ? '#include <normal_fragment_begin>\n normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);' : leaves ? '#include <normal_fragment_begin>\n normal=normalize(vNormal);' : '#include <normal_fragment_begin>')
+      .replace('#include <normal_fragment_maps>', stone ? '#include <normal_fragment_maps>\n normal=normalize(normal+mat3(viewMatrix)*bump_*1.3);' : '#include <normal_fragment_maps>')
+      .replace('#include <lights_fragment_begin>', CLOUD_LIGHTS)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.rgb=fogOfWar(gl_FragColor.rgb,vW);');
   };
-  m.customProgramCacheKey = () => `nature${sway}${metal}`;
+  m.customProgramCacheKey = () => `nature${sway}${!!stone}${leaves}${snow}`;
   return m;
 }
 
@@ -31,12 +47,12 @@ export class NatureView {
     this.o = new THREE.Object3D();
     const rng = new Rng(world.map.seed + 5), by = { tree: [], ore: [], vent: [] };
     for (const n of world.nodes) by[n.type].push(n);
-    const treeMat = natureMaterial({ sway: 1 }), rockMat = natureMaterial({ metal: true }), models = treeModels(biomeName);
+    const treeMat = natureMaterial({ sway: 1, leaves: true }), rockMat = natureMaterial({ stone: groundTextures(biome.ground), snow: biome.ice ? 0.85 : 0 }), models = treeModels(biomeName);
     const sorted = models.map(() => []);
     for (const n of by.tree) sorted[(rng.next() ** 1.4 * models.length) | 0].push(n);
     models.forEach((g, i) => this.scatter(g, treeMat, sorted[i], () => ({ s: rng.range(0.92, 1.38), j: 0.24, lean: 0.07 }), rng));
     this.scatter(oreModel(biomeName), rockMat, by.ore, () => ({ s: rng.range(1.05, 1.4), j: 0.1, lean: 0.1 }), rng);
-    this.scatter(ventModel(), rockMat, by.vent, () => ({ s: 1, j: 0, lean: 0 }), rng);
+    this.scatter(ventModel(), natureMaterial({ stone: groundTextures(biome.ground) }), by.vent, () => ({ s: 1, j: 0, lean: 0 }), rng);
     this.boulders(world.map, biome, rockMat, rng);
     this.grass(world.map, biome, rng);
     for (const v of by.vent) this.flatten(v.cx, v.cz, v.size);

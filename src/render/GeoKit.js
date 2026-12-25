@@ -1,6 +1,11 @@
 import * as THREE from 'three';
+import { STUFF } from './palette.js';
+import { SURFACE } from './TextureLibrary.js';
 
 const _c = new THREE.Color(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+
+/** Vertices chamferBox makes for each half of a box: three sides, then the bevels and corners between them. */
+const EDGE_STRIDE = 18 + 2 * (18 + 6);
 
 /** A box with chamfered edges. Those thin bevels catch the light and sell the "machined" look. */
 function chamferBox(w, h, d, b, tx = 1, tz = 1, sz = 0) {
@@ -38,23 +43,30 @@ function chamferBox(w, h, d, b, tx = 1, tz = 1, sz = 0) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(tris, 3));
   geo.computeVertexNormals();
+  // Each side is two triangles; the rest are the bevels, where paint wears off.
+  const edge = new Float32Array(tris.length / 3).fill(1);
+  for (let s = 0; s < 2; s++) edge.fill(0, s * EDGE_STRIDE, s * EDGE_STRIDE + 18);
+  geo.setAttribute('edge', new THREE.BufferAttribute(edge, 1));
   return geo;
 }
 
 /**
  * Builds one merged, vertex-coloured geometry out of simple solids.
- * Common options: rx, ry, rz, glow, metal, scale. For solids standing on the ground, y is the base.
+ * Common options: rx, ry, rz, glow, metal, scale, surface (a SURFACE layer). `surfaces` maps colours
+ * to surfaces for parts that do not name one; anything else is painted steel. For solids standing on the ground, y is the base.
  */
 export class GeoKit {
-  constructor() { this.parts = []; }
+  constructor(surfaces = STUFF) { this.parts = []; this.surfaces = surfaces; }
 
   add(geo, color, x = 0, y = 0, z = 0, o = {}) {
     if (geo.index) geo = geo.toNonIndexed();
     if (o.flat) geo.computeVertexNormals();
+    // An extruded shape's bevels are the faces that look neither straight sideways nor straight along the outline.
+    if (o.bevelled) geo.setAttribute('edge', new THREE.Float32BufferAttribute(Array.from({ length: geo.attributes.normal.count }, (_, i) => { const x = Math.abs(geo.attributes.normal.getX(i)); return x > 0.12 && x < 0.95 ? 1 : 0; }), 1));
     _e.set(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0);
     const s = o.scale ?? 1;
     geo.applyMatrix4(_m.compose(_p.set(x, y, z), _q.setFromEuler(_e), Array.isArray(s) ? _s.set(...s) : _s.setScalar(s)));
-    this.parts.push({ geo, color: _c.set(color).clone(), glow: o.glow ?? 0, metal: o.metal ?? 0, side: o.side ?? 0, dist: o.dist ?? null, ao: o.ao ?? 1 });
+    this.parts.push({ geo, color: _c.set(color).clone(), glow: o.glow ?? 0, metal: o.metal ?? 0, side: o.side ?? 0, dist: o.dist ?? null, ao: o.ao ?? 1, surface: o.surface ?? this.surfaces.get(color) ?? SURFACE.paint });
     return this;
   }
 
@@ -73,7 +85,7 @@ export class GeoKit {
   prism(profile, w, x, y, z, color, o = {}) {
     const g = new THREE.ExtrudeGeometry(new THREE.Shape(profile.map(([a, b]) => new THREE.Vector2(-a, b))), { depth: w, bevelEnabled: true, bevelSize: o.b ?? 0.025, bevelThickness: o.b ?? 0.025, bevelSegments: 1, curveSegments: 1 });
     g.translate(0, 0, -w / 2); g.rotateY(Math.PI / 2);
-    return this.add(g, color, x, y, z, { ...o, flat: true });
+    return this.add(g, color, x, y, z, { ...o, flat: true, bevelled: true });
   }
   /** Half-pipe roof along z. */
   vault(r, len, x, y, z, color, o = {}) {
@@ -106,7 +118,7 @@ export class GeoKit {
     // Flip the tread if it came out facing inwards.
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
     const N = g.attributes.normal, P = g.attributes.position; for (let i = 0; i < P.count; i += 3) if (N.getX(i) * P.getX(i) + N.getY(i) * (P.getY(i) - r) + N.getZ(i) * P.getZ(i) < 0) { const t = [P.getX(i), P.getY(i), P.getZ(i)], d = dist[i]; P.setXYZ(i, P.getX(i + 1), P.getY(i + 1), P.getZ(i + 1)); P.setXYZ(i + 1, ...t); dist[i] = dist[i + 1]; dist[i + 1] = d; }
-    g.computeVertexNormals(); this.add(g, tyre, x, y, z, { side, dist });
+    g.computeVertexNormals(); this.add(g, tyre, x, y, z, { side, dist, surface: SURFACE.rough });
     this.cyl(r * 0.24, r * 0.24, w * 1.15, x, y + r, z, hub, { axis: 'x', seg: 8, metal: 0.8 });
     for (let i = 0; i < 3; i++) this.box(w * 0.3, r * 1.36, r * 0.1, x, y + r * 0.32, z, hub, { rx: 0, metal: 0.7, b: 0.004 }).parts.at(-1).geo.translate(0, -(y + r), -z).rotateX((i * Math.PI) / 3).translate(0, y + r, z);
     return this;
@@ -131,36 +143,37 @@ for (const s of [-1, 1]) { const o = (s * w) / 2, A = [o, ya, za], B = [o, yb, z
         acc += seg;
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-      this.add(g, belt, side * x, y, z, { side, dist, metal: 0.25 });
+      this.add(g, belt, side * x, y, z, { side, dist, metal: 0.25, surface: SURFACE.rough });
       for (let i = 0; i < wheels; i++) {
         const wz = z - half * 0.92 + (i / (wheels - 1)) * half * 1.84, wr = Math.min(r * 0.74, (half * 1.84) / (wheels - 1) * 0.52);
-        this.cyl(wr, wr, 0.05, side * (x + w / 2 + 0.01), y + r * 0.82, wz, wheel, { axis: 'x', seg: 12 });
+        this.cyl(wr, wr, 0.05, side * (x + w / 2 + 0.01), y + r * 0.82, wz, wheel, { axis: 'x', seg: 12, surface: SURFACE.rough });
         this.cyl(wr * 0.45, wr * 0.45, 0.07, side * (x + w / 2 + 0.015), y + r * 0.82, wz, hub, { axis: 'x', seg: 8, metal: 0.6 });
       }
     }
     return this;
   }
 
-  /** Merges everything. `ground` darkens vertices near the base as a cheap contact shadow. */
+  /** Merges everything. Below `ground`, vertices get darker as a cheap contact shadow, and muddier. */
   build({ ground = 0.35 } = {}) {
     let n = 0;
     for (const p of this.parts) n += p.geo.attributes.position.count;
-    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), fx = new Float32Array(n * 4);
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), fx = new Float32Array(n * 4), mat = new Float32Array(n * 3);
     let o = 0;
     for (const p of this.parts) {
-      const P = p.geo.attributes.position, N = p.geo.attributes.normal;
+      const P = p.geo.attributes.position, N = p.geo.attributes.normal, E = p.geo.attributes.edge;
       for (let i = 0; i < P.count; i++, o++) {
         const y = P.getY(i), shade = p.glow ? 1 : 1 - 0.42 * Math.max(0, 1 - Math.max(0, y) / ground);
         pos[o * 3] = P.getX(i); pos[o * 3 + 1] = y; pos[o * 3 + 2] = P.getZ(i);
         nor[o * 3] = N.getX(i); nor[o * 3 + 1] = N.getY(i); nor[o * 3 + 2] = N.getZ(i);
         col[o * 3] = p.color.r * shade; col[o * 3 + 1] = p.color.g * shade; col[o * 3 + 2] = p.color.b * shade;
         fx[o * 4] = p.glow; fx[o * 4 + 1] = p.metal; fx[o * 4 + 2] = p.dist ? p.dist[i] : 0; fx[o * 4 + 3] = p.side;
+        mat[o * 3] = p.surface; mat[o * 3 + 1] = E ? E.getX(i) : 0; mat[o * 3 + 2] = Math.max(0, 1 - Math.max(0, y) / (ground * 1.5));
       }
       p.geo.dispose();
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aFx', new THREE.BufferAttribute(fx, 4));
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aFx', new THREE.BufferAttribute(fx, 4)); g.setAttribute('aMat', new THREE.BufferAttribute(mat, 3));
     g.computeBoundingSphere(); g.computeBoundingBox();
     this.parts = [];
     return g;

@@ -1,9 +1,45 @@
 import * as THREE from 'three';
 import { ROCK, WATER_LEVEL } from '../core/MapGenerator.js';
 import { Noise, Rng, smooth } from '../core/math.js';
-import { FOG_GLSL, NOISE_GLSL, bindShared } from './materials.js';
+import { CLOUD_GLSL, CLOUD_LIGHTS, FOG_GLSL, NOISE_GLSL, bindShared } from './materials.js';
+import { groundTextures } from './TextureLibrary.js';
 
 const PAD = 44; // scenery beyond the playable edge
+
+/**
+ * Real ground, laid over the painted one once its textures are here. Every pixel weighs up to five
+ * layers, and only those that show are looked up. Where two meet, the higher one wins, so stones
+ * stick out of the grass instead of fading into it. Cliffs are textured from their sides as well.
+ */
+const GROUND_GLSL = /* glsl */`
+uniform highp sampler2DArray uGround, uShape; uniform float uGroundOn;
+struct Soil { vec3 c; vec3 n; float h; };
+void lay(inout Soil s, inout float top, float layer, float w, vec2 uv, vec2 dx, vec2 dy, vec3 U, vec3 V){
+  vec3 q=textureGrad(uShape,vec3(uv,layer),dx,dy).rgb; float h=w+q.b*.55, k=clamp((h-top)/.22+.5,0.,1.);
+  s.c=mix(s.c,textureGrad(uGround,vec3(uv,layer),dx,dy).rgb,k); vec2 b=q.rg*2.-1.; s.n=mix(s.n,U*b.x+V*b.y,k); s.h=mix(s.h,q.b,k); top=max(top,h);
+}
+const mat2 TURN=mat2(.809,.588,-.588,.809);
+Soil soilAt(vec3 p, vec3 N, float second, float dirt, float rock, float shore, float patches){
+  Soil s=Soil(vec3(.2),vec3(0.),.5); float top=-1.; vec2 uv=p.xz*.15, dx=dFdx(uv), dy=dFdy(uv); vec3 px=dFdx(p)*.17, py=dFdy(p)*.17;
+  const vec3 X=vec3(1.,0.,0.), Z=vec3(0.,0.,-1.);
+  if(rock<.97){
+    float a=1.-second; vec2 tu=TURN*uv*.61+.37; vec3 TX=vec3(TURN[0][0],0.,TURN[1][0]), TZ=-vec3(TURN[0][1],0.,TURN[1][1]);
+    // The same picture again, turned and larger, in alternating patches: hides that it repeats.
+    if(a>.02){ float t0=smoothstep(.66,.46,patches), t1=smoothstep(.34,.54,patches); if(t0>0.) lay(s,top,0.,a*t0,uv,dx,dy,X,Z); if(t1>0.) lay(s,top,0.,a*t1,tu,TURN*dx*.61,TURN*dy*.61,TX,TZ); }
+    if(second>.02) lay(s,top,1.,second,uv*.83+.21,dx*.83,dy*.83,X,Z);
+    if(dirt>.02) lay(s,top,2.,dirt*1.5-.15,uv*.9+.53,dx*.9,dy*.9,X,Z);
+    if(shore>.02) lay(s,top,4.,shore*1.6-.15,tu*1.5,TURN*dx*.915,TURN*dy*.915,TX,TZ);
+  }
+  if(rock>.02){
+    vec3 a=pow(abs(N),vec3(5.)); a/=a.x+a.y+a.z; vec3 q=p*.17; float w=rock*1.7-.15, sx=N.x<0.?-1.:1., sz=N.z<0.?-1.:1.; Soil r=Soil(vec3(0.),vec3(0.),0.);
+    for(int i=0;i<3;i++){ if(a[i]<.06) continue; vec2 ruv,rx,ry; vec3 U,V;
+      if(i==0){ ruv=vec2(-sx*q.z,-q.y); rx=vec2(-sx*px.z,-px.y); ry=vec2(-sx*py.z,-py.y); U=vec3(0.,0.,-sx); V=vec3(0.,1.,0.); } else if(i==1){ ruv=q.xz; rx=px.xz; ry=py.xz; U=X; V=Z; } else { ruv=vec2(sz*q.x,-q.y); rx=vec2(sz*px.x,-px.y); ry=vec2(sz*py.x,-py.y); U=vec3(sz,0.,0.); V=vec3(0.,1.,0.); }
+      vec3 g=textureGrad(uShape,vec3(ruv,3.),rx,ry).rgb; vec2 b=g.rg*2.-1.; r.c+=a[i]*textureGrad(uGround,vec3(ruv,3.),rx,ry).rgb; r.n+=a[i]*(U*b.x+V*b.y); r.h+=a[i]*g.b; }
+    float h=w+r.h*.55, k=clamp((h-top)/.22+.5,0.,1.); s.c=mix(s.c,r.c,k); s.n=mix(s.n,r.n*1.5,k); s.h=mix(s.h,r.h,k);
+  }
+  return s;
+}
+`;
 
 /** Ground and water meshes. Colour is mixed per pixel from noise, height, slope and marks. */
 export class TerrainView {
@@ -41,15 +77,15 @@ export class TerrainView {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aInfo', new THREE.BufferAttribute(info, 2)); g.setIndex(idx);
 
-    const c = (k) => ({ value: new THREE.Color(biome[k]) });
+    const c = (k) => ({ value: new THREE.Color(biome[k]) }), soil = groundTextures(biome.ground);
     const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
     m.onBeforeCompile = (s) => {
-      bindShared(s, { uMarks: { value: marks.texture }, uA: c('groundA'), uB: c('groundB'), uC: c('groundC'), uDirt: c('dirt'), uShore: c('shore'), uRockA: c('rockA'), uRockB: c('rockB'), uBed: c('bed'), uGrid: this.uGrid, uWater: { value: WATER_LEVEL }, uSnow: { value: biome.ice } });
+      bindShared(s, { uMarks: { value: marks.texture }, uA: c('groundA'), uB: c('groundB'), uC: c('groundC'), uDirt: c('dirt'), uShore: c('shore'), uRockA: c('rockA'), uRockB: c('rockB'), uBed: c('bed'), uGrid: this.uGrid, uWater: { value: WATER_LEVEL }, uSnow: { value: biome.ice }, uGround: { value: soil.color.texture }, uShape: { value: soil.shape.texture }, uGroundOn: { get value() { return soil.color.ready.value * soil.shape.ready.value; } } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n attribute vec2 aInfo; varying vec2 vInfo; varying vec3 vW; varying vec3 vN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n vInfo=aInfo; vW=position; vN=normal;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec2 vInfo; varying vec3 vW; varying vec3 vN; uniform sampler2D uMarks; uniform vec3 uA,uB,uC,uDirt,uShore,uRockA,uRockB,uBed; uniform vec4 uGrid; uniform float uWater,uSnow; float wet_=0.;
-        ${NOISE_GLSL}${FOG_GLSL}`)
+        varying vec2 vInfo; varying vec3 vW; varying vec3 vN; uniform sampler2D uMarks; uniform vec3 uA,uB,uC,uDirt,uShore,uRockA,uRockB,uBed; uniform vec4 uGrid; uniform float uWater,uSnow; float wet_=0.; vec3 bump_=vec3(0.); float rough_=.95;
+        ${NOISE_GLSL}${FOG_GLSL}${CLOUD_GLSL}${GROUND_GLSL}`)
         .replace('#include <color_fragment>', `
         vec2 p=vW.xz; float big=fbm2(p*.055), mid=fbm2(p*.23+9.), fine=vnoise(p*2.3), grit=vnoise(p*8.5);
         vec3 g=mix(uC,uA,smoothstep(.28,.5,big*.55+mid*.45)); g=mix(g,uB,smoothstep(.5,.72,mid*.6+big*.4));
@@ -66,12 +102,23 @@ export class TerrainView {
         float strata=.5+.5*sin(vW.y*7.+mid*7.); vec3 rock=mix(uRockB,uRockA,strata*.55+fine*.45)*(.82+.32*grit);
         rock=mix(rock,uB,uSnow*smoothstep(.72,.9,vN.y)*.85);
         g=mix(g,rock,rk);
+        if(uGroundOn>.5){
+          float second=clamp(smoothstep(.45,.7,mid*.6+big*.4)*.8+vInfo.y*.35,0.,1.), dirt=clamp(max(smoothstep(.6,.74,fbm2(p*.16+31.))*.75,mk.g*(.7+.5*mid)),0.,1.), shore=smoothstep(uWater+.5,uWater+.08,hh);
+          Soil s=soilAt(vW,normalize(vN),second,dirt,rk,shore,vnoise(p*.13+3.));
+          g=s.c*(.72+.56*big)*mix(vec3(1.),vec3(1.06,1.,.9),smoothstep(.35,.7,mid)*.6)*(.62+.5*smoothstep(0.,.55,s.h)); bump_=s.n; rough_=.98-.16*s.h;
+          g*=1.-.42*vInfo.y*(1.-uSnow*.6);
+          g=mix(g,uB*.95,rk*uSnow*smoothstep(.72,.9,vN.y+(s.h-.5)*.3)*.85);
+          g=mix(g,uBed*(.45+.8*s.h),smoothstep(uWater+.02,uWater-.4,vW.y)*.75);
+          bump_*=1.-.5*mk.r;
+        }
         g*=1.-mk.r*mix(.62,.5,uSnow);
         wet_=smoothstep(uWater+.16,uWater+.02,vW.y);
         g*=1.-.3*wet_;
         if(uGrid.w>0.){ vec2 q=abs(fract(p)-.5); float ln=smoothstep(.455,.49,max(q.x,q.y)); float fall=smoothstep(uGrid.z,uGrid.z*.3,distance(p,uGrid.xy)); g=mix(g,vec3(1.,.97,.86),ln*fall*uGrid.w*.55); }
         diffuseColor.rgb=g;`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.35,wet_*.8);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(rough_,.35,wet_*.8);')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n normal=normalize(normal+mat3(viewMatrix)*bump_*1.15);')
+        .replace('#include <lights_fragment_begin>', CLOUD_LIGHTS)
         .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.rgb=fogOfWar(gl_FragColor.rgb,vW);');
     };
     this.ground = new THREE.Mesh(g, m);
@@ -91,19 +138,24 @@ export class TerrainView {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aDepth', new THREE.Float32BufferAttribute(depth, 1)); g.setIndex(idx);
     const c = (k) => ({ value: new THREE.Color(biome[k]) });
-    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uShallow: c('waterShallow'), uDeep: c('waterDeep'), uFoam: c('foam'), uIce: { value: biome.ice }, uSun: { value: new THREE.Vector3(...biome.sunDir).normalize() }, uSunCol: c('sun') },
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uShallow: c('waterShallow'), uDeep: c('waterDeep'), uFoam: c('foam'), uIce: { value: biome.ice }, uSun: { value: new THREE.Vector3(...biome.sunDir).normalize() }, uSunCol: c('sun'), uSky: c('sky') },
       vertexShader: 'attribute float aDepth; varying float vD; varying vec3 vW; void main(){ vD=aDepth; vW=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `varying float vD; varying vec3 vW; uniform vec3 uShallow,uDeep,uFoam,uSun,uSunCol; uniform float uIce; ${NOISE_GLSL}${FOG_GLSL}
-        float wave(vec2 p){ return vnoise(p*1.1+vec2(uTime*.35,uTime*.2))*.6+vnoise(p*2.7-vec2(uTime*.5,-uTime*.3))*.4; }
-        void main(){ vec2 p=vW.xz; float e=.18; float w0=wave(p); vec3 n=normalize(vec3(w0-wave(p+vec2(e,0.)),.62,w0-wave(p+vec2(0.,e))));
-          vec3 v=normalize(cameraPosition-vW); float d=clamp(vD,0.,2.);
-          vec3 col=mix(uShallow,uDeep,smoothstep(.05,1.1,d+w0*.16-.08));
-          float fres=pow(1.-max(dot(n,v),0.),4.); col=mix(col,vec3(.72,.84,.93),fres*.5);
-          float sp=pow(max(dot(reflect(-uSun,n),v),0.),90.); col+=uSunCol*sp*.8; col+=.07*(w0-.5);
-          float edge=d+vnoise(p*3.+uTime*.3)*.12; float foam=smoothstep(.2,.09,edge)+.7*smoothstep(.03,0.,abs(edge-.34-.06*sin(uTime*1.1+p.x*.6+p.y*.4)));
-          col=mix(col,uFoam,clamp(foam,0.,1.)*.72);
-          float a=mix(.5,.94,smoothstep(0.,.75,d)); a=max(a,clamp(foam,0.,1.)*.8)*smoothstep(-.02,.05,vD);
-          if(uIce>.5){ float f=fbm2(p*.2+4.); vec2 cell=p*.55; float cr=abs(vnoise(cell*1.7)-.5); float sheet=smoothstep(.44,.5,f)*smoothstep(.015,.05,cr); vec3 ice=mix(vec3(.72,.86,.93),vec3(.95,.98,1.),vnoise(p*2.)); col=mix(col,ice,sheet*.92); a=max(a,sheet*.96*smoothstep(-.02,.05,vD)); }
+      fragmentShader: `varying float vD; varying vec3 vW; uniform vec3 uShallow,uDeep,uFoam,uSun,uSunCol,uSky; uniform float uIce; ${NOISE_GLSL}${FOG_GLSL}${CLOUD_GLSL}
+        float wave(vec2 p){ return vnoise(p*1.3+vec2(uTime*.35,uTime*.2))*.5+vnoise(p*3.1-vec2(uTime*.5,-uTime*.3))*.3+vnoise(p*7.3+vec2(-uTime*.7,uTime*.6))*.2; }
+        void main(){ vec2 p=vW.xz; float e=.09; float w0=wave(p); vec3 n=normalize(vec3(w0-wave(p+vec2(e,0.)),.34,w0-wave(p+vec2(0.,e)))), big=normalize(n+vec3(0.,1.2,0.));
+          vec3 v=normalize(cameraPosition-vW), r=reflect(-v,n); float d=clamp(vD,0.,2.), sun=cloudShade(p);
+          // Light is lost on its way down and back, red first, so the water darkens and turns green-blue with depth.
+          vec3 col=mix(uShallow,uDeep,1.-exp(-d*2.6))*(.55+.45*sun);
+          float fres=.02+.98*pow(1.-max(dot(big,v),0.),5.); vec3 sky=mix(uSky*1.15,uSky*vec3(.55,.68,.9),smoothstep(0.,.8,r.y))*(.8+.5*texture2D(uCloudMap,p*.004+r.xz*.12).r);
+          col+=sky*(fres*1.6+.035); float hot=max(dot(r,uSun),0.); col+=uSunCol*(pow(hot,700.)*.7+pow(hot,70.)*.12)*sun;
+          // Broken foam where it runs out on the shore.
+          float lace=vnoise(p*9.+uTime*.4)*.6+vnoise(p*21.-uTime*.3)*.4, wash=.05*sin(uTime*.9+p.x*.7+p.y*.5); float foam=smoothstep(.17+wash,.02,d)*smoothstep(.34,.66,lace);
+          col=mix(col,uFoam*(.4+.4*sun),foam*.6);
+          float a=mix(.35,.97,1.-exp(-d*3.4)); a=max(a,foam*.6)*smoothstep(-.02,.05,vD);
+          if(uIce>.5){ // Old ice: clouded, dusted with snow, crossed by fine cracks.
+            float f=fbm2(p*.2+4.), sheet=smoothstep(.43,.47,f+(vnoise(p*3.)-.5)*.05); vec2 q=p+vec2(vnoise(p*1.1),vnoise(p*1.1+9.))*1.4; float c1=abs(vnoise(q*.55+3.)-.5), c2=abs(vnoise(q*1.5+17.)-.5), crack=max(smoothstep(.012,.0,c1),smoothstep(.012,.0,c2)*.6);
+            float dust=smoothstep(.42,.68,fbm2(p*.45+20.)+(vnoise(p*6.)-.5)*.2); vec3 ice=mix(vec3(.17,.29,.35),vec3(.36,.47,.52),vnoise(p*1.4)); ice=mix(ice,vec3(.62,.7,.74),crack*.7); ice=mix(ice,vec3(.74,.79,.84),dust*.92)*(.5+.5*sun);
+            float gl=pow(max(dot(reflect(-v,normalize(n+vec3(0.,5.,0.))),uSun),0.),200.)*(1.-dust); ice+=uSunCol*gl*1.2+uSky*.1*(1.-dust); float rim=smoothstep(.0,.5,sheet)*smoothstep(1.,.5,sheet); col=mix(col,ice+rim*.12,sheet); a=max(a,sheet*smoothstep(-.02,.05,vD)); }
           gl_FragColor=vec4(fogOfWar(col,vW),a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

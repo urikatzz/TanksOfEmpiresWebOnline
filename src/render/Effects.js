@@ -123,7 +123,7 @@ export class Effects {
   explosion(x, z, k = 1, lift = 0.4) {
     const y = this.map.heightAt(x, z) + lift * k;
     this.puff(this.fire, x, y, z, { life: 0.16, s0: 1.3 * k, s1: 2.3 * k, c0: [4.5, 3, 1.3], a: 0.8 });
-    this.puff(this.fire, x, this.map.heightAt(x, z) + 0.2, z, { life: 0.4, s0: 0.4 * k, s1: 2.6 * k, c0: [2.2, 1.4, 0.7], a: 0.55, shape: 99, spin: 0 });
+    this.puff(this.fire, x, this.map.heightAt(x, z) + 0.2, z, { life: 0.22, s0: 0.5 * k, s1: 2.6 * k, c0: [0.8, 0.62, 0.42], a: 0.16, shape: 99, spin: 0 });
     for (let i = 0; i < this.n(12); i++) { const a = Math.random() * 6.28, s = R(0.3, 2.2) * k; this.puff(this.fire, x + Math.cos(a) * 0.2 * k, y + R(0, 0.3) * k, z + Math.sin(a) * 0.2 * k, { delay: R(0, 0.08), life: R(0.3, 0.7), s0: 0.45 * k, s1: 0.85 * k, c0: FIRE, c1: EMBER, a: 0.95, vx: Math.cos(a) * s, vy: R(0.8, 3) * k, vz: Math.sin(a) * s, drag: 2.6, fade: 1.6 }); }
     for (let i = 0; i < this.n(12); i++) { const a = Math.random() * 6.28, s = R(0.2, 1.7) * k; this.puff(this.smoke, x, y + 0.2 * k, z, { delay: R(0.05, 0.3), life: R(1.2, 2.8), s0: 0.4 * k, s1: 1.5 * k, c0: SMOKE, c1: [0.2, 0.19, 0.18], a: 0.62, vx: Math.cos(a) * s + 0.2, vy: R(0.8, 2.3) * k, vz: Math.sin(a) * s, drag: 1.3, fadeIn: 0.12 }); }
     this.sparks(x, y, z, 16 * k, HOT, 6.5); this.chunks(x, y, z, 9 * k); this.marks.scorch(x, z, 1.15 * k);

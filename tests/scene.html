@@ -1,0 +1,31 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Scene</title>
+<style>body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script>
+<canvas id="gl"></canvas>
+<script type="module">
+// Dev page: the same battle and camera every time, for comparing pictures and frame cost, e.g.
+// scene.html?map=mesa&time=420&at=fight&zoom=30&quality=high&races=legion,reapers
+import { Bot } from '../src/ai/Bot.js';
+import { RACES, TICK } from '../src/core/config.js';
+import { World } from '../src/core/World.js';
+import { BattleView } from '../src/render/BattleView.js';
+import { Stage } from '../src/render/Stage.js';
+let seed = 7; Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; // effects must repeat too
+const q = new URLSearchParams(location.search), get = (k, d) => q.get(k) ?? d, all = Object.keys(RACES), races = get('races', `${all[0]},${all[0]}`).split(',');
+const stage = new Stage(document.getElementById('gl')); stage.setQuality(get('quality', 'high')); stage.resize(innerWidth, innerHeight);
+const world = new World({ seed: +get('seed', 11), mapId: get('map', 'valley'), players: [{ name: 'A', color: get('color', 'blue'), race: races[0] }, { name: 'B', color: 'red', race: races[1] }] });
+const bots = [new Bot(world, 0, 'hard'), new Bot(world, 1, 'hard')], tick = () => { world.step(); for (const b of bots) b.update(TICK); };
+let hot = null; world.events.on('fire', ({ shooter: s }) => { hot = { x: s.x, z: s.z }; });
+while (world.time < +get('time', 300) && world.victory.winner === null) tick();
+const view = new BattleView(stage, world, 0, { fog: false }), base = world.map.bases[0], at = get('at', 'base');
+const [x, z] = at === 'base' ? [base.x, base.z] : at === 'fight' ? [hot?.x ?? base.x, hot?.z ?? base.z] : at.split(',').map(Number);
+view.rig.cut(x, z); view.rig.d = view.rig.gd = +get('zoom', 30);
+const frame = () => { tick(); view.rig.shake = 0; view.update(1, TICK, TICK); };
+await stage.ready?.(world.map.def.biome); // pictures need the textures, the game does not wait for them
+for (let i = 0; i < 40; i++) frame();
+const gl = stage.renderer.getContext(), px = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+/** Milliseconds for drawing one still picture, with the graphics card made to finish each time. */
+window.measure = (n = 80) => { const t = []; for (let i = 0; i < n; i++) { sync(); const a = performance.now(); stage.render(0); sync(); t.push(performance.now() - a); } t.sort((a, b) => a - b); return +t[n >> 1].toFixed(2); };
+window.info = () => ({ units: world.units.length, calls: stage.renderer.info.render.calls, error: gl.getError() });
+window.view = view; window.stage = stage; window.world = world; document.title = 'ready';
+</script>

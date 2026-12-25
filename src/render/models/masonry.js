@@ -3,7 +3,7 @@ import { GeoKit } from '../GeoKit.js';
 /** Pieces that buildings of every race are put together from. */
 
 /** Starts an animated sub-part, see buildings.js. */
-export const part = (moving, anim, pos, speed = 1) => { const kit = new GeoKit(); moving.push({ kit, pos, anim, speed }); return kit; };
+export const part = (moving, anim, pos, speed = 1) => { const kit = new GeoKit(moving.surfaces); moving.push({ kit, pos, anim, speed }); return kit; };
 
 /** Rows of lit windows on one or two faces of a block. */
 export function windows(k, s, { x = 0, y, z = 0, w, d, n, size = 0.2, h = 0.22, faces = 'fb' }) {

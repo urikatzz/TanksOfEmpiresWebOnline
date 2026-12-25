@@ -93,7 +93,7 @@ export class BattleView {
       const tx = p.tx, tz = p.tz, ty = p.high ?? this.world.map.heightAt(tx, tz) + 0.45, [fx, fy, fz] = p.from, x = fx + (tx - fx) * t, z = fz + (tz - fz) * t;
       if (!this.visibleAt(x, z)) continue;
       const arc = p.kind === 'arc' ? Math.hypot(tx - fx, tz - fz) * 0.34 : 0, h = (q) => fy + (ty - fy) * q + arc * 4 * q * (1 - q), b = Math.max(0, t - (p.kind === 'arc' ? 0.05 : 0.6 / Math.max(1, Math.hypot(tx - fx, tz - fz)) * 1.5));
-      const w = Math.min(0.13, 0.035 + p.def.damage * 0.0011);
+      const w = Math.min(0.08, 0.022 + p.def.damage * 0.0007);
       this.fx.beams.draw(fx + (tx - fx) * b, h(b), fz + (tz - fz) * b, x, h(t), z, w, [5, 3, 1.1], 1);
       if (p.kind === 'arc' && Math.random() < 0.5) this.fx.puff(this.fx.smoke, x, h(t), z, { life: 0.8, s0: 0.08, s1: 0.3, c0: [0.5, 0.5, 0.5], a: 0.35 });
     }

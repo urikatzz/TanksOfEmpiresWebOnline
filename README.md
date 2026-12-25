@@ -105,6 +105,10 @@ src/app/     wiring: game loop, input, selection
 - Pathfinding requests are queued. Unreachable goals are detected from connected-region labels, so a sealed-off target does not trigger a full search.
 - Graphics quality drops automatically when the frame rate does.
 - In big fights the graphics card is the limit, not the simulation. Tanks and effects outside the picture are not drawn, smoke reads its noise from a small texture, and only the scene itself is multisampled (`render/passes.js`), never the full-screen steps after it.
+- **Models stay procedural; textures give them their surface.** `GeoKit` marks each part with a surface (painted steel, concrete, planks, corrugated iron, rough) and with its bare edges, and `createArmyMaterial` lays the texture on along the model's own axes, then adds rust, chipped paint, dust and mud. Models need no texture coordinates.
+- The ground blends five texture layers per biome, named in `render/biomes.js`. Textures load in the background: until they arrive, or if they cannot be loaded, everything keeps a plain painted look.
+- High and medium quality add ambient occlusion (`render/AmbientOcclusion.js`) and haze; low leaves both out.
+- `tests/scene.html?map=mesa&time=520&at=fight&zoom=26&quality=high` draws the same battle from the same camera every time. Call `measure()` in the console for the cost of a frame in milliseconds.
 - `tests/gallery.html?age=4&color=red` shows every model side by side.
 
 ## Hosting
@@ -113,7 +117,7 @@ GitHub Pages serves the `main` branch as it is, so a push to `main` updates the 
 
 ## License
 
-[MIT](LICENSE). Three.js, in `vendor/`, is also MIT and keeps its own notice in `vendor/THREE-LICENSE`.
+[MIT](LICENSE). Three.js, in `vendor/`, is also MIT and keeps its own notice in `vendor/THREE-LICENSE`. Textures and skies in `assets/` are CC0, see `assets/CREDITS.md`.
 
 ## Gameplay
 

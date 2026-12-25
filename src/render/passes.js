@@ -1,23 +1,48 @@
 import * as THREE from 'three';
-import { CopyShader } from 'three/addons/shaders/CopyShader.js';
 import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { AmbientOcclusion } from './AmbientOcclusion.js';
 
 /**
  * Draws the scene with smooth edges into a target of its own and hands on a plain copy. Only the
  * scene has edges to smooth: if the composer's own buffers were multisampled, every later
  * full-screen step would pay for it too, which cost more than drawing two hundred tanks.
+ *
+ * The copy is also where what depends on distance is added: ambient occlusion, and haze lying in
+ * the low ground.
  */
 export class SmoothScenePass extends Pass {
-  constructor(scene, camera, samples) {
-    super(); this.needsSwap = false; this.inner = new RenderPass(scene, camera);
-    this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples });
-    this.quad = new FullScreenQuad(new THREE.ShaderMaterial({ ...CopyShader, uniforms: { tDiffuse: { value: this.target.texture }, opacity: { value: 1 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending }));
+  constructor(scene, camera, samples, { occlusion = false } = {}) {
+    super(); this.needsSwap = false; this.camera = camera; this.inner = new RenderPass(scene, camera);
+    this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(4, 4) });
+    this.occlusion = occlusion ? new AmbientOcclusion(camera) : null;
+    this.haze = new THREE.Color(0xffffff);
+    this.quad = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, defines: occlusion ? { OCCLUSION: '' } : {},
+      uniforms: { tMap: { value: this.target.texture }, tDepth: { value: this.target.depthTexture }, tDark: { value: this.occlusion?.texture ?? null }, uHaze: { value: this.haze }, uUnproject: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uAhead: { value: new THREE.Vector3() } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,1.,1.); }',
+      fragmentShader: `varying vec2 vUv; uniform sampler2D tMap, tDark; uniform highp sampler2D tDepth; uniform vec3 uHaze, uEye; uniform mat4 uUnproject;
+        uniform vec3 uAhead;
+        #ifdef OCCLUSION
+          // The shade is coarser than the picture. Of the four nearest values, lean on those from the same distance, or outlines get teeth.
+          float darkAt(vec2 uv, float z){ vec2 n=vec2(textureSize(tDark,0)), q=uv*n-.5, f=fract(q); ivec2 b=ivec2(floor(q)), m=ivec2(n)-1; float s=0., t=0.;
+            for(int i=0;i<4;i++){ ivec2 o=ivec2(i&1,i>>1); vec2 d=texelFetch(tDark,clamp(b+o,ivec2(0),m),0).rg; vec2 k=mix(1.-f,f,vec2(o)); float x=(k.x*k.y+.001)/(.02+abs(d.g-z)); s+=d.r*x; t+=x; } return s/t; }
+        #endif
+        void main(){ vec3 c=texture2D(tMap,vUv).rgb;
+          vec4 w=uUnproject*vec4(vec3(vUv,texture2D(tDepth,vUv).r)*2.-1.,1.); w.xyz/=w.w; float far=length(w.xyz-uEye);
+          #ifdef OCCLUSION
+            // Bright spots are lit by the sun or burn themselves, and lose little when the sky is hidden.
+            float a=darkAt(vUv,dot(w.xyz-uEye,uAhead)), l=dot(c,vec3(.3,.59,.11)); a=pow(a,1.35); c*=mix(a,1.,smoothstep(.35,2.2,l)*.75);
+          #endif
+          float air=1.-exp(-far*.0016-far*.0022*exp(-max(w.y,-1.)*.9)); c=mix(c,uHaze,air*(.35+.65*smoothstep(0.,.12,dot(c,vec3(.33)))));
+          gl_FragColor=vec4(c,1.); }` }));
   }
   setSize(w, h) { this.target.setSize(w, h); }
+  /** Occlusion is soft, so on dense screens it is worked out at the size of a plain one. */
+  setOcclusionSize(w, h) { this.occlusion?.setSize(w, h); }
   render(renderer, writeBuffer, readBuffer, dt, masked) {
-    this.inner.render(renderer, null, this.target, dt, masked);
+    this.inner.render(renderer, null, this.target, dt, masked); this.occlusion?.render(renderer, this.target.depthTexture);
+    const u = this.quad.material.uniforms, c = this.camera; u.uUnproject.value.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse); u.uEye.value.setFromMatrixPosition(c.matrixWorld); c.getWorldDirection(u.uAhead.value);
     renderer.setRenderTarget(readBuffer); this.quad.render(renderer);
   }
-  dispose() { this.target.dispose(); this.quad.material.dispose(); this.quad.dispose(); }
+  dispose() { this.target.depthTexture.dispose(); this.target.dispose(); this.occlusion?.dispose(); this.quad.material.dispose(); this.quad.dispose(); }
 }
