@@ -2,22 +2,27 @@ import { clamp } from '../core/math.js';
 import { March } from './March.js';
 import { Score } from './Score.js';
 import { Soundtrack } from './Soundtrack.js';
+import { Theme } from './Theme.js';
 import { Volumes } from './Volumes.js';
 
 /** Synthesised sound: every shot, blast and fanfare is built from noise and oscillators. Only the music may be recorded. */
 export class Sound {
-  constructor(volumes = new Volumes()) { this.volumes = volumes; this.ctx = null; this.muted = false; this.last = {}; this.ear = () => ({ gain: 1, pan: 0 }); }
+  constructor(volumes = new Volumes()) { this.volumes = volumes; this.place = 'menu'; this.ctx = null; this.muted = false; this.last = {}; this.ear = () => ({ gain: 1, pan: 0 }); }
 
   /** Browsers only allow audio after a click, so this is called from the first one. */
   unlock() {
-    if (this.ctx) { this.ctx.resume?.(); return; }
+    if (this.ctx) { this.ctx.resume?.(); if (this.place === 'menu') this.music.theme.start(); return; }
     const C = window.AudioContext ?? window.webkitAudioContext; if (!C) return;
     const c = this.ctx = new C(); this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.6;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 6; this.master.connect(comp).connect(c.destination);
     const n = c.sampleRate * 2, b = this.noise = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     const bus = (kind) => { const g = c.createGain(); g.gain.value = this.volumes.gain(kind); g.connect(this.master); return g; }; this.buses = { effects: bus('effects'), music: bus('music') };
-    this.music = new Soundtrack(new March(this, 2), Score.load(c, this.buses.music)); // the delay lets a quick download skip the march
+    this.field = c.createGain(); this.field.gain.value = 0; this.field.connect(this.buses.music); const field = (v) => this.field.gain.setTargetAtTime(v, c.currentTime, 0.5);
+    this.music = new Soundtrack(new March(this, 2), Score.load(c, this.field), new Theme(c, this.buses.music), field, this.place); // the delay lets a quick download skip the march
+    document.addEventListener('visibilitychange', () => this.music.theme.hush(document.hidden));
   }
+  /** Where the player is, 'menu' or 'battle': each has its own music. */
+  enter(place) { if (place === this.place) return; this.place = place; this.music?.enter(place); }
   setMuted(m) { this.muted = m; if (this.ctx) this.master.gain.linearRampToValueAtTime(m ? 0 : 0.6, this.ctx.currentTime + 0.1); }
 
   /** `kind` is 'effects' or 'music', `v` runs from 0 to 1. */
