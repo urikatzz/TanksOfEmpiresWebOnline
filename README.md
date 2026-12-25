@@ -1,4 +1,4 @@
-# Tanks of Empires
+# Tanks Empires
 
 A real-time strategy game for the browser: you against the bot, 2 against 2 with a bot ally, or online with friends. Harvest, build a base, advance through four ages and flatten the enemy Command HQ. Lead the tanks of the Iron Legion or the bikes of the Road Reapers.
 
