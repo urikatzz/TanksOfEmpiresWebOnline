@@ -1,7 +1,7 @@
 import { clamp } from './math.js';
 import { hypot } from './dmath.js';
 
-const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1], COST = [1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2];
 
 /** Tile occupancy plus A* over it. Terrain never changes; occupants (trees, ore, buildings) do. */
 export class NavGrid {
@@ -10,6 +10,8 @@ export class NavGrid {
     this.terrain = terrainBlocked;
     this.occupant = new Int32Array(size * size); // entity id, 0 = free
     const n = size * size;
+    /** 1 where a tile is free: terrain and occupant in one look, as this is asked thousands of times a tick. */
+    this.open = Uint8Array.from(terrainBlocked, (t) => (t ? 0 : 1));
     this.g = new Float32Array(n);
     this.from = new Int32Array(n);
     this.stamp = new Int32Array(n);
@@ -17,31 +19,30 @@ export class NavGrid {
     this.search = 0;
     this.heap = new Heap(n);
     this.queue = [];
-    this.region = new Int32Array(n);
+    this.region = new Int32Array(n); this.stack = new Int32Array(n);
     this.dirty = true;
   }
 
   inside(cx, cz) { return cx >= 0 && cz >= 0 && cx < this.size && cz < this.size; }
-  free(cx, cz) { return this.inside(cx, cz) && !this.terrain[cz * this.size + cx] && !this.occupant[cz * this.size + cx]; }
+  free(cx, cz) { return cx >= 0 && cz >= 0 && cx < this.size && cz < this.size && this.open[cz * this.size + cx] === 1; }
   freeAt(x, z) { return this.free(Math.floor(x), Math.floor(z)); }
   occupantAt(cx, cz) { return this.inside(cx, cz) ? this.occupant[cz * this.size + cx] : 0; }
 
   /** Labels connected open ground, so "can I get there?" is a lookup instead of a search. */
   relabel() {
     this.dirty = false;
-    const S = this.size, reg = this.region, stack = [];
+    const S = this.size, { region: reg, open, stack } = this, last = S * (S - 1);
     reg.fill(0);
     let label = 0;
     for (let i = 0; i < reg.length; i++) {
-      if (reg[i] || this.terrain[i] || this.occupant[i]) continue;
-      reg[i] = ++label; stack.push(i);
-      while (stack.length) {
-        const c = stack.pop(), x = c % S;
-        const visit = (n) => { if (!reg[n] && !this.terrain[n] && !this.occupant[n]) { reg[n] = label; stack.push(n); } };
-        if (x > 0) visit(c - 1);
-        if (x < S - 1) visit(c + 1);
-        if (c >= S) visit(c - S);
-        if (c < S * (S - 1)) visit(c + S);
+      if (reg[i] || !open[i]) continue;
+      reg[i] = ++label; let top = 0; stack[top++] = i; // each tile is put on the stack once at most
+      while (top) {
+        const c = stack[--top], x = c % S;
+        if (x > 0 && !reg[c - 1] && open[c - 1]) { reg[c - 1] = label; stack[top++] = c - 1; }
+        if (x < S - 1 && !reg[c + 1] && open[c + 1]) { reg[c + 1] = label; stack[top++] = c + 1; }
+        if (c >= S && !reg[c - S] && open[c - S]) { reg[c - S] = label; stack[top++] = c - S; }
+        if (c < last && !reg[c + S] && open[c + S]) { reg[c + S] = label; stack[top++] = c + S; }
       }
     }
   }
@@ -65,9 +66,10 @@ export class NavGrid {
     return false;
   }
 
+  occupy(i, id) { this.occupant[i] = id; this.open[i] = this.terrain[i] || id ? 0 : 1; }
   fill(cx, cz, size, id) {
     this.dirty = true;
-    for (let z = cz; z < cz + size; z++) for (let x = cx; x < cx + size; x++) if (this.inside(x, z)) this.occupant[z * this.size + x] = id;
+    for (let z = cz; z < cz + size; z++) for (let x = cx; x < cx + size; x++) if (this.inside(x, z)) this.occupy(z * this.size + x, id);
   }
 
   /** Closest free tile centre to a point, searching outward in rings. */
@@ -115,31 +117,33 @@ export class NavGrid {
       return dx > dz ? dx + 0.4142 * dz : dz + 0.4142 * dx;
     };
     if (!this.touches(this.regionAt(x, z), goal)) limit = Math.min(limit, 1200); // cannot be reached: just get closer
-    const run = ++this.search, start = sz * S + sx, heap = this.heap;
+    const { open, g, from, stamp, closed } = this, run = ++this.search, start = sz * S + sx, heap = this.heap;
     heap.clear();
-    this.g[start] = 0; this.from[start] = -1; this.stamp[start] = run;
+    g[start] = 0; from[start] = -1; stamp[start] = run;
     heap.push(start, h(sx, sz));
     let best = start, bestH = h(sx, sz), found = -1;
     while (heap.length && limit-- > 0) {
       const cur = heap.pop();
-      if (this.closed[cur] === run) continue;
-      this.closed[cur] = run;
+      if (closed[cur] === run) continue;
+      closed[cur] = run;
       const cx = cur % S, cz = (cur / S) | 0, hh = h(cx, cz);
       if (hh < bestH) { bestH = hh; best = cur; }
       if (hh === 0) { found = cur; break; }
-      for (const [dx, dz, cost] of DIRS) {
-        const nx = cx + dx, nz = cz + dz;
-        if (!this.free(nx, nz)) continue;
-        if (dx && dz && (!this.free(cx + dx, cz) || !this.free(cx, cz + dz))) continue;
-        const ni = nz * S + nx, ng = this.g[cur] + cost;
-        if (this.stamp[ni] === run && ng >= this.g[ni]) continue;
-        this.stamp[ni] = run; this.g[ni] = ng; this.from[ni] = cur;
+      const here = g[cur];
+      for (let k = 0; k < 8; k++) {
+        const nx = cx + DX[k], nz = cz + DZ[k];
+        if (nx < 0 || nz < 0 || nx >= S || nz >= S) continue;
+        const ni = nz * S + nx;
+        if (!open[ni] || (k > 3 && (!open[cz * S + nx] || !open[nz * S + cx]))) continue; // no cutting corners
+        const ng = here + COST[k];
+        if (stamp[ni] === run && ng >= g[ni]) continue;
+        stamp[ni] = run; g[ni] = ng; from[ni] = cur;
         heap.push(ni, ng + h(nx, nz) * 1.001);
       }
     }
     const end = found >= 0 ? found : best;
     const cells = [];
-    for (let c = end; c !== -1; c = this.from[c]) cells.push({ x: (c % S) + 0.5, z: ((c / S) | 0) + 0.5 });
+    for (let c = end; c !== -1; c = from[c]) cells.push({ x: (c % S) + 0.5, z: ((c / S) | 0) + 0.5 });
     cells.reverse();
     return { points: this.pull(x, z, cells), reached: found >= 0 };
   }

@@ -50,7 +50,7 @@ shared.uCloudMap.value = cloudTexture();
 
 /** Sunlight left at a place after the clouds drifting overhead have taken their share. */
 export const CLOUD_GLSL = /* glsl */`
-uniform sampler2D uCloudMap; uniform float uCloudShade; uniform vec4 uFlash[${FLASHES}]; uniform vec3 uFlashTint[${FLASHES}];
+uniform float uCloudShade; uniform vec4 uFlash[${FLASHES}]; uniform vec3 uFlashTint[${FLASHES}];
 float cloudShade(vec2 p){ vec2 q=p*.0021+vec2(uTime*.0011,uTime*.0006); float n=texture2D(uCloudMap,q).r; return 1.-uCloudShade*smoothstep(.5,.66,n); }
 `;
 /** Rings where raindrops hit standing water, as a slope. */
@@ -66,21 +66,26 @@ export const CLOUD_LIGHTS = `#include <lights_fragment_begin>
       reflectedLight.directDiffuse+=BRDF_Lambert(material.diffuseContribution)*uFlashTint[i]*p_*max(dot(wn_,d_)/sqrt(q_+.01)*.8+.2,0.)*smoothstep(140.,40.,q_)/(1.+q_*.55); } } }`;
 
 export const FOG_GLSL = /* glsl */`
-uniform sampler2D uFog; uniform float uFogOn; uniform float uMap; uniform vec3 uFogTint; uniform float uTime;
+uniform sampler2D uCloudMap; uniform sampler2D uFog; uniform float uFogOn; uniform float uMap; uniform vec3 uFogTint; uniform float uTime;
+// True where nobody has been: whatever stands there, fogOfWar shows only fog.
+bool unseen(vec3 w){ return uFogOn>.5&&texture2D(uFog,w.xz/uMap).r<=.02; }
 vec3 fogOfWar(vec3 c, vec3 w){
   vec2 uv=w.xz/uMap;
   float f=mix(1.,texture2D(uFog,uv).r,uFogOn);
   vec2 o=max(max(-uv,uv-1.),0.)*uMap;
   float out_=smoothstep(0.,26.,length(o));
+  if(f>=.98&&out_<=0.) return c; // in plain sight, as most of the picture is
   float lum=dot(c,vec3(.3,.59,.11));
   vec3 memory=mix(vec3(lum),c,.4)*vec3(.40,.44,.47);
-  float drift=fbm2(w.xz*.07+uTime*.018)*.7+fbm2(w.xz*.21-uTime*.03)*.3;
+  float drift=texture2D(uCloudMap,(w.xz*.07+uTime*.018)/${CLOUD_SPAN.toFixed(1)}).r*.7+texture2D(uCloudMap,(w.xz*.21-uTime*.03)/${CLOUD_SPAN.toFixed(1)}).r*.3;
   vec3 cloud=uFogTint*(.45+1.1*drift);
   vec3 r=mix(cloud,memory,smoothstep(.02,.48,f));
   r=mix(r,c,smoothstep(.55,.98,f));
   return mix(r,uFogTint*(.5+.7*drift),out_*.92);
 }
 `;
+/** Goes where a material has settled whether a pixel exists at all: spares unseen land its textures and lights. Needs `vW`. */
+export const SKIP_UNSEEN = 'if(unseen(vW)){ gl_FragColor=vec4(fogOfWar(vec3(0.),vW),1.); return; }\n';
 
 export function bindShared(shader, extra = {}) { Object.assign(shader.uniforms, shared, extra); }
 
@@ -126,7 +131,7 @@ export function createArmyMaterial({ clip = false, hurt = false } = {}) {
         ${hurt ? 'float vnoise3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 z=vec2(37.,17.)*i.z; vec2 a=i.xy+z, b=a+vec2(37.,17.); return mix(mix(mix(hash12(a),hash12(a+vec2(1,0)),f.x),mix(hash12(a+vec2(0,1)),hash12(a+vec2(1,1)),f.x),f.y),mix(mix(hash12(b),hash12(b+vec2(1,0)),f.x),mix(hash12(b+vec2(0,1)),hash12(b+vec2(1,1)),f.x),f.y),f.z); }' : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${clip ? 'if(vL.y>uClip) discard;' : ''}
-        float grime=vnoise(vL.xz*5.+vL.y*3.7)*.55+vnoise(vL.zy*13.+vL.x*9.)*.45;
+        ${SKIP_UNSEEN}        float grime=vnoise(vL.xz*5.+vL.y*3.7)*.55+vnoise(vL.zy*13.+vL.x*9.)*.45;
         diffuseColor.rgb*=.86+.26*grime; if(vFx.w>1.5) diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.33))),diffuseColor.rgb,.8)*.8; // sun-bleached flags
         // Lay the surface on along the axis this face looks along most. Slopes come first, before the jump between axes.
         int surf=int(vMat.x+.5); vec3 dLx=dFdx(vL), dLy=dFdy(vL), an=abs(vO), sg=vec3(vO.x<0.?-1.:1.,vO.y<0.?-1.:1.,vO.z<0.?-1.:1.); vec2 suv,sdx,sdy; vec3 tU,tV;

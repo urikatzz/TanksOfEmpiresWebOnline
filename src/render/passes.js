@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { AmbientOcclusion } from './AmbientOcclusion.js';
 import { SunShafts } from './SunShafts.js';
 
@@ -20,9 +21,9 @@ const BROKEN_GLSL = 'bool broken(vec3 c){ return any(equal(floatBitsToUint(c)&uv
  * the low ground, and beams of sunlight.
  */
 export class SmoothScenePass extends Pass {
-  constructor(scene, camera, samples, { occlusion = false, shafts = 0, sun = null } = {}) {
+  constructor(scene, camera, samples, { occlusion = false, shafts = 0, sun = null, format = { type: THREE.HalfFloatType } } = {}) {
     super(); this.needsSwap = false; this.camera = camera; this.inner = new RenderPass(scene, camera);
-    this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(4, 4) });
+    this.target = new THREE.WebGLRenderTarget(4, 4, { ...format, samples, depthTexture: new THREE.DepthTexture(4, 4) });
     this.occlusion = occlusion ? new AmbientOcclusion(camera) : null;
     this.shafts = shafts ? new SunShafts(camera, sun, shafts) : null;
     this.haze = new THREE.Color(0xffffff); this.thick = { value: 1 };
@@ -56,6 +57,8 @@ export class SmoothScenePass extends Pass {
           gl_FragColor=vec4(broken(c)?plain:c,1.); }` }));
   }
   setSize(w, h) { this.target.setSize(w, h); }
+  /** What has to be compiled before the first picture. */
+  get materials() { return [this.quad.material, ...(this.occlusion?.materials ?? []), ...(this.shafts ? [this.shafts.material] : [])]; }
   /** Occlusion and beams are soft, so on dense screens they are worked out at the size of a plain one. */
   setSoftSize(w, h) { this.occlusion?.setSize(w, h); this.shafts?.setSize(w, h); }
   render(renderer, writeBuffer, readBuffer, dt, masked) {
@@ -65,4 +68,41 @@ export class SmoothScenePass extends Pass {
     renderer.setRenderTarget(readBuffer); this.quad.render(renderer);
   }
   dispose() { this.target.depthTexture.dispose(); this.target.dispose(); this.occlusion?.dispose(); this.shafts?.dispose(); this.quad.material.dispose(); this.quad.dispose(); }
+}
+
+/** Works out the glow around bright things and keeps it in `glow`, for FinalPass to add. */
+export class GlowPass extends UnrealBloomPass {
+  constructor(strength, radius, threshold, format) {
+    super(new THREE.Vector2(4, 4), strength, radius, threshold); this.blendMaterial.visible = false; // or it would be laid over the whole picture in a step of its own
+    for (const t of [this.renderTargetBright, ...this.renderTargetsHorizontal, ...this.renderTargetsVertical]) Object.assign(t.texture, format);
+  }
+  get materials() { return [this.materialHighPassFilter, ...this.separableBlurMaterials, this.compositeMaterial]; }
+  get glow() { return this.renderTargetsHorizontal[0].texture; }
+}
+
+/**
+ * The last step: glow, tone mapping, screen colours and the colour grade (gentle contrast, warm
+ * highlights, soft vignette) in one go. Each full-screen step more would read and write every pixel again.
+ */
+export class FinalPass extends Pass {
+  constructor(glow = null) {
+    super(); this.needsSwap = false;
+    this.uniforms = { tDiffuse: { value: null }, tGlow: { value: glow }, toneMappingExposure: { value: 1 }, uHurt: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) } };
+    this.quad = new FullScreenQuad(new THREE.RawShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: this.uniforms, defines: glow ? { GLOW: '' } : {},
+      vertexShader: 'precision highp float; attribute vec3 position; attribute vec2 uv; varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,1.,1.); }',
+      fragmentShader: `precision highp float; uniform sampler2D tDiffuse, tGlow; uniform float uHurt; uniform vec3 uTint; varying vec2 vUv;
+        #include <tonemapping_pars_fragment>
+        #include <colorspace_pars_fragment>
+        void main(){ vec3 c=texture2D(tDiffuse,vUv).rgb;
+          #ifdef GLOW
+            c+=texture2D(tGlow,vUv).rgb;
+          #endif
+          c=sRGBTransferOETF(vec4(ACESFilmicToneMapping(c),1.)).rgb; float l=dot(c,vec3(.3,.59,.11));
+          c=mix(vec3(l),c,1.1); c=mix(c,c*c*(3.-2.*c),.22); c*=mix(vec3(.96,.99,1.04),vec3(1.03,1.,.96),smoothstep(.15,.8,l))*uTint;
+          vec2 q=vUv-.5; float v=smoothstep(.95,.35,length(q*vec2(1.05,1.15))); c*=mix(.76,1.,v); c=mix(c,vec3(.75,.1,.05),uHurt*(1.-v)*.5);
+          gl_FragColor=vec4(c,1.); }` }));
+  }
+  get materials() { return [this.quad.material]; }
+  render(renderer, writeBuffer, readBuffer) { this.uniforms.tDiffuse.value = readBuffer.texture; this.uniforms.toneMappingExposure.value = renderer.toneMappingExposure; renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer); this.quad.render(renderer); }
+  dispose() { this.quad.material.dispose(); this.quad.dispose(); }
 }

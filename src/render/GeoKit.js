@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { STUFF } from './palette.js';
 import { SURFACE } from './TextureLibrary.js';
+import { weld } from './weld.js';
 
-const _c = new THREE.Color(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+const _c = new THREE.Color(), _m = new THREE.Matrix4(), _n = new THREE.Matrix3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 
 /** Vertices chamferBox makes for each half of a box: three sides, then the bevels and corners between them. */
 const EDGE_STRIDE = 18 + 2 * (18 + 6);
@@ -50,8 +51,33 @@ function chamferBox(w, h, d, b, tx = 1, tz = 1, sz = 0) {
   return geo;
 }
 
-/** How many vertices to draw of a model: all of it, or without its small parts. */
+/** Solids that have been made before, ready to be placed. Every wheel has a dozen of the same bolts, and every age the same wheels. */
+const solids = new Map(), MOST_SOLIDS = 800;
+
+/** Turns a geometry into what the kit works with: position, normal and, where they matter, edge and dist, each corner stored once. */
+function prepare(geo, { flat, bevelled, dist }) {
+  geo.deleteAttribute('uv'); if (geo.index) geo = geo.toNonIndexed();
+  if (flat) geo.computeVertexNormals();
+  // An extruded shape's bevels are the faces that look neither straight sideways nor straight along the outline.
+  if (bevelled) { const N = geo.attributes.normal; geo.setAttribute('edge', new THREE.Float32BufferAttribute(Array.from({ length: N.count }, (_, i) => { const x = Math.abs(N.getX(i)); return x > 0.12 && x < 0.95 ? 1 : 0; }), 1)); }
+  if (dist) geo.setAttribute('dist', new THREE.Float32BufferAttribute(dist, 1));
+  return weld(geo);
+}
+
+/** A copy of a prepared geometry, moved by a matrix that does not distort perspective. */
+function moved({ attributes: { position, normal }, index }, matrix) {
+  const P = position.array, N = normal.array, p = new Float32Array(P.length), n = new Float32Array(P.length), e = matrix.elements, f = _n.getNormalMatrix(matrix).elements;
+  for (let i = 0; i < P.length; i += 3) {
+    let x = P[i], y = P[i + 1], z = P[i + 2]; p[i] = e[0] * x + e[4] * y + e[8] * z + e[12]; p[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; p[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    x = N[i]; y = N[i + 1]; z = N[i + 2]; const a = f[0] * x + f[3] * y + f[6] * z, b = f[1] * x + f[4] * y + f[7] * z, c = f[2] * x + f[5] * y + f[8] * z, k = 1 / (Math.sqrt(a * a + b * b + c * c) || 1); n[i] = a * k; n[i + 1] = b * k; n[i + 2] = c * k;
+  }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(p, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(n, 3)); geo.setIndex(index); return geo;
+}
+
+/** How many corners to draw of a model: all of it, or without its small parts. */
 export function showDetail(mesh, on) { const { all, coarse } = mesh.geometry.userData; if (all) mesh.geometry.setDrawRange(0, on ? all : coarse || all); }
+/** Uploads only the first `n` entries of an attribute that is rewritten every frame. */
+export function send(attribute, n) { attribute.clearUpdateRanges(); attribute.addUpdateRange(0, n * attribute.itemSize); attribute.needsUpdate = true; }
 /** Shadows never need the small parts. */
 export function lightShadow(mesh) { let was = Infinity; mesh.onBeforeShadow = () => { was = mesh.geometry.drawRange.count; showDetail(mesh, false); }; mesh.onAfterShadow = () => mesh.geometry.setDrawRange(0, was); }
 
@@ -66,33 +92,37 @@ export class GeoKit {
   /** Whatever `draw` adds is small: it comes last in the geometry, so shadows and distant views can stop before it. */
   fine(draw) { const was = this.small; this.small = true; draw(this); this.small = was; return this; }
 
-  add(geo, color, x = 0, y = 0, z = 0, o = {}) {
-    if (geo.index) geo = geo.toNonIndexed();
-    if (o.flat) geo.computeVertexNormals();
-    // An extruded shape's bevels are the faces that look neither straight sideways nor straight along the outline.
-    if (o.bevelled) geo.setAttribute('edge', new THREE.Float32BufferAttribute(Array.from({ length: geo.attributes.normal.count }, (_, i) => { const x = Math.abs(geo.attributes.normal.getX(i)); return x > 0.12 && x < 0.95 ? 1 : 0; }), 1));
-    _e.set(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0);
-    const s = o.scale ?? 1;
-    geo.applyMatrix4(_m.compose(_p.set(x, y, z), _q.setFromEuler(_e), Array.isArray(s) ? _s.set(...s) : _s.setScalar(s)));
-    this.parts.push({ geo, color: _c.set(color).clone(), glow: o.glow ?? 0, metal: o.metal ?? 0, side: o.side ?? 0, dist: o.dist ?? null, ao: o.ao ?? 1, fine: this.small, surface: o.surface ?? this.surfaces.get(color) ?? SURFACE.paint });
+  /** Adds a geometry made for this one place. */
+  add(geo, color, x = 0, y = 0, z = 0, o = {}) { return this.place(prepare(geo, o), color, x, y, z, o); }
+  /** Adds a solid that tanks and buildings are full of, such as a bolt or a wheel's disc. It is made once per `key`. */
+  solid(key, make, color, x, y, z, o) {
+    if (o.dist || o.bevelled) return this.add(make(), color, x, y, z, o);
+    if (o.flat) key += 'f'; let geo = solids.get(key);
+    if (!geo) { if (solids.size >= MOST_SOLIDS) solids.clear(); solids.set(key, geo = prepare(make(), o)); }
+    return this.place(geo, color, x, y, z, o);
+  }
+  place(source, color, x, y, z, o) {
+    _e.set(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0); const s = o.scale ?? 1, { edge, dist } = source.attributes;
+    const geo = moved(source, _m.compose(_p.set(x, y, z), _q.setFromEuler(_e), Array.isArray(s) ? _s.set(...s) : _s.setScalar(s)));
+    this.parts.push({ geo, edge: edge?.array ?? null, color: _c.set(color).clone(), glow: o.glow ?? 0, metal: o.metal ?? 0, side: o.side ?? 0, dist: dist?.array ?? null, ao: o.ao ?? 1, fine: this.small, surface: o.surface ?? this.surfaces.get(color) ?? SURFACE.paint });
     return this;
   }
 
-  box(w, h, d, x, y, z, color, o = {}) { return this.add(chamferBox(w, h, d, o.b ?? Math.min(0.045, Math.min(w, h, d) * 0.22), o.tx, o.tz, o.sz), color, x, y + h / 2, z, o); }
+  box(w, h, d, x, y, z, color, o = {}) { const b = o.b ?? Math.min(0.045, Math.min(w, h, d) * 0.22); return this.solid(`box${w},${h},${d},${b},${o.tx},${o.tz},${o.sz}`, () => chamferBox(w, h, d, b, o.tx, o.tz, o.sz), color, x, y + h / 2, z, o); }
   /** Cylinder; axis 'y' stands on y, axes 'x' and 'z' are centred on y. */
   cyl(rt, rb, h, x, y, z, color, o = {}) {
-    const g = new THREE.CylinderGeometry(rt, rb, h, o.seg ?? 12, 1, o.open ?? false);
-    if (o.axis === 'x') g.rotateZ(Math.PI / 2); else if (o.axis === 'z') g.rotateX(Math.PI / 2); else y += h / 2;
-    return this.add(g, color, x, y, z, o);
+    const { seg = 12, open = false, axis = 'y' } = o;
+    const make = () => { const g = new THREE.CylinderGeometry(rt, rb, h, seg, 1, open); if (axis === 'x') g.rotateZ(Math.PI / 2); else if (axis === 'z') g.rotateX(Math.PI / 2); return g; };
+    return this.solid(`cyl${rt},${rb},${h},${seg},${open},${axis}`, make, color, x, axis === 'y' ? y + h / 2 : y, z, o);
   }
   /** Round bar between two points. */
   rod(a, b, r, color, o = {}) {
     const d = _p.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(), g = new THREE.CylinderGeometry(o.r1 ?? r, r, l, o.seg ?? 7, 1);
     g.applyQuaternion(_q.setFromUnitVectors(_s.set(0, 1, 0), d.divideScalar(l || 1))); return this.add(g, color, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, o);
   }
-  sphere(r, x, y, z, color, o = {}) { return this.add(new THREE.SphereGeometry(r, o.seg ?? 14, o.seg2 ?? 10), color, x, y, z, o); }
-  dome(r, x, y, z, color, o = {}) { return this.add(new THREE.SphereGeometry(r, o.seg ?? 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), color, x, y, z, o); }
-  torus(r, t, x, y, z, color, o = {}) { const g = new THREE.TorusGeometry(r, t, o.seg2 ?? 7, o.seg ?? 20); if (!o.upright) g.rotateX(Math.PI / 2); return this.add(g, color, x, y, z, o); }
+  sphere(r, x, y, z, color, o = {}) { return this.solid(`ball${r},${o.seg},${o.seg2}`, () => new THREE.SphereGeometry(r, o.seg ?? 14, o.seg2 ?? 10), color, x, y, z, o); }
+  dome(r, x, y, z, color, o = {}) { return this.solid(`dome${r},${o.seg}`, () => new THREE.SphereGeometry(r, o.seg ?? 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), color, x, y, z, o); }
+  torus(r, t, x, y, z, color, o = {}) { return this.solid(`ring${r},${t},${o.seg2},${o.seg},${!!o.upright}`, () => { const g = new THREE.TorusGeometry(r, t, o.seg2 ?? 7, o.seg ?? 20); if (!o.upright) g.rotateX(Math.PI / 2); return g; }, color, x, y, z, o); }
   lathe(pts, x, y, z, color, o = {}) { return this.add(new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(...p)), o.seg ?? 18), color, x, y, z, o); }
   /** Extrudes a side profile [[z, y], ...] across x. The natural way to draw a tank hull. */
   prism(profile, w, x, y, z, color, o = {}) {
@@ -172,27 +202,25 @@ for (const s of [-1, 1]) { const o = (s * w) / 2, A = [o, ya, za], B = [o, yb, z
 
   /** Merges everything. Below `ground`, vertices get darker as a cheap contact shadow, and muddier. */
   build({ ground = 0.35 } = {}) {
-    this.parts.sort((a, b) => a.fine - b.fine); let n = 0, coarse = 0;
-    for (const p of this.parts) if (!p.fine) coarse += p.geo.attributes.position.count;
-    for (const p of this.parts) n += p.geo.attributes.position.count;
-    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), fx = new Float32Array(n * 4), mat = new Float32Array(n * 3);
-    let o = 0;
-    for (const p of this.parts) {
-      const P = p.geo.attributes.position, N = p.geo.attributes.normal, E = p.geo.attributes.edge;
-      for (let i = 0; i < P.count; i++, o++) {
-        const y = P.getY(i), shade = p.glow ? 1 : 1 - 0.42 * Math.max(0, 1 - Math.max(0, y) / ground);
-        pos[o * 3] = P.getX(i); pos[o * 3 + 1] = y; pos[o * 3 + 2] = P.getZ(i);
-        nor[o * 3] = N.getX(i); nor[o * 3 + 1] = N.getY(i); nor[o * 3 + 2] = N.getZ(i);
-        col[o * 3] = p.color.r * shade; col[o * 3 + 1] = p.color.g * shade; col[o * 3 + 2] = p.color.b * shade;
-        fx[o * 4] = p.glow; fx[o * 4 + 1] = p.metal; fx[o * 4 + 2] = p.dist ? p.dist[i] : 0; fx[o * 4 + 3] = p.side;
-        mat[o * 3] = p.surface; mat[o * 3 + 1] = E ? E.getX(i) : 0; mat[o * 3 + 2] = Math.max(0, 1 - Math.max(0, y) / (ground * 1.5));
+    this.parts.sort((a, b) => a.fine - b.fine); let n = 0, all = 0, coarse = 0;
+    for (const { geo, fine } of this.parts) { n += geo.attributes.position.count; all += geo.index.count; if (!fine) coarse += geo.index.count; }
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), fx = new Float32Array(n * 4), mat = new Float32Array(n * 3), index = n < 65536 ? new Uint16Array(all) : new Uint32Array(all);
+    let o = 0, at = 0;
+    for (const { geo, edge, dist, color, glow, metal, side, surface } of this.parts) {
+      const P = geo.attributes.position.array, I = geo.index.array, count = P.length / 3;
+      for (let i = 0; i < I.length; i++) index[at++] = I[i] + o;
+      pos.set(P, o * 3); nor.set(geo.attributes.normal.array, o * 3);
+      for (let i = 0; i < count; i++, o++) {
+        const y = Math.max(0, P[i * 3 + 1]), shade = glow ? 1 : 1 - 0.42 * Math.max(0, 1 - y / ground);
+        col[o * 3] = color.r * shade; col[o * 3 + 1] = color.g * shade; col[o * 3 + 2] = color.b * shade;
+        fx[o * 4] = glow; fx[o * 4 + 1] = metal; fx[o * 4 + 2] = dist ? dist[i] : 0; fx[o * 4 + 3] = side;
+        mat[o * 3] = surface; mat[o * 3 + 1] = edge ? edge[i] : 0; mat[o * 3 + 2] = Math.max(0, 1 - y / (ground * 1.5));
       }
-      p.geo.dispose();
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aFx', new THREE.BufferAttribute(fx, 4)); g.setAttribute('aMat', new THREE.BufferAttribute(mat, 3));
-    g.computeBoundingSphere(); g.computeBoundingBox(); g.userData = { all: n, coarse };
+    g.setIndex(new THREE.BufferAttribute(index, 1)); g.computeBoundingSphere(); g.computeBoundingBox(); g.userData = { all, coarse }; // counted in corners, three to a triangle
     this.parts = [];
     return g;
   }

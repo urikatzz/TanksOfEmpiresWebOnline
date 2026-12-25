@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GeoKit } from '../GeoKit.js';
+import { weld } from '../weld.js';
 import { Rng } from '../../core/math.js';
 
 const CELL = 256;
@@ -66,11 +67,11 @@ class Plant {
     return this;
   }
   build() {
-    const g = this.wood.build({ ground: 0.7 }), n = g.attributes.position.count, m = this.pos.length / 3, out = new THREE.BufferGeometry(), e = [(SOLID[0] + 0.5) / 2, 1 - (SOLID[1] + 0.5) / 2];
+    const g = this.wood.build({ ground: 0.7 }).toNonIndexed(), n = g.attributes.position.count, m = this.pos.length / 3, out = new THREE.BufferGeometry(), e = [(SOLID[0] + 0.5) / 2, 1 - (SOLID[1] + 0.5) / 2];
     const join = (name, size, leaves) => { const a = new Float32Array((n + m) * size); a.set(g.attributes[name].array); if (leaves) a.set(leaves, n * size); out.setAttribute(name, new THREE.BufferAttribute(a, size)); };
     join('position', 3, this.pos); join('normal', 3, this.nor); join('color', 3, this.col); join('aFx', 4, null);
     const uv = new Float32Array((n + m) * 2); for (let i = 0; i < n; i++) uv.set(e, i * 2); uv.set(this.uv, n * 2); out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    g.dispose(); return out;
+    return weld(out);
   }
 }
 

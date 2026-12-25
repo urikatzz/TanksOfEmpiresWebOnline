@@ -13,6 +13,7 @@ import { NatureView } from './NatureView.js';
 import { CameraRig } from './Stage.js';
 import { TerrainView } from './TerrainView.js';
 import { UnitViews } from './UnitViews.js';
+import { Warmup } from './Warmup.js';
 import { Weather } from './Weather.js';
 import { atHour, hourOf, stormAt } from './climate.js';
 import { createArmyMaterial, shared } from './materials.js';
@@ -31,7 +32,7 @@ export class BattleView {
     const name = world.map.def.biome, biome = atHour(BIOMES[name], hour ?? hourOf(world.map.seed)); this.storm = storm;
     stage.setMood(biome); shared.uFogTint.value.set(biome.fog); shared.uFogOn.value = fog ? 1 : 0; this.fogOn = fog;
     this.army = createArmyMaterial(); this.fog = new FogView(world.vision, viewerId);
-    this.marks = new GroundMarks(stage.renderer, world.map.size); this.terrain = new TerrainView(world.map, biome, this.marks);
+    this.marks = new GroundMarks(stage.renderer, world.map.size); this.terrain = new TerrainView(world.map, biome, this.marks, stage.renderer);
     this.nature = new NatureView(world, name, biome); this.fx = new Effects(world.map, this.marks, DUST[name]);
     this.units = new UnitViews(world, this.fx, this.marks, this.army); this.buildings = new BuildingViews(world, this.fx, this.marks, this.army, this.nature); this.markers = new Markers(world.map);
     this.herd = world.herd; this.sheep = new HerdView(world, this.herd, this.fx, this.marks, (x, z) => this.visibleAt(x, z), (u) => this.units.model(u).ruts);
@@ -40,7 +41,7 @@ export class BattleView {
     this.fx.inView = (x, y, z) => this.rig.inView(x, y, z, EFFECT_MARGIN);
     this.root.add(this.terrain.group, this.nature.group, this.units.group, this.buildings.group, this.sheep.group, this.calls.group, this.fx.group, this.weather.mesh, this.markers.group);
     this.rig = new CameraRig(stage.camera, world.map); this.ray = new THREE.Raycaster(); this.hurt = 0; this.workTimer = 0;
-    this.listen(world.events);
+    this.listen(world.events); this.warmup = new Warmup(world, stage, this.root);
   }
 
   sees(e) { return !this.fogOn || (e.kind === 'building' ? e.seenBy[this.viewer] : this.world.vision.canSee(this.viewer, e)); }
@@ -154,7 +155,7 @@ export class BattleView {
     this.rig.update(dt); this.fog.update(dt); const sees = (e) => this.sees(e), inView = (x, y, z, r) => this.rig.inView(x, y, z, r);
     this.units.detail = this.buildings.detail = this.rig.d < this.stage.detailRange; this.units.update(alpha, dt, simDt, sees, inView); this.buildings.update(alpha, dt, simDt, sees); if (simDt > 0) { this.work(simDt); this.fires(simDt); }
     this.fx.density = this.stage.effects; this.weather.update(this.storm ?? stormAt(this.world.map.seed, this.world.time), this.rig, simDt);
-    this.projectiles(alpha); this.cables(); this.nature.update(simDt); this.sheep.update(alpha, simDt, inView); this.calls.update(alpha, simDt, this.rig.d); this.fx.update(simDt || 0.0001); this.marks.flush(); this.markers.update(dt);
+    this.projectiles(alpha); this.cables(); this.nature.update(simDt); this.sheep.update(alpha, simDt, inView); this.calls.update(alpha, simDt, this.rig.d); this.fx.update(simDt || 0.0001); this.marks.update(dt); this.markers.update(dt); this.warmup.update(simDt);
     const a = this.stage.camera.aspect, up = this.rig.d * 0.12; this.stage.aimSun(this.rig.x - up, this.rig.z - up, this.rig.d * (0.42 + 0.3 * Math.max(1, a * 0.75)));
     this.stage.render(this.hurt);
   }

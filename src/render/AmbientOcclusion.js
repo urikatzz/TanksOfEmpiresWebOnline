@@ -42,6 +42,7 @@ export class AmbientOcclusion {
     this.quad = new FullScreenQuad(this.trace);
   }
   get texture() { return this.a.texture; }
+  get materials() { return [this.trace, this.soften]; }
   setSize(w, h) { this.a.setSize(w, h); this.b.setSize(w, h); }
 
   render(renderer, depth) {

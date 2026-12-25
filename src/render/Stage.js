@@ -1,32 +1,23 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { clamp } from '../core/math.js';
-import { SmoothScenePass } from './passes.js';
+import { FinalPass, GlowPass, SmoothScenePass } from './passes.js';
 import { groundTextures, skyTexture, surfaceTextures } from './TextureLibrary.js';
 import { shared } from './materials.js';
 import { BIOMES } from './biomes.js';
 
-/** `detail` is how far away the camera may be before small parts of models are left out, `effects` the share of smoke, sparks and rain that is drawn. */
+/** `detail` is how far away the camera may be before small parts of models are left out, `packed` asks for smaller pixels, `effects` the share of smoke, sparks and rain that is drawn. */
 const QUALITY = {
   high: { ratio: 2, shadow: 3072, bloom: true, samples: 4, occlusion: true, shafts: 20, detail: 44, effects: 1 },
-  medium: { ratio: 1.25, shadow: 2048, bloom: true, samples: 2, occlusion: true, shafts: 12, detail: 30, effects: 0.75 },
-  low: { ratio: 1, shadow: 1024, bloom: false, samples: 0, occlusion: false, shafts: 0, detail: 0, effects: 0.5 },
+  // Phones: as sharp as a computer, because their pixels are small, but half the shadow map and lighter buffers.
+  handheld: { ratio: 2, shadow: 2048, bloom: true, samples: 2, occlusion: true, shafts: 12, detail: 30, effects: 0.75, packed: true },
+  medium: { ratio: 1.25, shadow: 2048, bloom: true, samples: 2, occlusion: true, shafts: 12, detail: 30, effects: 0.75, packed: true },
+  low: { ratio: 1, shadow: 1024, bloom: false, samples: 0, occlusion: false, shafts: 0, detail: 0, effects: 0.5, packed: true },
 };
 
-/** Final colour grade: gentle contrast, warm highlights, soft vignette. */
-const Grade = {
-  uniforms: { tDiffuse: { value: null }, uHurt: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uHurt; uniform vec3 uTint; varying vec2 vUv;
-    void main(){ vec3 c=texture2D(tDiffuse,vUv).rgb; float l=dot(c,vec3(.3,.59,.11));
-      c=mix(vec3(l),c,1.1); c=mix(c,c*c*(3.-2.*c),.22); c*=mix(vec3(.96,.99,1.04),vec3(1.03,1.,.96),smoothstep(.15,.8,l))*uTint;
-      vec2 q=vUv-.5; float v=smoothstep(.95,.35,length(q*vec2(1.05,1.15))); c*=mix(.76,1.,v); c=mix(c,vec3(.75,.1,.05),uHurt*(1.-v)*.5);
-      gl_FragColor=vec4(c,1.); }`,
-};
+/** Colours brighter than white, at 8 bytes a pixel or `packed` into 4, which matters to phones: they move every pixel in and out of memory several times. */
+const pixelFormat = (renderer, packed) => (packed && renderer.extensions.has('EXT_color_buffer_float') ? { format: THREE.RGBFormat, type: THREE.UnsignedInt101111Type } : { type: THREE.HalfFloatType });
 
 /** Renderer, lights and post-processing. Knows nothing about tanks. */
 export class Stage {
@@ -50,7 +41,8 @@ export class Stage {
     s.add(new THREE.Mesh(new THREE.SphereGeometry(10, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide,
       vertexShader: 'varying vec3 p; void main(){ p=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: 'varying vec3 p; void main(){ vec3 d=normalize(p); vec3 c=mix(vec3(.30,.27,.22),vec3(.95,.86,.72),smoothstep(-.25,.08,d.y)); c=mix(c,vec3(.28,.46,.75),smoothstep(.05,.8,d.y)); c+=vec3(6.,4.8,3.2)*pow(max(dot(d,normalize(vec3(-.6,.75,.3))),0.),60.); gl_FragColor=vec4(c,1.); }' })));
-    const pm = new THREE.PMREMGenerator(this.renderer); this.painted = pm.fromScene(s, 0.03).texture; this.scene.environment = this.painted; this.scene.environmentIntensity = 0.42; pm.dispose();
+    const pm = new THREE.PMREMGenerator(this.renderer); this.painted = pm.fromScene(s, 0.03, 0.1, 100, { size: 64 }).texture; // the size of the photographed ones, or every shader would be compiled again for them
+    this.scene.environment = this.painted; this.scene.environmentIntensity = 0.42; pm.dispose();
   }
 
   /** Light from a photographed sky, turned so that its sun stands where ours does. */
@@ -78,21 +70,38 @@ export class Stage {
   /** Hands haze and sunbeams to the pass that draws them. */
   fogScene() { if (!this.scenePass || !this.haze) return; this.scenePass.haze.copy(this.haze); this.scenePass.thick.value = this.thick ?? 1; const s = this.scenePass.shafts; if (s) { s.power = this.rays ?? 0; s.color.set(this.sun.color.r, this.sun.color.g, this.sun.color.b); } }
 
-  setQuality(name) {
-    this.quality = name; const q = QUALITY[name]; this.detailRange = q.detail; this.effects = q.effects;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.ratio));
-    this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null;
-    for (const p of this.composer?.passes ?? []) p.dispose(); this.composer?.dispose();
-    const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: !q.samples }); // SmoothScenePass brings its own depth
-    this.composer = new EffectComposer(this.renderer, rt); this.composer.setPixelRatio(this.renderer.getPixelRatio());
-    this.scenePass = q.samples ? new SmoothScenePass(this.scene, this.camera, q.samples, { ...q, sun: this.sun }) : null; this.fogScene();
-    this.composer.addPass(this.scenePass ?? new RenderPass(this.scene, this.camera));
-    if (q.bloom) { this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.34, 0.5, 1.0); this.composer.addPass(this.bloom); }
-    this.composer.addPass(new OutputPass()); this.grade = new ShaderPass(Grade); if (this.tint) this.grade.uniforms.uTint.value.copy(this.tint); this.composer.addPass(this.grade);
-    if (this.w) this.resize(this.w, this.h);
-  }
+  /** Pixels drawn for each CSS pixel at a level, before any thinning out. */
+  static ratio(name) { return Math.min(window.devicePixelRatio || 1, QUALITY[name].ratio); }
 
-  resize(w, h) { this.w = w; this.h = h; this.renderer.setSize(w, h, false); this.composer.setSize(w, h); this.scenePass?.setSoftSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  /** Everything between the scene and the screen at one level. */
+  chain(name) {
+    const q = QUALITY[name], r = this.renderer, rt = new THREE.WebGLRenderTarget(4, 4, { ...pixelFormat(r, q.packed), depthBuffer: !q.samples }); // SmoothScenePass brings its own depth
+    const composer = new EffectComposer(r, rt), scenePass = q.samples ? new SmoothScenePass(this.scene, this.camera, q.samples, { ...q, sun: this.sun, format: pixelFormat(r, q.packed) }) : null, bloom = q.bloom ? new GlowPass(0.34, 0.5, 1, pixelFormat(r, q.packed)) : null, grade = new FinalPass(bloom?.glow);
+    composer.addPass(scenePass ?? new RenderPass(this.scene, this.camera)); if (bloom) composer.addPass(bloom); composer.addPass(grade); return { name, composer, scenePass, bloom, grade };
+  }
+  /** Changes the level at once, or as soon as `next`, a chain made ready beforehand, is handed over. */
+  setQuality(name, scale = 1, next = this.chain(name)) {
+    const q = QUALITY[name]; this.quality = name; this.scale = scale; this.detailRange = q.detail; this.effects = q.effects; this.renderer.setPixelRatio(Stage.ratio(name));
+    if (this.sun.shadow.mapSize.x !== q.shadow) { this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+    this.drop(this); const { composer, scenePass, bloom, grade } = next; Object.assign(this, { composer, scenePass, bloom, grade });
+    if (this.tint) grade.uniforms.uTint.value.copy(this.tint); this.fogScene(); if (this.w) this.resize(this.w, this.h);
+  }
+  /** Changes the level without holding up the picture: the new shaders are compiled in the background first. */
+  async changeQuality(name, scale) {
+    if (name === this.quality) { this.setScale(scale); return; }
+    const next = this.chain(name), g = new THREE.PlaneGeometry(), r = this.renderer, old = r.getRenderTarget(), { passes, readBuffer } = next.composer;
+    // A shader for the screen differs from one for a buffer, and only the last step draws to the screen.
+    const ready = passes.map((p) => { const quads = new THREE.Group(); for (const m of p.materials ?? []) quads.add(new THREE.Mesh(g, m)); r.setRenderTarget(p === next.grade ? null : readBuffer); return r.compileAsync(quads, this.camera); }); r.setRenderTarget(old);
+    try { await Promise.all(ready); } finally { g.dispose(); this.setQuality(name, scale, next); }
+  }
+  /** Share of the full resolution that the scene is drawn at. The screen itself keeps its size, so nothing flickers. */
+  setScale(scale) { this.scale = scale; if (this.w) this.resize(this.w, this.h); }
+  drop({ composer }) { for (const p of composer?.passes ?? []) p.dispose(); composer?.dispose(); }
+
+  /** Starts compiling every shader that `scene` could need, also of things that are still hidden. */
+  compile(scene) { const r = this.renderer, old = r.getRenderTarget(); r.setRenderTarget(this.scenePass?.target ?? this.composer.readBuffer); r.compile(scene, this.camera); r.setRenderTarget(old); }
+
+  resize(w, h) { this.w = w; this.h = h; this.renderer.setSize(w, h, false); const ratio = this.renderer.getPixelRatio() * this.scale, soft = Math.min(1, ratio); this.composer._pixelRatio = ratio; this.composer.setSize(w, h); /* its setPixelRatio would make every buffer twice */ this.scenePass?.setSoftSize(Math.round(w * soft), Math.round(h * soft)); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   /** Keeps the shadow frustum tight around what the camera can see, snapped to whole texels. */
   aimSun(x, z, reach) {

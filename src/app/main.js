@@ -7,24 +7,18 @@ import { Stage } from '../render/Stage.js';
 import { closeDialog, HELP, openDialog } from '../ui/dialogs.js';
 import { LobbyScreen } from '../ui/LobbyScreen.js';
 import { Menu } from '../ui/Menu.js';
+import { TOUCH } from '../ui/dom.js';
 import { Overlay } from '../ui/Overlay.js';
 import { volumeHtml, wireVolume } from '../ui/volume.js';
 import { Attract } from './Attract.js';
+import { FramePacer } from './FramePacer.js';
 import { Game } from './Game.js';
 import { BotMatch, OnlineMatch } from './matches.js';
-
-/** Steps quality down when frames run long, so weaker machines settle at a playable setting. */
-class QualityGovernor {
-  constructor(stage) { this.stage = stage; this.levels = ['high', 'medium', 'low']; this.i = 0; this.reset(); }
-  reset() { this.sum = 0; this.n = 0; this.wait = 2.5; }
-  sample(dt) {
-    if (document.hidden || dt > 0.25) return; if ((this.wait -= dt) > 0) return; this.sum += dt; if (++this.n < 90) return;
-    const avg = this.sum / this.n; this.reset(); if (avg > 1 / 38 && this.i < 2) this.stage.setQuality(this.levels[++this.i]);
-  }
-}
+import { ladder, levelsFor, QualityGovernor } from './QualityGovernor.js';
 
 function boot() {
-  const canvas = document.getElementById('gl'), stage = new Stage(canvas), overlay = new Overlay(document.getElementById('overlay')), sound = new Sound(), governor = new QualityGovernor(stage); let portraits = null, scene = null, beat = null;
+  const canvas = document.getElementById('gl'), stage = new Stage(canvas), overlay = new Overlay(document.getElementById('overlay')), sound = new Sound(), levels = levelsFor({ touch: TOUCH, memory: navigator.deviceMemory, cores: navigator.hardwareConcurrency }); stage.setQuality(levels[0]); const governor = new QualityGovernor(ladder(levels, Stage.ratio), (rung) => stage.changeQuality(rung.level, rung.scale));
+  let portraits = null, scene = null, beat = null;
   const fit = () => { stage.resize(innerWidth, innerHeight); overlay.resize(); }; fit(); addEventListener('resize', fit);
   const pictures = () => (portraits ??= new Portraits());
   const swap = (make) => { scene?.dispose(); scene = null; beat?.stop(); beat = null; scene = make(); governor.reset(); };
@@ -50,10 +44,10 @@ function boot() {
   addEventListener('hashchange', invited);
 
   let last = performance.now();
-  const advance = (now) => { const raw = (now - last) / 1000, dt = Math.min(scene?.match?.online ? 0.4 : 0.1, raw); last = now; if (!scene || dt <= 0) return; if (scene.over && scene instanceof Attract) home(); governor.sample(raw); scene.frame(dt); }; // a change of quality wipes the canvas, so it comes before drawing
-  const loop = () => { requestAnimationFrame(loop); advance(performance.now()); };
+  const advance = (now) => { const raw = (now - last) / 1000, dt = Math.min(scene?.match?.online ? 0.4 : 0.1, raw); last = now; if (!scene || dt <= 0) return; if (scene.over && scene instanceof Attract) home(); governor.sample(document.hidden ? 1 : raw); scene.frame(dt); }; // a change of quality may wipe the canvas, so it comes before drawing
+  const pacer = TOUCH ? new FramePacer() : null, loop = (refresh) => { requestAnimationFrame(loop); if (!pacer || pacer.due(refresh)) advance(performance.now()); };
   setTimeout(() => { home(); invited(); last = performance.now(); requestAnimationFrame(loop); }, 30); // let the loading line paint first
-  window.stage = stage;
+  window.stage = stage; window.governor = governor;
 }
 
 try { boot(); } catch (e) { console.error(e); document.getElementById('loading').textContent = 'This game needs WebGL 2. Turn on hardware acceleration, or try another browser.'; }

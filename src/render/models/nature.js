@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Noise, Rng } from '../../core/math.js';
 import { GeoKit } from '../GeoKit.js';
+import { weld } from '../weld.js';
 
 /** A weathered boulder: a ball cut by a few flat planes and roughened. The same `seed` always gives the same rock. */
 function boulder(r, seed, detail = 4) {
@@ -51,5 +52,5 @@ export function tuftModel(tip, root) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  return g;
+  return weld(g);
 }

@@ -13,7 +13,7 @@ const MAX_P = 2600, MAX_B = 420;
  */
 class ParticlePool {
   constructor(additive, clouds) {
-    this.list = []; this.additive = additive;
+    this.list = []; this.spare = []; this.additive = additive;
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.a = new THREE.InstancedBufferAttribute(new Float32Array(MAX_P * 4), 4); this.c = new THREE.InstancedBufferAttribute(new Float32Array(MAX_P * 4), 4); this.r = new THREE.InstancedBufferAttribute(new Float32Array(MAX_P * 3), 3);
@@ -41,24 +41,24 @@ class ParticlePool {
     bindShared(m);
     this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = additive ? 7 : 6;
   }
-  add(p) { if (this.list.length < MAX_P) this.list.push(p); }
+  /** A particle to fill in, or null when the pool is full. Used ones come back, as hundreds a second would keep the garbage collector busy. */
+  take() { if (this.list.length >= MAX_P) return null; const p = this.spare.pop() ?? {}; this.list.push(p); return p; }
   update(dt) {
     let n = 0; const A = this.a.array, C = this.c.array, R = this.r.array, L = this.list;
     for (let i = 0; i < L.length; i++) {
       const p = L[i]; p.t += dt;
       if (p.t >= p.life) continue;
       if (p.t >= 0) {
-        p.vy += (p.g ?? 0) * dt; const drag = Math.exp(-(p.drag ?? 0) * dt); p.vx *= drag; p.vy *= drag; p.vz *= drag;
-        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.floor !== undefined && p.y < p.floor) { p.y = p.floor; p.vy *= -0.35; p.vx *= 0.6; p.vz *= 0.6; }
-        p.rot += (p.spin ?? 0) * dt;
+        p.vy += p.g * dt; const drag = p.drag ? Math.exp(-p.drag * dt) : 1; p.vx *= drag; p.vy *= drag; p.vz *= drag;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y < p.floor) { p.y = p.floor; p.vy *= -0.35; p.vx *= 0.6; p.vz *= 0.6; }
+        p.rot += p.spin * dt;
         const k = p.t / p.life, j = n * 4, s = p.s0 + (p.s1 - p.s0) * (1 - (1 - k) ** 2), fade = p.fadeIn ? Math.min(1, k / p.fadeIn) : 1;
         A[j] = p.x; A[j + 1] = p.y; A[j + 2] = p.z; A[j + 3] = s;
-        const e = p.c1 ? k : 0; C[j] = p.c0[0] + (e ? (p.c1[0] - p.c0[0]) * e : 0); C[j + 1] = p.c0[1] + (e ? (p.c1[1] - p.c0[1]) * e : 0); C[j + 2] = p.c0[2] + (e ? (p.c1[2] - p.c0[2]) * e : 0); C[j + 3] = p.a * (1 - k) ** (p.fade ?? 1) * fade;
-        R[n * 3] = p.rot; R[n * 3 + 1] = p.shape ?? p.seed; R[n * 3 + 2] = k;
-      } else { L[i] = p; }
-      L[i] = p; p.keep = true; if (p.t >= 0) n++;
+        const e = p.c1 ? k : 0; C[j] = p.c0[0] + (e ? (p.c1[0] - p.c0[0]) * e : 0); C[j + 1] = p.c0[1] + (e ? (p.c1[1] - p.c0[1]) * e : 0); C[j + 2] = p.c0[2] + (e ? (p.c1[2] - p.c0[2]) * e : 0); C[j + 3] = p.a * (1 - k) ** p.fade * fade;
+        R[n * 3] = p.rot; R[n * 3 + 1] = p.shape; R[n * 3 + 2] = k; n++;
+      }
     }
-    let w = 0; for (let i = 0; i < L.length; i++) if (L[i].t < L[i].life) L[w++] = L[i]; L.length = w;
+    let w = 0; for (let i = 0; i < L.length; i++) if (L[i].t < L[i].life) L[w++] = L[i]; else this.spare.push(L[i]); L.length = w;
     const g = this.mesh.geometry; g.instanceCount = n;
     for (const [x, k] of [[this.a, 4], [this.c, 4], [this.r, 3]]) { x.clearUpdateRanges(); x.addUpdateRange(0, n * k); x.needsUpdate = true; }
     this.mesh.visible = n > 0;
@@ -110,7 +110,11 @@ export class Effects {
     /** Set by BattleView. Puffs nobody can see would only crowd out the visible ones. */
     this.inView = () => true;
   }
-  puff(pool, x, y, z, o) { if (this.inView(x, y, z)) pool.add({ t: -(o.delay ?? 0), life: o.life, x, y, z, vx: o.vx ?? 0, vy: o.vy ?? 0, vz: o.vz ?? 0, s0: o.s0, s1: o.s1, c0: o.c0, c1: o.c1, a: o.a ?? 1, rot: Math.random() * 6.28, spin: o.spin ?? R(-0.8, 0.8), g: o.g, drag: o.drag, fade: o.fade, fadeIn: o.fadeIn, floor: o.floor, shape: o.shape, seed: Math.random() * 40 }); }
+  puff(pool, x, y, z, o) {
+    const p = this.inView(x, y, z) && pool.take(); if (!p) return;
+    p.t = -(o.delay ?? 0); p.life = o.life; p.x = x; p.y = y; p.z = z; p.vx = o.vx ?? 0; p.vy = o.vy ?? 0; p.vz = o.vz ?? 0; p.s0 = o.s0; p.s1 = o.s1; p.c0 = o.c0; p.c1 = o.c1; p.a = o.a ?? 1;
+    p.rot = Math.random() * 6.28; p.spin = o.spin ?? R(-0.8, 0.8); p.g = o.g ?? 0; p.drag = o.drag ?? 0; p.fade = o.fade ?? 1; p.fadeIn = o.fadeIn ?? 0; p.floor = o.floor ?? -Infinity; p.shape = o.shape ?? Math.random() * 40;
+  }
   n(k) { return Math.max(1, Math.round(k * this.density * (1 - 0.65 * this.smoke.list.length / MAX_P))); }
   /** Fire adds up to white, so blasts close together in time share their flames. */
   flames(k) { return Math.max(3, Math.round(this.n(k) / (1 + this.fire.list.length / 90))); }

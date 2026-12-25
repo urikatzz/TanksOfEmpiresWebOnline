@@ -171,7 +171,7 @@ class Layout {
   }
   grid(withTrees) {
     const g = new NavGrid(this.size, this.blocked);
-    for (let i = 0; i < this.used.length; i++) if (this.used[i] === 3 || (withTrees && this.used[i] === 2)) g.occupant[i] = 1;
+    for (let i = 0; i < this.used.length; i++) if (this.used[i] === 3 || (withTrees && this.used[i] === 2)) g.occupy(i, 1);
     return g;
   }
   connected(a, b) {

@@ -9,6 +9,13 @@ export class SpatialHash {
     for (const l of this.b) l.length = 0;
     for (const u of units) this.b[((u.z / this.cell) | 0) * this.n + ((u.x / this.cell) | 0)].push(u);
   }
+  /** Puts everyone in the tiles around into `out` and returns how many; for the loops that run for every unit. */
+  gather(x, z, r, out) {
+    const c = this.cell, n = this.n; let count = 0;
+    const x0 = Math.max(0, ((x - r) / c) | 0), x1 = Math.min(n - 1, ((x + r) / c) | 0), z0 = Math.max(0, ((z - r) / c) | 0), z1 = Math.min(n - 1, ((z + r) / c) | 0);
+    for (let j = z0; j <= z1; j++) for (let i = x0; i <= x1; i++) { const l = this.b[j * n + i]; for (let k = 0; k < l.length; k++) out[count++] = l[k]; }
+    return count;
+  }
   query(x, z, r, fn) {
     const c = this.cell, n = this.n;
     const x0 = Math.max(0, ((x - r) / c) | 0), x1 = Math.min(n - 1, ((x + r) / c) | 0), z0 = Math.max(0, ((z - r) / c) | 0), z1 = Math.min(n - 1, ((z + r) / c) | 0);
@@ -16,14 +23,15 @@ export class SpatialHash {
   }
 }
 
-const sameLayer = (a, b) => !a.def.fly === !b.def.fly;
+/** Neighbours are turned down by the square of their distance first, with room to spare for rounding. */
+const SLACK = 1 + 1e-9;
 
 /**
  * Tank driving: turn, accelerate, follow the path, and do not park inside each other. Flying tanks
  * use the same steering but head straight for the goal, and only make room for each other.
  */
 export class MovementSystem {
-  constructor(world) { this.world = world; this.nav = world.nav; this.hash = new SpatialHash(world.map.size); }
+  constructor(world) { this.world = world; this.nav = world.nav; this.hash = new SpatialHash(world.map.size); this.near = []; this.steer = { x: 0, z: 0 }; }
 
   go(u, goal) {
     const m = u.mover;
@@ -128,21 +136,22 @@ export class MovementSystem {
     }
   }
 
-  /** Steers around neighbours that are in the way. */
+  /** Steers around neighbours that are in the way. The answer is only good until the next call. */
   avoid(u, dx, dz) {
-    const out = { x: 0, z: 0 };
+    const out = this.steer; out.x = 0; out.z = 0;
     if (this.ghost(u)) return out;
-    const look = u.radius + 1.1;
-    this.hash.query(u.x, u.z, look + 1, (n) => {
-      if (n === u || this.ghost(n) || !sameLayer(u, n)) return;
-      const rx = n.x - u.x, rz = n.z - u.z, d = hypot(rx, rz), room = u.radius + n.radius + 0.7;
-      if (d > room || d < 0.01) return;
+    const near = this.near, count = this.hash.gather(u.x, u.z, u.radius + 2.1, near), fly = !u.def.fly;
+    for (let i = 0; i < count; i++) {
+      const n = near[i], rx = n.x - u.x, rz = n.z - u.z, room = u.radius + n.radius + 0.7;
+      if (rx * rx + rz * rz > room * room * SLACK || n === u || !n.def.fly !== fly || this.ghost(n)) continue;
+      const d = hypot(rx, rz);
+      if (d > room || d < 0.01) continue;
       const ahead = (rx * dx + rz * dz) / d;
-      if (ahead < 0.25) return;
+      if (ahead < 0.25) continue;
       const side = rx * dz - rz * dx > 0 ? -1 : 1; // pass on whichever side is already clearer
       const k = ((room - d) / room) * ahead * 1.7;
       out.x += dz * side * k; out.z += -dx * side * k;
-    });
+    }
     return out;
   }
 
@@ -150,26 +159,26 @@ export class MovementSystem {
   ghost(u) { return u.def.worker && u.order && (u.order.name === 'gather' || u.order.name === 'service'); }
 
   separate(u, dt) {
-    const g = this.ghost(u);
+    const near = this.near, count = this.hash.gather(u.x, u.z, u.radius + 1.1, near), g = this.ghost(u), fly = !u.def.fly;
     let sx = 0, sz = 0;
-    this.hash.query(u.x, u.z, u.radius + 1.1, (n) => {
-      if (n === u || (g && this.ghost(n)) || !sameLayer(u, n)) return;
-      let rx = u.x - n.x, rz = u.z - n.z, d = hypot(rx, rz);
-      const gap = u.radius + n.radius - d;
-      if (gap <= 0) return;
+    for (let i = 0; i < count; i++) {
+      const n = near[i], touch = u.radius + n.radius; let rx = u.x - n.x, rz = u.z - n.z;
+      if (rx * rx + rz * rz > touch * touch * SLACK || n === u || !n.def.fly !== fly || (g && this.ghost(n))) continue;
+      let d = hypot(rx, rz);
+      const gap = touch - d;
+      if (gap <= 0) continue;
       if (d < 0.01) { rx = u.seed - 0.5; rz = n.seed - 0.5; d = hypot(rx, rz) || 1; }
       const share = clamp((n.def.radius * 2) / (u.def.radius + n.def.radius), 0.5, 1.4) * (u.order?.name === 'hold' ? 0.2 : 1);
       sx += (rx / d) * gap * share; sz += (rz / d) * gap * share;
-    });
+    }
     if (sx || sz) { const k = Math.min(1, 7 * dt); this.shift(u, sx * k, sz * k); }
   }
 
   shift(u, dx, dz) {
-    const lim = this.world.map.size - 0.6, nav = this.nav;
-    const ok = (x, z) => x > 0.6 && z > 0.6 && x < lim && z < lim && (u.def.fly || nav.freeAt(x, z));
-    if (ok(u.x + dx, u.z + dz)) { u.x += dx; u.z += dz; }
-    else if (ok(u.x + dx, u.z)) u.x += dx;
-    else if (ok(u.x, u.z + dz)) u.z += dz;
+    if (this.fits(u, u.x + dx, u.z + dz)) { u.x += dx; u.z += dz; }
+    else if (this.fits(u, u.x + dx, u.z)) u.x += dx;
+    else if (this.fits(u, u.x, u.z + dz)) u.z += dz;
     else u.mover.speed *= 0.5;
   }
+  fits(u, x, z) { const lim = this.world.map.size - 0.6; return x > 0.6 && z > 0.6 && x < lim && z < lim && (u.def.fly || this.nav.freeAt(x, z)); }
 }

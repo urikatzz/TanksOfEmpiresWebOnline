@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GROUND, WATER_LEVEL } from '../core/MapGenerator.js';
 import { Rng } from '../core/math.js';
-import { CLOUD_GLSL, CLOUD_LIGHTS, FOG_GLSL, NOISE_GLSL, RAIN_GLSL, bindShared } from './materials.js';
+import { CLOUD_GLSL, CLOUD_LIGHTS, FOG_GLSL, NOISE_GLSL, RAIN_GLSL, SKIP_UNSEEN, bindShared } from './materials.js';
 import { leafTexture, treeModels } from './models/foliage.js';
 import { oreModel, rockModel, tuftModel, ventModel } from './models/nature.js';
 import { groundTextures } from './TextureLibrary.js';
@@ -29,7 +29,7 @@ export function natureMaterial({ sway = 0, stone = null, leaves = false, snow = 
           bump_=a.x*vec3(0.,bx.y,-sx*bx.x)+a.y*vec3(by.x,0.,-by.y)+a.z*vec3(sz*bz.x,bz.y,0.); float h=dot(a,vec3(hx.b,hy.b,hz.b));
           float own=dot(diffuseColor.rgb,vec3(.33)); diffuseColor.rgb=c*mix(1.,own*4.,.35)*(.55+.6*h); }` : ''}
         ${snow ? `diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.79,.85),${snow.toFixed(2)}*smoothstep(.45,.85,normalize(vWN).y+(vnoise(vW.xz*5.+vW.y*3.)-.5)*.5)*(1.-vM));` : ''}`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n diffuseColor.rgb*=1.-.25*uWet;')
+      .replace('#include <roughnessmap_fragment>', `${SKIP_UNSEEN}#include <roughnessmap_fragment>\n diffuseColor.rgb*=1.-.25*uWet;`)
       .replace('#include <metalnessmap_fragment>', stone ? '#include <metalnessmap_fragment>\n metalnessFactor=vM; roughnessFactor=mix(.9-.4*uWet,.3,vM);' : '#include <metalnessmap_fragment>')
       // Grass is lit like the ground it grows on, leaves like the round crown they belong to, whichever side is seen.
       .replace('#include <normal_fragment_begin>', grass ? '#include <normal_fragment_begin>\n normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);' : leaves ? '#include <normal_fragment_begin>\n normal=normalize(vNormal);' : '#include <normal_fragment_begin>')
@@ -40,6 +40,11 @@ export function natureMaterial({ sway = 0, stone = null, leaves = false, snow = 
   m.customProgramCacheKey = () => `nature${sway}${!!stone}${leaves}${snow}`;
   return m;
 }
+
+/** Side of the squares that plants and rocks are grouped by. Squares outside the picture are not drawn. */
+const PLOT = 44;
+/** How far a felled tree may reach out of its square. */
+const FALL_ROOM = 2.5;
 
 /** Instanced forests, ore, seeps, boulders and grass. Reacts when a node is used up. */
 export class NatureView {
@@ -62,13 +67,19 @@ export class NatureView {
 
   scatter(geo, mat, nodes, look, rng) {
     if (!nodes.length) return;
-    const mesh = new THREE.InstancedMesh(geo, mat, nodes.length);
-    nodes.forEach((n, i) => {
+    const spots = nodes.map((n) => {
       const { s, j, lean } = look(), x = n.x + rng.range(-j, j), z = n.z + rng.range(-j, j);
-      const t = { mesh, i, x, y: this.world.map.heightAt(x, z) - 0.03, z, s, ry: rng.range(0, 6.28), rx: rng.range(-lean, lean), rz: rng.range(-lean, lean) };
-      this.where.set(n.id, t); this.place(t);
+      return { n, x, y: this.world.map.heightAt(x, z) - 0.03, z, s, ry: rng.range(0, 6.28), rx: rng.range(-lean, lean), rz: rng.range(-lean, lean) };
     });
-    mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.group.add(mesh);
+    this.plots(geo, mat, spots, (mesh, i, t) => { t.mesh = mesh; t.i = i; this.where.set(t.n.id, t); this.place(t); });
+  }
+  /** One InstancedMesh for every square of the map that has any of `spots` in it; `put(mesh, i, spot)` places each. */
+  plots(geo, mat, spots, put, shadows = true) {
+    const squares = new Map(); for (const s of spots) { const k = `${(s.x / PLOT) | 0},${(s.z / PLOT) | 0}`; if (!squares.has(k)) squares.set(k, []); squares.get(k).push(s); }
+    return [...squares.values()].map((list) => {
+      const mesh = new THREE.InstancedMesh(geo, mat, list.length); list.forEach((s, i) => put(mesh, i, s));
+      mesh.computeBoundingSphere(); mesh.boundingSphere.radius += FALL_ROOM; mesh.castShadow = shadows; mesh.receiveShadow = true; this.group.add(mesh); return mesh;
+    });
   }
   place(t, fall = 0, sink = 0, shrink = 1) {
     const o = this.o; o.position.set(t.x, t.y - sink, t.z); o.rotation.set(t.rx + fall, t.ry, t.rz, 'YXZ'); o.scale.setScalar(t.s * shrink); o.updateMatrix();
@@ -77,34 +88,36 @@ export class NatureView {
 
   boulders(map, biome, mat, rng) {
     const spots = [];
-    for (let i = 0; i < 900 && spots.length < 200; i++) { const x = rng.range(1, map.size - 1), z = rng.range(1, map.size - 1); if (map.cell(x | 0, z | 0) === 2 || (map.heightAt(x, z) < WATER_LEVEL + 0.15 && map.heightAt(x, z) > WATER_LEVEL - 0.7)) spots.push([x, z]); }
+    for (let i = 0; i < 900 && spots.length < 200; i++) { const x = rng.range(1, map.size - 1), z = rng.range(1, map.size - 1); if (map.cell(x | 0, z | 0) === 2 || (map.heightAt(x, z) < WATER_LEVEL + 0.15 && map.heightAt(x, z) > WATER_LEVEL - 0.7)) spots.push({ x, z }); }
     if (!spots.length) return;
-    const mesh = new THREE.InstancedMesh(rockModel(), mat, spots.length), c = new THREE.Color(), o = this.o;
-    spots.forEach(([x, z], i) => { o.position.set(x, map.heightAt(x, z) - 0.05, z); o.rotation.set(rng.range(-0.3, 0.3), rng.range(0, 6), rng.range(-0.3, 0.3)); o.scale.setScalar(rng.range(0.25, 0.95)); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); mesh.setColorAt(i, c.set(biome.rockA).lerp(new THREE.Color(biome.rockB), rng.next())); });
-    mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.group.add(mesh);
+    const o = this.o;
+    for (const s of spots) { o.position.set(s.x, map.heightAt(s.x, s.z) - 0.05, s.z); o.rotation.set(rng.range(-0.3, 0.3), rng.range(0, 6), rng.range(-0.3, 0.3)); o.scale.setScalar(rng.range(0.25, 0.95)); o.updateMatrix(); s.matrix = o.matrix.clone(); s.color = new THREE.Color(biome.rockA).lerp(new THREE.Color(biome.rockB), rng.next()); }
+    this.plots(rockModel(), mat, spots, (mesh, i, s) => { mesh.setMatrixAt(i, s.matrix); mesh.setColorAt(i, s.color); });
   }
 
   grass(map, biome, rng) {
-    const mesh = new THREE.InstancedMesh(tuftModel(biome.tuftTip, biome.tuftRoot), natureMaterial({ sway: 9 }), biome.tufts), o = this.o;
-    let n = 0;
+    const o = this.o, spots = []; let n = 0;
     for (let i = 0; i < biome.tufts * 3 && n < biome.tufts; i++) {
       const cx = rng.range(1, map.size - 1), cz = rng.range(1, map.size - 1), k = 2 + ((rng.next() * 9) | 0);
       for (let q = 0; q < k && n < biome.tufts; q++) {
         const x = cx + rng.range(-0.6, 0.6), z = cz + rng.range(-0.6, 0.6);
         if (map.cell(x | 0, z | 0) !== GROUND || map.heightAt(x, z) < WATER_LEVEL + 0.3) continue;
-        o.position.set(x, map.heightAt(x, z) - 0.02, z); o.rotation.set(0, rng.range(0, 6), 0); o.scale.setScalar(rng.range(0.55, 1.15)); o.updateMatrix(); mesh.setMatrixAt(n++, o.matrix);
+        o.position.set(x, map.heightAt(x, z) - 0.02, z); o.rotation.set(0, rng.range(0, 6), 0); o.scale.setScalar(rng.range(0.55, 1.15)); o.updateMatrix(); spots.push({ x, z, matrix: o.matrix.clone() }); n++;
       }
     }
-    mesh.count = n; mesh.receiveShadow = true; mesh.frustumCulled = false; this.tufts = mesh; this.group.add(mesh);
+    this.tufts = this.plots(tuftModel(biome.tuftTip, biome.tuftRoot), natureMaterial({ sway: 9 }), spots, (mesh, i, s) => mesh.setMatrixAt(i, s.matrix), false);
   }
 
   onDepleted(node) { const t = this.where.get(node.id); if (t) { this.falling.push({ t, age: 0, tree: node.type === 'tree' }); this.where.delete(node.id); } }
 
   /** Grass is flattened permanently wherever something is built. */
   flatten(cx, cz, size) {
-    const m = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), e = m.elements; let hit = false;
-    for (let i = 0; i < this.tufts.count; i++) { this.tufts.getMatrixAt(i, m); if (e[12] > cx - 0.2 && e[12] < cx + size + 0.2 && e[14] > cz - 0.2 && e[14] < cz + size + 0.2) { this.tufts.setMatrixAt(i, zero); hit = true; } }
-    if (hit) this.tufts.instanceMatrix.needsUpdate = true;
+    const m = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0), e = m.elements, half = size / 2;
+    for (const mesh of this.tufts) {
+      const { center, radius } = mesh.boundingSphere; if (Math.hypot(center.x - cx - half, center.z - cz - half) > radius + size) continue; let hit = false;
+      for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); if (e[12] > cx - 0.2 && e[12] < cx + size + 0.2 && e[14] > cz - 0.2 && e[14] < cz + size + 0.2) { mesh.setMatrixAt(i, zero); hit = true; } }
+      if (hit) mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   update(dt) {

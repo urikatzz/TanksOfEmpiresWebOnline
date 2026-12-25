@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { lerp } from '../core/math.js';
+import { send } from './GeoKit.js';
 import { natureMaterial } from './NatureView.js';
 import { NECK, sheepModel } from './models/sheep.js';
 
@@ -28,7 +29,7 @@ export class HerdView {
     if (dt > 0) { this.stain(); this.smear(); }
     let n = 0; const add = (s) => { if (n < MAX && this.visible(s.x, s.z) && inView(s.x, 0, s.z, 1.5)) this.pose(n++, s, alpha); };
     this.herd.dead.forEach(add); this.herd.sheep.forEach(add);
-    for (const m of [this.body, this.head]) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
+    for (const m of [this.body, this.head]) { m.count = n; m.visible = n > 0; if (n) { send(m.instanceMatrix, n); send(m.instanceColor, n); } }
   }
 
   pose(i, s, alpha) {
