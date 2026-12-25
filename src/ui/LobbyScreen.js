@@ -17,7 +17,7 @@ export class LobbyScreen {
   show() { this.root.hidden = false; this.view = null; this.lobby.open(); this.render(); }
   hide() { this.root.hidden = true; }
   /** Stays up for a few seconds even if the screen is redrawn, but not after moving to another one. */
-  notice(text) { this.note = text; this.noteUntil = performance.now() + NOTICE_MS; if (this.noteEl) this.noteEl.textContent = text; }
+  notice(text) { this.note = text; this.noteUntil = performance.now() + NOTICE_MS; if (this.noteEl) { this.noteEl.textContent = text; this.noteEl.scrollIntoView({ block: 'nearest' }); } }
 
   render() {
     if (this.root.hidden) return; const { phase } = this.lobby; if (phase !== this.view) this.note = null;

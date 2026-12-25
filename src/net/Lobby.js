@@ -10,6 +10,8 @@ const BASE = 'tanks-of-empires/v1', LOBBY = `${BASE}/lobby`;
 const ANNOUNCE_MS = 2000, LISTING_MS = 7000, KNOCK_MS = 2000, NO_ANSWER_MS = 10000, CONNECT_MS = 20000, MAX_PENDING = 4, MAX_LISTED = 40;
 const GUEST_ID = /^[A-Z2-9]{10}$/;
 const FULL = 'That room is already full.';
+/** The introduction worked but the browsers cannot reach each other. On one Wi-Fi, a privacy setting or firewall can hide them from each other; then only some routers help out, and not every time. */
+const NO_ROUTE = 'You two found each other, but could not connect directly. Try again. If it keeps failing on the same Wi-Fi, allow your browser to use the local network on both computers: on a Mac in System Settings, Privacy & Security, Local Network; on Windows in the firewall. Then restart the browser. On different networks, try another one, such as a phone hotspot.';
 const REFUSED = { version: 'You two have different versions of the game. Reload the page on both sides.', full: FULL, removed: 'The host removed you from the room.' };
 
 /**
@@ -100,7 +102,7 @@ export class Lobby {
   }
   knock(now) {
     const a = this.attempt; if (!a?.inbox) return;
-    if (a.offered ? now - a.offered > CONNECT_MS : now - a.wait > NO_ANSWER_MS) { this.giveUp(a.offered ? 'Your networks do not allow a direct connection. Try another network, such as a phone hotspot.' : this.online ? 'Nobody answered. The room may be full or closed.' : 'The lobby cannot be reached. Check your connection.'); return; }
+    if (a.offered ? now - a.offered > CONNECT_MS : now - a.wait > NO_ANSWER_MS) { this.giveUp(a.offered ? NO_ROUTE : this.online ? 'Nobody answered. The room may be full or closed.' : 'The lobby cannot be reached. Check your connection.'); return; }
     if (!a.offered && this.online && now >= (a.knockAt ?? 0)) { a.knockAt = now + KNOCK_MS; this.relay.send(a.topic, { t: 'knock', from: a.guest, key: a.secret.publicKey, v: BUILD }); }
   }
   async fromHost(m, a) {
@@ -110,7 +112,7 @@ export class Lobby {
     const box = await a.secret.with(m.key, a.code), d = await box.open(m.box); if (d?.type !== 'offer' || a.offered) return;
     a.offered = performance.now(); const peer = a.peer = new Peer();
     peer.onOpen = () => { if (this.attempt === a) this.enter(peer, a); else peer.close(); };
-    peer.onClose = () => { if (this.attempt === a) this.giveUp('The connection failed. Try again.'); };
+    peer.onClose = () => { if (this.attempt === a) this.giveUp(NO_ROUTE); };
     await peer.accept(d); this.relay?.send(a.topic, { t: 'answer', from: a.guest, box: await box.seal(await peer.describe()) });
   }
   /** Connected. We are in once the host has shown us the room. */

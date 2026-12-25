@@ -37,7 +37,7 @@ Battles are 1 against 1 or 2 against 2. In 2 against 2, everyone picks an army a
 
 - **How players meet.** Browsers cannot find each other alone, so the lobby list and a sealed introduction pass through two free public MQTT relays (EMQX and HiveMQ). Google and Cloudflare STUN servers tell each browser its public address. After that each guest's browser talks directly to the host's over WebRTC, and the host passes orders on. There is no server of our own and no account.
 - **Privacy.** The host and each guest can see each other's IP address, because they are connected to each other. Guests do not see each other's. The relays cannot: that part is encrypted. Names and maps of listed rooms are public.
-- **Limits.** Some strict office and mobile networks block direct connections; there is no fallback server. The public relays come without any guarantee. A player who disconnects cannot rejoin the same battle.
+- **Limits.** Some strict office and mobile networks block direct connections; there is no fallback server. If two computers on the same Wi-Fi cannot connect, let the browser use the local network on both: on a Mac under System Settings, Privacy & Security, Local Network; on Windows in the firewall. The public relays come without any guarantee. A player who disconnects cannot rejoin the same battle.
 - **When somebody leaves.** In 1 against 1 the battle ends. In 2 against 2 a bot takes over their tanks, unless it was the host: everyone is connected through the host, so the battle ends without a winner.
 - **Fair play.** Each side checks that every order concerns the sender's own units. But every computer holds the whole battle, so a modified client could look through the fog of war.
 
