@@ -70,7 +70,7 @@ test('a Rocket Quad drives off after its salvo and comes back', () => {
 test('a War Rig repairs friends beside it, but not itself or those far away', () => {
   const w = make(), f = field(w), rig = w.addUnit('warrig', 0, f.x, f.z), near = w.addUnit('sidecar', 0, f.x + 2, f.z), far = w.addUnit('sidecar', 0, f.x + 12, f.z); see(w);
   for (const u of [rig, near, far]) u.hp = 50; const second = w.addUnit('warrig', 0, f.x, f.z + 3); run(w, 4);
-  assert.ok(Math.abs(near.hp - 50 - UNITS.warrig.mends.hps * 4) <= UNITS.warrig.mends.hps * 0.5 + 1e-6, `${near.hp}`); assert.equal(far.hp, 50); assert.ok(rig.hp > 50, 'trucks look after each other'); assert.equal(second.hp, second.maxHp);
+  assert.ok(Math.abs(near.hp - 50 - UNITS.warrig.mends.hps * 4) <= UNITS.warrig.mends.hps * 0.5 + 1e-6, `${near.hp}`); assert.equal(far.hp, 50); assert.ok(rig.hp > 50, 'rigs look after each other'); assert.equal(second.hp, second.maxHp);
 });
 
 test('Reapers strip steel from kills, the Legion does not', () => {

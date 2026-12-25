@@ -30,7 +30,7 @@ export class EconomySystem {
     if ((this.mendIn -= dt) <= 0) { this.mendIn += MEND_EVERY; this.mend(MEND_EVERY); }
   }
 
-  /** Repair trucks patch up friends on the ground around them, even under fire. Two trucks are no faster than one. */
+  /** War Rigs patch up friends on the ground around them, even under fire. Two rigs are no faster than one. */
   mend(dt) {
     const w = this.world, done = new Set();
     for (const rig of w.units) {

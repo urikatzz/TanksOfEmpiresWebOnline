@@ -1,6 +1,6 @@
 import { Matrix4, Euler, Quaternion, Vector3 } from 'three';
 import { GeoKit } from '../GeoKit.js';
-import { BONE, CHROME, HAZARD, chopper } from './bikes.js';
+import { BONE, CHROME, HAZARD, buggy, chopper } from './bikes.js';
 import { antenna, cooler, drum, jerry, ladder, light, railing } from './fittings.js';
 import { crates, part, windows } from './masonry.js';
 
@@ -193,12 +193,12 @@ export const CAMP = {
     return { smoke: [] };
   },
 
-  /** The Rig Foundry: a crucible, a row of exhausts, and the next truck's nose in the door. */
+  /** The Rig Foundry: a crucible, a row of exhausts, and the next buggy rolling out of the door. */
   lab(k, s, mv) {
     ground(k, 4, s); k.box(3.2, 1.55, 2.0, -0.05, 0.12, -0.8, s.wall, { tx: 0.95, tz: 0.92, b: 0.05 }).box(3.25, 0.14, 2.02, -0.05, 1.62, -0.8, s.team).box(2.4, 0.5, 1.2, -0.35, 1.74, -0.85, s.wall2, { tx: 0.9, tz: 0.8 }).box(2.3, 0.08, 1.1, -0.35, 2.22, -0.85, s.roof); windows(k, s, { x: -0.35, y: 1.88, z: -0.85, w: 2.5, d: 1.12, n: 5, faces: 'f', size: 0.3, h: 0.2 }); windows(k, s, { x: -0.05, y: 0.9, z: -0.8, w: 3.16, d: 1.95, n: 3, faces: 'r', size: 0.34 });
     k.box(1.9, 1.32, 0.12, -0.75, 0.12, 0.2, s.team).box(1.7, 1.22, 0.14, -0.75, 0.12, 0.215, s.dark).box(1.6, 0.5, 0.05, -0.75, 0.75, 0.27, s.window, { glow: s.lit * 0.7 }); plates(k, s, 0.95, 0.2, 0.24, 1.0, 1.25, 4);
-    // The truck.
-    k.prism([[0, 0.3], [0.9, 0.26], [1.04, 0.42], [0.96, 0.72], [0, 0.82]], 0.72, -0.75, 0.12, 0.25, s.tin).box(0.56, 0.28, 0.05, -0.75, 0.48, 1.28, CHROME, { metal: 0.8 }).box(1.5, 0.3, 0.08, -0.75, 0.16, 1.5, s.metal, { rx: -0.3, metal: 0.7 }); spikes(k, -1.38, 1.54, -0.12, 1.54, 0.26, 7, { rx: 1.25, h: 0.24 }); for (const d of [-1, 1]) k.cyl(0.29, 0.29, 0.24, -0.75 + d * 0.52, 0.41, 0.85, TYRE, { axis: 'x', seg: 16 }).cyl(0.13, 0.13, 0.26, -0.75 + d * 0.52, 0.41, 0.85, s.metal, { axis: 'x', seg: 9, metal: 0.7 }).cyl(0.075, 0.075, 0.05, -0.75 + d * 0.29, 0.58, 1.3, 0xfff0c0, { axis: 'z', glow: 1, seg: 9 }); skull(k, -0.75, 1.62, 0.32, 0.22);
+    // The next War Rig, its back half still inside.
+    place(k, (b) => buggy(b, s), { x: -0.75, y: 0.12, z: 0.28, scale: 0.9 }); skull(k, -0.75, 1.62, 0.32, 0.22);
     const smoke = []; for (let i = 0; i < 4; i++) smoke.push(pipe(k, s, 1.28 - (i % 2) * 0.12, -1.55 + i * 0.42, 1.6, 1.55 - i * 0.18, 0.15));
     // Crucible of molten scrap on its cradle.
     for (const d of [-1, 1]) k.box(0.1, 0.9, 0.3, 1.15 + d * 0.62, 0.12, 1.1, WORK, { tz: 0.6 }); k.lathe([[0.2, 0], [0.42, 0.14], [0.48, 0.62], [0.42, 0.62], [0.36, 0.5]], 1.15, 0.42, 1.1, s.gun, { metal: 0.5, seg: 16 }).cyl(0.42, 0.42, 0.04, 1.15, 0.94, 1.1, 0xff8a2a, { glow: 2.2, seg: 16 }).torus(0.47, 0.03, 1.15, 0.8, 1.1, s.team, { seg: 20 });

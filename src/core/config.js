@@ -162,7 +162,7 @@ export const UNITS = {
     weapon: { kind: 'arc', damage: 24, reload: 4.6, range: 8.5, minRange: 2, splash: 1.1, speed: 14, barrels: 4, bonus: { light: 0.9, medium: 0.7, heavy: 0.6, structure: 2 } },
   },
   warrig: {
-    name: 'War Rig', role: 'Armoured truck with twin heavy guns. Repairs everything that rides beside it',
+    name: 'War Rig', role: 'Giant armoured buggy with twin heavy guns. Repairs everything that rides beside it',
     cost: { timber: 0, steel: 460, oil: 310 }, time: 46, pop: 6, hp: 1300, armor: 'heavy',
     speed: 2.2, turn: 1.6, radius: 1.0, sight: 9.5, age: 4, from: 'lab', turreted: true, mends: { radius: 5.5, hps: 6 },
     weapon: shell({ damage: 50, reload: 1.7, range: 7, splash: 0.8, barrels: 2, bonus: { light: 1, medium: 1, heavy: 1.05, structure: 0.8 } }),
