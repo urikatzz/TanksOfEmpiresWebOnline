@@ -23,7 +23,7 @@ class FlightView {
   }
 }
 /** A rider in the saddle, hanging from the canopy together with the bike. */
-const rider = (m, mesh) => [mesh(m.body), mesh(m.crew), ...[m.turret, m.barrel].map((g) => { const t = mesh(g); t.position.set(...m.pivot); return t; })];
+const rider = (m, mesh) => [mesh(m.body), mesh(m.crew), ...[m.turret, m.barrel, m.round].filter(Boolean).map((g) => { const t = mesh(g); t.position.set(...m.pivot); return t; })];
 
 /** Draws what CallSystem has in the air: planes, falling bombs, parachutes, the marked ground, and the fires left behind. */
 export class CallView {

@@ -1,8 +1,9 @@
 import { GeoKit } from '../GeoKit.js';
 
 /**
- * The Road Reapers' machines, built like the tanks (see tanks.js) with two additions:
+ * The Road Reapers' machines, built like the tanks (see tanks.js) with three additions:
  *   crew  - riders, a part of their own so that wrecks are left empty
+ *   round - what is loaded in the barrel: gone after a shot, and pushed in again before the next
  *   ruts  - sideways offsets of the tyre marks, as shares of the unit's radius
  */
 const LEATHER = 0x2e2723, DENIM = 0x3b4656, SKIN = 0xc79a74;
@@ -18,6 +19,15 @@ function rider(k, s, x, y, z, { lean = 0.45, reach = 0.3, helmet = s.team } = {}
     k.box(0.09, 0.09, 0.27, x + d * 0.13, y - 0.05, z + 0.12, DENIM, { rx: 0.35 }).box(0.075, 0.2, 0.08, x + d * 0.14, y - 0.24, z + 0.2, DENIM, { rx: -0.2 }).box(0.08, 0.06, 0.15, x + d * 0.14, y - 0.27, z + 0.24, 0x1b1816);
   }
 }
+
+/** A paratrooper's rocket on its way, nose towards +z. Drawn a little larger than it would fit the tube, to be seen from above. */
+function rocket() {
+  const k = new GeoKit(); k.cyl(0.055, 0.055, 0.36, 0, 0, 0, BONE, { axis: 'z', seg: 10 }).cyl(0.002, 0.062, 0.17, 0, -0.085, 0.26, HAZARD, { rx: Math.PI / 2, seg: 10 }).cyl(0.058, 0.058, 0.05, 0, 0, 0.1, HAZARD, { axis: 'z', seg: 10 }).cyl(0.05, 0.035, 0.07, 0, 0, -0.21, 0x2b2927, { axis: 'z', seg: 8, metal: 0.6 });
+  for (const r of [0, Math.PI / 2]) k.box(0.26, 0.014, 0.12, 0, -0.007, -0.16, 0x35332f, { rz: r, b: 0.003 });
+  return k.build({ ground: 0.001 });
+}
+let flying = null;
+export const rocketModel = () => (flying ??= rocket());
 
 /** Frame, engine, tank, fork and bars of a motorcycle whose wheels sit at z = +/-base. */
 export function chopper(b, s, { x = 0, base = 0.44, r = 0.2, w = 0.1, seat = 0.42, side = -1 } = {}) {
@@ -122,7 +132,7 @@ export const BIKES = {
 
   /** The paratrooper: a light bike that jumps with its rider, a rocket launcher on a post behind the saddle. */
   trooper(s) {
-    const b = new GeoKit(), c = new GeoKit(), t = new GeoKit(), g = new GeoKit();
+    const b = new GeoKit(), c = new GeoKit(), t = new GeoKit(), g = new GeoKit(), n = new GeoKit();
     chopper(b, s, { base: 0.44, r: 0.21, w: 0.12 }); trick(b, s, 0.13, 0.42, 0.6); rider(c, s, 0, 0.45, -0.08);
     // The packed reserve on the rider's back, and the rings the canopy hangs from.
     c.box(0.2, 0.22, 0.1, 0, 0.55, -0.16, BONE, { rx: 0.45, b: 0.03 }).box(0.21, 0.05, 0.11, 0, 0.63, -0.14, s.team, { rx: 0.45, b: 0.01 });
@@ -130,8 +140,9 @@ export const BIKES = {
     // Spare rockets in a rack on either side of the back wheel.
     for (const d of [-1, 1]) b.box(0.05, 0.1, 0.3, d * 0.14, 0.33, -0.44, s.dark, { b: 0.012 }).cyl(0.032, 0.032, 0.34, d * 0.19, 0.38, -0.44, s.canvas, { axis: 'z', seg: 8 }).cyl(0.002, 0.034, 0.09, d * 0.19, 0.345, -0.23, HAZARD, { rx: Math.PI / 2, seg: 8 });
     t.cyl(0.03, 0.045, 0.3, 0, 0, 0, s.dark, { seg: 8 }).box(0.2, 0.05, 0.08, 0.07, 0.28, 0, s.metal, { b: 0.012 });
-    g.cyl(0.05, 0.05, 0.78, 0.16, 0.36, 0.08, s.gun, { axis: 'z', seg: 10, metal: 0.4 }).cyl(0.05, 0.075, 0.1, 0.16, 0.36, -0.34, s.gun, { axis: 'z', seg: 10, metal: 0.4 }).cyl(0.057, 0.057, 0.06, 0.16, 0.36, 0.3, s.team, { axis: 'z', seg: 10 }).cyl(0.002, 0.055, 0.15, 0.16, 0.285, 0.53, HAZARD, { rx: Math.PI / 2, seg: 8 });
-    return { body: b.build({ ground: 0.12 }), crew: c.build({ ground: 0.05 }), turret: t.build({ ground: 0.01 }), barrel: g.build({ ground: 0.01 }), pivot: [0, 0.46, -0.4], muzzle: [0.16, 0.36, 0.64], exhaust: [0.1, 0.24, -0.6], ruts: [0] };
+    g.cyl(0.05, 0.05, 0.78, 0.16, 0.36, 0.08, s.gun, { axis: 'z', seg: 10, metal: 0.4 }).cyl(0.05, 0.075, 0.1, 0.16, 0.36, -0.34, s.gun, { axis: 'z', seg: 10, metal: 0.4 }).cyl(0.057, 0.057, 0.06, 0.16, 0.36, 0.3, s.team, { axis: 'z', seg: 10 }).cyl(0.04, 0.04, 0.004, 0.16, 0.36, 0.471, 0x0d0c0b, { axis: 'z', seg: 10 });
+    n.cyl(0.002, 0.055, 0.15, 0.16, 0.285, 0.53, HAZARD, { rx: Math.PI / 2, seg: 8 });
+    return { body: b.build({ ground: 0.12 }), crew: c.build({ ground: 0.05 }), turret: t.build({ ground: 0.01 }), barrel: g.build({ ground: 0.01 }), round: n.build({ ground: 0.01 }), pivot: [0, 0.46, -0.4], muzzle: [0.16, 0.36, 0.64], exhaust: [0.1, 0.24, -0.6], ruts: [0] };
   },
 
   warrig(s) {

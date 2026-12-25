@@ -13,8 +13,14 @@ const DRAW_MARGIN = 3.5;
 /** Frames after which a model nobody has seen leaves the graphics card. Every age brings new ones. */
 const RETIRE = 1800;
 
+/** What a shot does to whoever fires it: `rock` tips the whole vehicle, `slide` is how far the barrel jumps back. */
+const RECOIL = { artillery: { rock: 0.09, slide: 0.22 }, titan: { rock: 0.09, slide: 0.4 }, trooper: { rock: 0.17, slide: 0.3 } }, MILD = { rock: 0.05, slide: 0.22 };
+const recoilOf = (type) => RECOIL[type] ?? MILD;
+/** Seconds before the next shot in which a new round slides into the barrel, and how far it comes. */
+const LOADING = 0.6, ROUND_TRAVEL = 0.3;
+
 /** One InstancedMesh for one part of one tank type, grown on demand. The model's own buffers are shared, never copied: growing happens in the middle of a fight. */
-class Bucket {
+export class Bucket {
   constructor(geo, mat, group) { this.src = geo; this.mat = mat; this.group = group; this.cap = 0; this.n = 0; this.idle = 0; this.grow(16); }
   grow(cap) {
     const old = this.mesh, geo = new THREE.BufferGeometry(); geo.index = this.src.index; Object.assign(geo.attributes, this.src.attributes); geo.boundingSphere = this.src.boundingSphere; geo.userData = this.src.userData;
@@ -49,7 +55,7 @@ export class UnitViews {
 
   view(u) {
     let s = this.state.get(u.id);
-    if (!s) this.state.set(u.id, s = { x: u.x, y: this.world.map.heightAt(u.x, u.z), z: u.z, h: u.heading, aim: u.heading, pitch: 0, roll: 0, l: 0, r: 0, recoil: 0, flash: 0, rut: 0, puff: Math.random(), rock: 0, hidden: false, away: false, round: this.round, age: 0, model: null });
+    if (!s) this.state.set(u.id, s = { x: u.x, y: this.world.map.heightAt(u.x, u.z), z: u.z, h: u.heading, aim: u.heading, pitch: 0, roll: 0, l: 0, r: 0, recoil: 0, load: 1, flash: 0, rut: 0, puff: Math.random(), rock: 0, hidden: false, away: false, round: this.round, age: 0, model: null });
     return s;
   }
 
@@ -58,7 +64,7 @@ export class UnitViews {
     const s = this.view(u), m = this.model(u, s), a = m.turret ? s.aim : s.h, sx = side * (m.barrelGap ?? 0), [mx, my, mz] = m.muzzle, [px, py, pz] = m.pivot;
     return [s.x + Math.sin(s.h) * pz + Math.cos(s.h) * px + Math.sin(a) * mz + Math.cos(a) * (mx + sx), s.y + py + my, s.z + Math.cos(s.h) * pz - Math.sin(s.h) * px + Math.cos(a) * mz - Math.sin(a) * (mx + sx)];
   }
-  kick(u) { const s = this.view(u); s.recoil = 1; s.rock = u.type === 'artillery' || u.type === 'titan' ? 0.09 : 0.05; }
+  kick(u) { const s = this.view(u); s.recoil = 1; s.rock = recoilOf(u.type).rock; }
   hit(u) { this.view(u).flash = 1; }
 
   update(alpha, dt, simDt, sees, inView = () => true) {
@@ -67,6 +73,7 @@ export class UnitViews {
       const s = this.view(u), ox = s.x, oz = s.z, oh = s.h; s.round = this.round;
       s.x = lerp(u.px, u.x, alpha); s.z = lerp(u.pz, u.z, alpha); s.h = lerpAngle(u.ph, u.heading, alpha);
       s.aim = u.weapon ? lerpAngle(u.weapon.prevAim, u.weapon.aim, alpha) : s.h;
+      s.load = u.weapon ? clamp(1 - u.weapon.cooldown / LOADING, 0, 1) : 1;
       const appeared = s.hidden || s.away; s.hidden = !sees(u);
       if (s.hidden) continue;
       s.recoil *= Math.exp(-dt * 8); s.flash *= Math.exp(-dt * 12);
@@ -112,7 +119,8 @@ export class UnitViews {
     if (!model.turret && !model.barrel) return;
     _t.compose(_p.fromArray(model.pivot), _q.setFromEuler(_e.set(0, model.turret ? aimOff : 0, 0)), _one); _m.multiplyMatrices(base, _t);
     if (model.turret) this.bucket(model.turret).push(_m, 0, 0, burn, s.flash);
-    if (model.barrel) { _m.multiply(_t.makeTranslation(0, 0, -s.recoil * (type === 'titan' ? 0.4 : 0.22))); this.bucket(model.barrel).push(_m, 0, 0, burn, s.flash); }
+    if (model.barrel) { _m.multiply(_t.makeTranslation(0, 0, -s.recoil * recoilOf(type).slide)); this.bucket(model.barrel).push(_m, 0, 0, burn, s.flash); }
+    if (model.round && s.load > 0) { _m.multiply(_t.makeTranslation(0, 0, (s.load - 1) * ROUND_TRAVEL)); this.bucket(model.round).push(_m, 0, 0, burn, s.flash); }
   }
 
   /** Neighbouring rotors turn in opposite directions. */

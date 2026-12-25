@@ -5,6 +5,9 @@ import { Soundtrack } from './Soundtrack.js';
 import { Theme } from './Theme.js';
 import { Volumes } from './Volumes.js';
 
+/** What a shot and its impact sound like, where the kind of weapon decides it. Shells go by who fires them. */
+const FIRED = { flame: 'flame', tesla: 'arc', rocket: 'rocket' }, LANDED = { bomb: 'bomb', arc: 'boom', rocket: 'burst' };
+
 /** Synthesised sound: every shot, blast and fanfare is built from noise and oscillators. Only the music may be recorded. */
 export class Sound {
   constructor(volumes = new Volumes()) { this.volumes = volumes; this.place = 'menu'; this.ctx = null; this.muted = false; this.last = {}; this.ear = () => ({ gain: 1, pan: 0 }); }
@@ -55,6 +58,10 @@ export class Sound {
     else if (name === 'boom' && this.free(name, 0.09)) { const o = this.out(0.7 * e.gain, e.pan); this.hiss(o, { dur: 1.1, from: 1300 * big, to: 45 }); this.tone(o, { dur: 0.8, from: 85, to: 24, vol: 1 }); this.hiss(o, { t: 0.12, dur: 0.9, from: 3000, to: 400, vol: 0.16, type: 'highpass' }); }
     else if (name === 'nitro' && this.free(name, 0.12)) { const o = this.out(0.3 * e.gain, e.pan); this.hiss(o, { dur: 0.7, from: 700, to: 3800, q: 0.7, type: 'bandpass', attack: 0.05, vol: 1.3 }); this.tone(o, { dur: 0.6, from: 70 * big, to: 190, type: 'sawtooth', vol: 0.4 }); }
     else if (name === 'squash' && this.free(name, 0.07)) { const o = this.out(0.5 * e.gain, e.pan); this.hiss(o, { dur: 0.2, from: 1100 * big, to: 130, q: 1.6, vol: 1.2 }); this.tone(o, { dur: 0.14, from: 120, to: 42, vol: 0.8 }); for (let i = 0; i < 3; i++) this.hiss(o, { t: 0.05 + i * 0.05, dur: 0.05, from: 1700 * big, to: 600, q: 4, type: 'bandpass', vol: 1.4 }); }
+    // The bang of the launch, the motor tearing away from it, and the hiss that hangs behind.
+    else if (name === 'rocket' && this.free(name, 0.07)) { const o = this.out(0.55 * e.gain, e.pan); this.hiss(o, { dur: 0.16, from: 2400 * big, to: 140 }); this.tone(o, { dur: 0.24, from: 140 * big, to: 36, vol: 0.9 }); this.hiss(o, { t: 0.04, dur: 0.8, from: 620 * big, to: 2700, q: 0.9, type: 'bandpass', attack: 0.09, vol: 1.3 }); this.hiss(o, { t: 0.06, dur: 0.7, from: 5200, to: 2600, type: 'highpass', attack: 0.05, vol: 0.14 }); }
+    // Sharper and shorter than a tank blowing up: a crack, the thump, then falling dirt.
+    else if (name === 'burst' && this.free(name, 0.07)) { const o = this.out(0.58 * e.gain, e.pan); this.hiss(o, { dur: 0.07, from: 6500, to: 1400, vol: 0.6 }); this.hiss(o, { dur: 0.85, from: 1800 * big, to: 50 }); this.tone(o, { dur: 0.6, from: 108 * big, to: 26, vol: 1.1 }); this.hiss(o, { t: 0.14, dur: 0.6, from: 2600, to: 700, vol: 0.13, type: 'highpass', attack: 0.04 }); }
     // A bleat is one shaky note: short pieces of it, alternately higher and lower.
     else if (name === 'bleat' && this.free(name, 0.9)) { const o = this.out(0.27 * e.gain, e.pan), f = 330 + Math.random() * 190; for (let i = 0; i < 9; i++) this.tone(o, { t: i * 0.055, dur: 0.085, from: f * (i % 2 ? 1.09 : 1) * (1 - i * 0.012), vol: 0.45 - i * 0.025, type: 'sawtooth', attack: 0.012 }); }
     // Heavy engines swell and fade, two notes slightly apart so that they beat against each other.
@@ -87,8 +94,8 @@ export class Sound {
 
   /** Subscribes to a battle. `sees` filters out what the player should not hear. */
   attach(events, me, view) {
-    events.on('fire', ({ shooter: s, kind }) => { if (view.sees(s)) this.at(kind === 'flame' ? 'flame' : kind === 'tesla' ? 'arc' : ['scout', 'hornet', 'dirtbike', 'sidecar', 'trooper'].includes(s.type) ? 'scout' : ['heavy', 'titan', 'artillery', 'hunter', 'skybreaker', 'warrig'].includes(s.type) ? 'heavy' : 'cannon', s.x, s.z); this.music?.stoke(); });
-    events.on('impact', ({ x, z, kind }) => { if (view.visibleAt(x, z)) this.at(kind === 'bomb' ? 'bomb' : kind === 'arc' ? 'boom' : 'hit', x, z); });
+    events.on('fire', ({ shooter: s, kind }) => { if (view.sees(s)) this.at(FIRED[kind] ?? (['scout', 'hornet', 'dirtbike', 'sidecar'].includes(s.type) ? 'scout' : ['heavy', 'titan', 'artillery', 'hunter', 'skybreaker', 'warrig'].includes(s.type) ? 'heavy' : 'cannon'), s.x, s.z); this.music?.stoke(); });
+    events.on('impact', ({ x, z, kind }) => { if (view.visibleAt(x, z)) this.at(LANDED[kind] ?? 'hit', x, z); });
     events.on('called', ({ flight: f }) => { if (f.def.weapon && view.visibleAt(f.x, f.z)) this.at('siren', f.x, f.z); });
     view.calls.events.on('approach', ({ x, z }) => this.at('planes', x, z)); view.calls.events.on('crash', ({ x, z }) => this.at('bomb', x, z)); view.calls.events.on('release', ({ x, z, flight: f }) => this.at(f.def.unit ? 'canopy' : 'whistle', x, z));
     events.on('nitro', ({ unit: u }) => { if (view.sees(u)) this.at('nitro', u.x, u.z); });

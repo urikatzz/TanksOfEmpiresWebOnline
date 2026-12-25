@@ -10,6 +10,7 @@ import { GroundMarks } from './GroundMarks.js';
 import { HerdView } from './HerdView.js';
 import { Markers } from './Markers.js';
 import { NatureView } from './NatureView.js';
+import { Rockets } from './Rockets.js';
 import { CameraRig } from './Stage.js';
 import { TerrainView } from './TerrainView.js';
 import { UnitViews } from './UnitViews.js';
@@ -37,9 +38,10 @@ export class BattleView {
     this.units = new UnitViews(world, this.fx, this.marks, this.army); this.buildings = new BuildingViews(world, this.fx, this.marks, this.army, this.nature); this.markers = new Markers(world.map);
     this.herd = world.herd; this.sheep = new HerdView(world, this.herd, this.fx, this.marks, (x, z) => this.visibleAt(x, z), (u) => this.units.model(u).ruts);
     this.calls = new CallView(world, this.fx, this.markers, this.army, { visible: (x, z) => this.visibleAt(x, z), ours: (f) => !this.fogOn || f.team === world.players[viewerId].team, rattle: (x, z, k) => this.rattle(x, z, k) });
+    this.rockets = new Rockets(world, this.fx, this.army, { visible: (x, z) => this.visibleAt(x, z), muzzle: (e) => this.muzzle(e), centre: (e) => this.centre(e) });
     this.weather = new Weather(biome.weather, this.fx, stage);
     this.fx.inView = (x, y, z) => this.rig.inView(x, y, z, EFFECT_MARGIN);
-    this.root.add(this.terrain.group, this.nature.group, this.units.group, this.buildings.group, this.sheep.group, this.calls.group, this.fx.group, this.weather.mesh, this.markers.group);
+    this.root.add(this.terrain.group, this.nature.group, this.units.group, this.buildings.group, this.sheep.group, this.calls.group, this.rockets.group, this.fx.group, this.weather.mesh, this.markers.group);
     this.rig = new CameraRig(stage.camera, world.map); this.ray = new THREE.Raycaster(); this.hurt = 0; this.workTimer = 0;
     this.listen(world.events); this.warmup = new Warmup(world, stage, this.root);
   }
@@ -58,14 +60,16 @@ export class BattleView {
       (s.kind === 'unit' ? this.units : this.buildings).kick(s);
       if (kind === 'flame') { fx.flame(...this.muzzle(s), ...this.centre(t)); return; }
       if (kind === 'tesla') return;
-      const power = { scout: 0.55, titan: 2, artillery: 1.8, heavy: 1.4, hunter: 1.3, hornet: 0.6, skybreaker: 1.4, flak: 0.8, dirtbike: 0.4, sidecar: 0.55, trike: 0.9, quad: 0.8, warrig: 1.5, trooper: 0.55 }[s.type] ?? 1;
+      if (kind === 'rocket') { fx.launch(...this.muzzle(s), s.weapon.aim); this.rattle(s.x, s.z, 0.07); return; }
+      const power = { scout: 0.55, titan: 2, artillery: 1.8, heavy: 1.4, hunter: 1.3, hornet: 0.6, skybreaker: 1.4, flak: 0.8, dirtbike: 0.4, sidecar: 0.55, trike: 0.9, quad: 0.8, warrig: 1.5 }[s.type] ?? 1;
       for (const side of s.weapon.def.barrels ? [-1, 1] : [0]) fx.muzzle(...this.muzzle(s, side), s.weapon.aim, power);
       if (power > 1.3) { if (!s.def.fly) fx.dust(s.x, s.z, 0.8, 0.4); this.rattle(s.x, s.z, power * 0.09); }
     });
     ev.on('lightning', ({ links }) => { for (const { from, to } of links) if (this.sees(from) || this.sees(to)) fx.bolt(from === links[0].from ? this.muzzle(from) : this.centre(from), this.centre(to)); });
-    ev.on('impact', ({ x, z, kind, splash, target }) => {
+    ev.on('impact', ({ x, z, kind, splash, target, shot }) => {
       if (!this.visibleAt(x, z) || kind === 'bomb') return; // bombs are up to CallView
       if (kind === 'arc') { const k = Math.min(1, splash / 1.7); fx.explosion(x, z, 0.95 * k); this.rattle(x, z, 0.25 * k * k); return; }
+      if (kind === 'rocket') { fx.rocketBlast(...this.rockets.landing(shot)); this.rattle(x, z, 0.16); return; }
       const c = target ? this.centre(target) : [x, this.world.map.heightAt(x, z) + 0.2, z], j = target?.kind === 'building' ? target.size * 0.3 : 0.15;
       if (target?.def.fly && splash) { fx.flak(c[0] + (Math.random() - 0.5) * 0.9, c[1] + (Math.random() - 0.5) * 0.6, c[2] + (Math.random() - 0.5) * 0.9); return; }
       fx.impact(c[0] + (Math.random() - 0.5) * j * 2, c[1], c[2] + (Math.random() - 0.5) * j * 2, splash > 0.6);
@@ -97,8 +101,10 @@ export class BattleView {
     }
   }
 
+  /** Everything in flight that is only a streak of light. Rockets have a view of their own. */
   projectiles(alpha) {
     for (const p of this.world.weapons.projectiles) {
+      if (p.kind === 'rocket') continue;
       const t = clamp((p.t + alpha * 0.05) / p.time, 0, 1); if (p.t < 0) continue;
       if (!p.from) p.from = this.muzzle(p.shooter, p.side);
       const aim = p.kind === 'shell' ? this.world.get(p.targetId) : null; if (aim?.def.fly) p.high = this.centre(aim)[1]; // keep the height if it dies before the shell arrives
@@ -155,9 +161,9 @@ export class BattleView {
     this.rig.update(dt); this.fog.update(dt); const sees = (e) => this.sees(e), inView = (x, y, z, r) => this.rig.inView(x, y, z, r);
     this.units.detail = this.buildings.detail = this.rig.d < this.stage.detailRange; this.units.update(alpha, dt, simDt, sees, inView); this.buildings.update(alpha, dt, simDt, sees); if (simDt > 0) { this.work(simDt); this.fires(simDt); }
     this.fx.density = this.stage.effects; this.weather.update(this.storm ?? stormAt(this.world.map.seed, this.world.time), this.rig, simDt);
-    this.projectiles(alpha); this.cables(); this.nature.update(simDt); this.sheep.update(alpha, simDt, inView); this.calls.update(alpha, simDt, this.rig.d); this.fx.update(simDt || 0.0001); this.marks.update(dt); this.markers.update(dt); this.warmup.update(simDt);
+    this.projectiles(alpha); this.rockets.update(alpha, simDt); this.cables(); this.nature.update(simDt); this.sheep.update(alpha, simDt, inView); this.calls.update(alpha, simDt, this.rig.d); this.fx.update(simDt || 0.0001); this.marks.update(dt); this.markers.update(dt); this.warmup.update(simDt);
     const a = this.stage.camera.aspect, up = this.rig.d * 0.12; this.stage.aimSun(this.rig.x - up, this.rig.z - up, this.rig.d * (0.42 + 0.3 * Math.max(1, a * 0.75)));
     this.stage.render(this.hurt);
   }
-  dispose() { this.stage.scene.remove(this.root); for (const v of [this.terrain, this.nature, this.sheep, this.calls, this.units, this.buildings, this.weather, this.fx, this.markers, this.marks, this.fog]) v.dispose(); this.army.dispose(); }
+  dispose() { this.stage.scene.remove(this.root); for (const v of [this.terrain, this.nature, this.sheep, this.calls, this.rockets, this.units, this.buildings, this.weather, this.fx, this.markers, this.marks, this.fog]) v.dispose(); this.army.dispose(); }
 }

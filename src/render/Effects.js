@@ -95,6 +95,8 @@ class BeamPool {
 const R = (a, b) => a + Math.random() * (b - a);
 /** Water lies here; below it shells throw spray instead of earth. */
 const SEA = -0.24;
+/** From the muzzle of a paratrooper's launcher back to its open rear end. */
+const TUBE = 1.02;
 const WARM = [1, 0.56, 0.24], COLD = [0.4, 0.7, 1.3];
 const HOT = [4.2, 2.5, 0.9], FIRE = [2.5, 0.92, 0.2], EMBER = [1.2, 0.18, 0.03], SMOKE = [0.05, 0.047, 0.045], ARC = [1.6, 3.6, 6.5];
 
@@ -115,7 +117,9 @@ export class Effects {
     p.t = -(o.delay ?? 0); p.life = o.life; p.x = x; p.y = y; p.z = z; p.vx = o.vx ?? 0; p.vy = o.vy ?? 0; p.vz = o.vz ?? 0; p.s0 = o.s0; p.s1 = o.s1; p.c0 = o.c0; p.c1 = o.c1; p.a = o.a ?? 1;
     p.rot = Math.random() * 6.28; p.spin = o.spin ?? R(-0.8, 0.8); p.g = o.g ?? 0; p.drag = o.drag ?? 0; p.fade = o.fade ?? 1; p.fadeIn = o.fadeIn ?? 0; p.floor = o.floor ?? -Infinity; p.shape = o.shape ?? Math.random() * 40;
   }
-  n(k) { return Math.max(1, Math.round(k * this.density * (1 - 0.65 * this.smoke.list.length / MAX_P))); }
+  /** Share of an effect's puffs that is drawn right now. */
+  get share() { return this.density * (1 - 0.65 * this.smoke.list.length / MAX_P); }
+  n(k) { return Math.max(1, Math.round(k * this.share)); }
   /** Fire adds up to white, so blasts close together in time share their flames. */
   flames(k) { return Math.max(3, Math.round(this.n(k) / (1 + this.fire.list.length / 90))); }
   /** Light on everything around, if anyone can see it. */
@@ -130,6 +134,23 @@ export class Effects {
     for (let i = 0; i < this.n(4); i++) this.puff(this.fire, x + dx * i * 0.12 * power, y, z + dz * i * 0.12 * power, { life: 0.12, s0: 0.2 * power, s1: 0.08, c0: FIRE, vx: dx * 3, vz: dz * 3 });
     for (let i = 0; i < this.n(4); i++) this.puff(this.smoke, x, y, z, { life: R(0.5, 1), s0: 0.12 * power, s1: 0.55 * power, c0: [0.42, 0.4, 0.38], a: 0.4, vx: dx * R(1, 3.4) + R(-0.4, 0.4), vy: R(0.1, 0.6), vz: dz * R(1, 3.4) + R(-0.4, 0.4), drag: 3 });
   }
+  /** A rocket leaves its tube: a flash in front, and behind it the jet that keeps the launcher from flying off backwards. */
+  launch(x, y, z, h) {
+    const dx = Math.sin(h), dz = Math.cos(h), bx = x - dx * TUBE, bz = z - dz * TUBE, ground = this.map.heightAt(bx, bz); this.light(x, y + 0.2, z, 7, 0.2); this.light(bx, y + 0.1, bz, 6, 0.26);
+    this.puff(this.fire, x, y, z, { life: 0.12, s0: 0.3, s1: 0.6, c0: HOT }); this.puff(this.fire, bx, y, bz, { life: 0.14, s0: 0.34, s1: 0.75, c0: HOT });
+    for (let i = 0; i < this.n(7); i++) { const v = R(3, 7.5); this.puff(this.fire, bx, y, bz, { life: R(0.14, 0.3), s0: 0.2, s1: 0.42, c0: FIRE, c1: EMBER, a: 0.9, vx: -dx * v + R(-0.7, 0.7), vy: R(-0.4, 0.5), vz: -dz * v + R(-0.7, 0.7), drag: 3 }); }
+    for (let i = 0; i < this.n(9); i++) { const v = R(1.5, 7); this.puff(this.smoke, bx, y, bz, { delay: R(0, 0.08), life: R(0.8, 1.7), s0: 0.16, s1: R(0.6, 1), c0: [0.56, 0.54, 0.51], c1: [0.4, 0.39, 0.37], a: 0.5, vx: -dx * v + R(-0.8, 0.8), vy: R(-0.1, 0.7), vz: -dz * v + R(-0.8, 0.8), drag: 3.2, fadeIn: 0.06 }); }
+    for (let i = 0; i < this.n(4); i++) this.puff(this.smoke, x, y, z, { life: R(0.5, 1), s0: 0.12, s1: 0.5, c0: [0.5, 0.48, 0.46], a: 0.4, vx: dx * R(0.5, 2.5) + R(-0.5, 0.5), vy: R(0.1, 0.6), vz: dz * R(0.5, 2.5) + R(-0.5, 0.5), drag: 3 });
+    if (!this.wet(bx, bz)) for (let i = 0; i < this.n(6); i++) { const a = h + Math.PI + R(-1, 1), v = R(1.5, 4); this.puff(this.smoke, bx, ground + 0.1, bz, { life: R(0.7, 1.4), s0: 0.2, s1: 0.8, c0: this.dustTone, a: 0.34, vx: Math.sin(a) * v, vy: R(0.1, 0.6), vz: Math.cos(a) * v, drag: 3, fadeIn: 0.1 }); }
+    this.sparks(bx, y, bz, 6, HOT, 4);
+  }
+  /** One link of the trail behind a rocket: a lick of flame, and smoke that swells and hangs in the air. */
+  rocketPuff(x, y, z) {
+    this.puff(this.fire, x, y, z, { life: R(0.08, 0.16), s0: 0.13, s1: 0.04, c0: HOT, c1: FIRE, a: 0.9 });
+    this.puff(this.smoke, x, y, z, { delay: 0.03, life: R(0.9, 1.7), s0: 0.08, s1: R(0.3, 0.44), c0: [0.66, 0.64, 0.61], c1: [0.42, 0.41, 0.4], a: 0.5, vx: R(-0.14, 0.2), vy: R(0.05, 0.3), vz: R(-0.14, 0.14), drag: 0.8, fadeIn: 0.05 });
+  }
+  /** The end of a rocket, at any height: a whole explosion for a small thing, with hot splinters flying wide. */
+  rocketBlast(x, y, z) { const k = 0.8, ground = Math.max(this.map.heightAt(x, z), SEA); this.explosion(x, z, k, Math.max(0.3, (y - ground) / k)); this.puff(this.fire, x, y, z, { life: 0.1, s0: 0.7, s1: 1.1, c0: HOT }); this.sparks(x, y, z, 12, HOT, 8); }
   dust(x, z, size = 0.3, a = 0.26) { this.puff(this.smoke, x + R(-0.1, 0.1), this.map.heightAt(x, z) + 0.08, z + R(-0.1, 0.1), { life: R(0.6, 1.2), s0: size * 0.5, s1: size * 2, c0: this.dustTone, a, vx: R(-0.2, 0.2), vy: R(0.15, 0.4), vz: R(-0.2, 0.2), drag: 1.2, fadeIn: 0.15 }); }
   exhaust(x, y, z, k = 1) { this.puff(this.smoke, x, y, z, { life: R(0.7, 1.3), s0: 0.06 * k, s1: 0.32 * k, c0: [0.1, 0.1, 0.1], a: 0.26, vx: R(-0.1, 0.25), vy: R(0.5, 0.9), vz: R(-0.1, 0.1), drag: 0.6 }); }
   chimney(x, y, z, k = 1) { this.puff(this.smoke, x, y, z, { life: R(2.6, 4), s0: 0.16 * k, s1: 0.95 * k, c0: [0.3, 0.29, 0.28], c1: [0.5, 0.5, 0.5], a: 0.32, vx: R(0.15, 0.4), vy: R(0.55, 0.85), vz: R(-0.2, 0), drag: 0.1, fadeIn: 0.1 }); }

@@ -44,6 +44,8 @@ export const RANKS = { kills: [3, 7, 13], damage: 0.1, regen: 0.8 };
  * a class that is missing cannot be hit at all. Only guns with an `air` entry reach flying tanks.
  */
 const shell = (o) => ({ kind: 'shell', speed: 24, splash: 0, minRange: 0, ...o });
+/** Follows its target like a shell, but slowly, and bursts on whatever stands next to it as well. */
+const rocket = (o) => ({ kind: 'rocket', speed: 9, splash: 0.8, minRange: 0, ...o });
 
 /**
  * Optional traits, all read by the systems and never by name of the unit:
@@ -167,10 +169,10 @@ export const UNITS = {
   },
   /** Jumps together with the bike. Only ever arrives by parachute, see CALLS. */
   trooper: {
-    name: 'Paratrooper', role: 'Parachutes in on a motorbike with a rocket launcher. Fast and dangerous to tanks, but easy to kill',
+    name: 'Paratrooper', role: 'Parachutes in on a motorbike with a rocket launcher. Every rocket hurts, but the next one takes a while. Easy to kill',
     cost: { timber: 0, steel: 40, oil: 10 }, time: 0, pop: 1, hp: 110, armor: 'light',
     speed: 4.4, turn: 5, radius: 0.4, sight: 8, age: 3, from: 'jumptower', turreted: true, tactic: 'circle', momentum: { damage: 0.25, dodge: 0.2 },
-    weapon: shell({ damage: 22, reload: 1.9, range: 5.8, speed: 20, bonus: { light: 0.8, medium: 1.1, heavy: 1.35, structure: 0.8 } }),
+    weapon: rocket({ damage: 34, reload: 4, range: 5.8, bonus: { light: 0.8, medium: 1.1, heavy: 1.35, structure: 1.1 } }),
   },
 };
 

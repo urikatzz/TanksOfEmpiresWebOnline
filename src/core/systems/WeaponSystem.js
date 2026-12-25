@@ -4,6 +4,8 @@ import { angleDelta, headingTo, turnToward } from '../math.js';
 import { cos, hypot, sin } from '../dmath.js';
 
 const TURRET_TURN = 3.8;
+/** Shells and rockets find the target they were fired at. Lobbed ones come down where they were aimed. */
+const homes = (p) => p.kind !== 'arc';
 
 /** Aiming, firing, projectiles in flight and damage. */
 export class WeaponSystem {
@@ -106,11 +108,11 @@ export class WeaponSystem {
     for (const p of this.projectiles) {
       p.t += dt;
       const t = w.get(p.targetId);
-      if (p.kind === 'shell' && t) { p.tx = t.x; p.tz = t.z; }
+      if (homes(p) && t) { p.tx = t.x; p.tz = t.z; }
       if (p.t < p.time) continue;
       p.dead = true;
-      w.events.emit('impact', { x: p.tx, z: p.tz, kind: p.kind, splash: p.def.splash, target: t, shooter: p.shooter });
-      if (p.kind === 'shell') { if (t) this.strike(p, t); if (p.def.splash) this.splash(p.tx, p.tz, p.def.splash, p.def, p.shooter, t); }
+      w.events.emit('impact', { x: p.tx, z: p.tz, kind: p.kind, splash: p.def.splash, target: t, shooter: p.shooter, shot: p });
+      if (homes(p)) { if (t) this.strike(p, t); if (p.def.splash) this.splash(p.tx, p.tz, p.def.splash, p.def, p.shooter, t); }
       else this.splash(p.tx, p.tz, p.def.splash, p.def, p.shooter, null);
     }
     this.projectiles = this.projectiles.filter((p) => !p.dead);

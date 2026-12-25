@@ -130,3 +130,18 @@ test('only guns that can hit aircraft fire at planes, and nobody drives after th
   const scout = w.addUnit('sidecar', 1, f.x, f.z), quad = w.addUnit('quad', 1, f.x + 2, f.z), own = w.addUnit('scout', 0, f.x - 60 < 0 ? f.x + 9 : f.x - 9, f.z); w.remove(own);
   w.calls.launch(b, f.x, f.z); run(w, 11); assert.ok(shot.has('sidecar')); assert.ok(!shot.has('quad')); for (const u of [scout, quad]) assert.ok(u.alive && Math.hypot(u.x - f.x, u.z - f.z) < 4, u.type);
 });
+
+test('paratroopers fire slow rockets that also hurt whoever stands beside the target', () => {
+  const w = make(), f = field(w), foe = dummy(w, 'heavy', f.x, f.z, 0), near = dummy(w, 'battle', f.x, f.z + 1.3, 0), far = dummy(w, 'battle', f.x, f.z + 4, 0), friend = dummy(w, 'sidecar', f.x, f.z - 1.3, 1), u = w.addUnit('trooper', 1, f.x - 5, f.z), fired = [], landed = [];
+  w.events.on('fire', ({ kind }) => { assert.equal(kind, 'rocket'); fired.push(w.time); }); w.events.on('impact', ({ kind, target, shot }) => { assert.equal(kind, 'rocket'); assert.equal(target, foe); assert.ok(shot.dead); landed.push(w.time); });
+  w.step(); w.commands.attack([u], foe); run(w, 14); assert.ok(fired.length >= 3, `${fired.length}`); assert.ok(landed.length >= fired.length - 1);
+  const { reload, speed } = UNITS.trooper.weapon; assert.ok(speed < UNITS.quad.weapon.speed && reload > UNITS.trike.weapon.reload);
+  for (let i = 1; i < fired.length; i++) assert.ok(fired[i] - fired[i - 1] > reload * 0.9, 'time to reload'); assert.ok(landed[0] - fired[0] > 0.3, 'it can be seen coming');
+  const lost = (e) => e.maxHp - e.hp; assert.ok(lost(near) > 0 && lost(near) < lost(foe)); assert.equal(lost(far), 0); assert.equal(lost(friend), 0, 'friends are safe');
+});
+
+test('a rocket follows a target that drives away, and bursts where it was if it is gone', () => {
+  const w = make(), f = field(w), foe = dummy(w, 'battle', f.x, f.z, 0), u = w.addUnit('trooper', 1, f.x - 5, f.z); let hit = null; w.events.on('impact', (e) => { hit ??= { x: e.x, z: e.z, target: e.target }; });
+  const shoot = () => { hit = null; u.weapon.cooldown = 0; while (!w.weapons.projectiles.length) w.step(); }; w.step(); shoot(); foe.x = foe.px = f.x + 2; const { hp } = foe; run(w, 1.5); assert.equal(hit.target, foe); assert.ok(Math.abs(hit.x - foe.x) < 0.2); assert.ok(foe.hp < hp);
+  foe.x = foe.px = f.x; shoot(); w.remove(foe); run(w, 1.5); assert.equal(hit.target, null); assert.ok(Math.abs(hit.x - f.x) < 0.2);
+});
