@@ -20,11 +20,15 @@ export class WeaponSystem {
     const w = this.world, g = e.weapon;
     g.prevAim = g.aim;
     g.cooldown -= dt;
-    let t = this.usable(e, g.forcedId) || this.usable(e, g.targetId);
+    const ordered = this.usable(e, g.forcedId);
+    // A building cannot drive after its target: while that is out of reach it defends itself as if it had no order.
+    const bound = e.kind === 'building' ? ordered : g.forcedId;
+    if (e.kind === 'building' && g.forcedId && !w.get(g.forcedId)) g.forcedId = 0;
+    let t = ordered || this.usable(e, g.targetId);
     if ((g.scan -= dt) <= 0) {
       g.scan = 0.4;
-      const plane = t && g.forcedId ? null : this.overhead(e);
-      if (plane) t = plane; else if (!t || (!g.forcedId && t.kind === 'building')) t = this.findTarget(e, e.range) ?? t;
+      const plane = t && bound ? null : this.overhead(e);
+      if (plane) t = plane; else if (!t || (!bound && t.kind === 'building')) t = this.findTarget(e, e.range) ?? t;
     }
     g.targetId = t ? t.id : 0;
     const fixed = !g.turreted; // casemates have to point the whole hull

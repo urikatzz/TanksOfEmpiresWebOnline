@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BUILDINGS } from '../core/config.js';
 import { HOTKEYS } from './Actions.js';
+import { canGroup } from './Selection.js';
 
 const EDGE = 6, CURSORS = {
   normal: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cpath d='M3 2l19 9-8 3-3 9z' fill='%23f1e7c9' stroke='%231e251a' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E\") 3 2, default",
@@ -38,9 +39,9 @@ export class Input {
   }
 
   sheepAt(x, y) {
-    const { view } = this, { army } = this.sel, s = {}; if (!army.length) return null; let best = null, bd = Math.max(14, (innerHeight / view.rig.d) * 0.4);
+    const { view } = this, { army, guns } = this.sel, shooters = [...army, ...guns], s = {}; if (!shooters.length) return null; let best = null, bd = Math.max(14, (innerHeight / view.rig.d) * 0.4);
     for (const q of this.game.world.herd.sheep) { if (!view.visibleAt(q.x, q.z)) continue; view.project(...view.centre(q), s); const d = Math.hypot(s.x - x, s.y - y); if (d < bd) { bd = d; best = q; } }
-    return best && army.some((u) => u.weapon.canHit(best)) ? best : null;
+    return best && shooters.some((u) => u.weapon.canHit(best)) ? best : null;
   }
 
   /* ---- modes ---- */
@@ -93,14 +94,22 @@ export class Input {
   /** Touch has one button: tap own things to select them, anything else to give an order. */
   tap(x, y) {
     if (this.placing) { this.place(x, y, false); return; } if (this.mode) { this.targeted(x, y, false); return; }
-    const e = this.pick(x, y); if ((e && e.owner === this.game.me && !(this.sel.dozers.length && e.kind === 'building' && (!e.complete || e.hp < e.maxHp))) || !this.sel.units.length) this.click(x, y, false); else this.command(x, y, false);
+    const e = this.pick(x, y, { hunt: true }); if (this.hostile(e) && this.sel.guns.length) { this.command(x, y, false); return; }
+    if ((e && e.owner === this.game.me && !(this.sel.dozers.length && e.kind === 'building' && (!e.complete || e.hp < e.maxHp))) || !this.sel.units.length) this.click(x, y, false); else this.command(x, y, false);
+  }
+
+  hostile(e) { return !!e && e.kind !== 'node' && e.team !== this.game.team; }
+  /** Selected tanks and towers go for the same target. Refused only if none of them can. */
+  fireAt(target, append) {
+    const { army, guns } = this.sel, c = this.game.commands, tried = [...(army.length ? [c.attack(army, target, append)] : []), ...(guns.length ? [c.aim(guns, target)] : [])];
+    return tried.find((r) => r.ok) ?? tried[0] ?? { ok: true };
   }
 
   click(x, y, shift) {
     const e = this.pick(x, y), { me, world } = this.game, now = performance.now(), dbl = now - this.lastTap.t < 330 && this.lastTap.e === e && e; this.lastTap = { t: now, e };
     if (!e) { if (!shift) this.sel.clear(); return; }
     if (dbl && e.owner === me) { const s = {}, same = world[e.kind === 'unit' ? 'units' : 'buildings'].filter((u) => u.owner === me && u.type === e.type && (this.view.project(u.x, 0.5, u.z, s), s.on)); this.sel.set(same); }
-    else if (shift && e.owner === me && e.kind === 'unit') this.sel.toggle(e); else this.sel.set([e]);
+    else if (shift && e.owner === me && canGroup(e)) this.sel.toggle(e); else this.sel.set([e]);
     this.game.sound.ui('select');
   }
   boxSelect(b, shift) {
@@ -109,7 +118,7 @@ export class Input {
     let list = this.game.world.units.filter((u) => u.owner === this.game.me && inside(u));
     // Mixed boxes keep whichever is the majority: no Dozers dragged into battle, no stray Scout in a work crew.
     const armed = list.filter((u) => u.weapon); if (armed.length && armed.length < list.length) list = armed.length * 2 > list.length ? armed : list.filter((u) => !u.weapon);
-    if (!list.length) { const h = this.game.world.buildings.filter((q) => q.owner === this.game.me && inside(q)); if (h.length) list = h.filter((q) => q.type === h[0].type); }
+    if (!list.length) { const h = this.game.world.buildings.filter((q) => q.owner === this.game.me && inside(q)); const towers = h.filter(canGroup); if (h.length) list = towers.length ? towers : h.filter((q) => q.type === h[0].type); }
     if (!list.length) { if (!shift) this.sel.clear(); return; } if (shift) this.sel.add(list); else this.sel.set(list); this.game.sound.ui('select');
   }
 
@@ -120,8 +129,9 @@ export class Input {
   targeted(x, y, append) {
     if (this.mode === 'call') { this.callIn(this.ground(x, y)); return; }
     if (this.mode === 'rally') { this.rally(this.ground(x, y), this.pick(x, y)); this.cancel(); return; }
-    const { sound, view } = this.game, p = this.ground(x, y), units = this.sel.units, t = this.pick(x, y, { resources: false, hunt: this.mode === 'attackMove' });
-    if (this.mode === 'attackMove') { if (t && t.kind !== 'node' && t.team !== this.game.team) { const r = this.game.commands.attack(units, t, append); if (!r.ok) { this.game.hud.refuse(r); return; } } else this.game.commands.attackMove(units, p.x, p.z, append); } else this.game.commands.patrol(units, p.x, p.z);
+    const { sound, view } = this.game, p = this.ground(x, y), units = this.sel.units, t = this.pick(x, y, { resources: false, hunt: this.mode !== 'patrol' });
+    if (this.mode === 'aim' && !this.hostile(t)) { this.game.hud.refuse({ reason: 'Pick an enemy to shoot at' }); return; }
+    if (this.mode === 'attackMove' || this.mode === 'aim') { if (this.hostile(t)) { const r = this.fireAt(t, append); if (!r.ok) { this.game.hud.refuse(r); return; } } else this.game.commands.attackMove(units, p.x, p.z, append); } else this.game.commands.patrol(units, p.x, p.z);
     view.markers.ping(p.x, p.z, 0xff5a40); sound.ui('order'); if (!append) this.cancel();
   }
 
@@ -140,9 +150,10 @@ export class Input {
   command(x, y, append, at = null) {
     if (at && this.mode === 'call') { this.callIn(at); return; }
     const { sound, view, hud } = this.game, c = this.game.commands, sel = this.sel, p = at ?? this.ground(x, y), t = at ? null : this.pick(x, y, { hunt: true }), units = sel.units;
-    if (!units.length) { this.rally(p, t); return; }
-    const { dozers, army } = sel; let color = 0x8fdf7a;
-    if (t && t.kind !== 'node' && t.team !== this.game.team) { const r = c.attack(army, t, append); if (!r.ok) { hud.refuse(r); return; } if (dozers.length) c.move(dozers, p.x, p.z, append); color = 0xff5a40; }
+    const { dozers, army, guns } = sel, foe = this.hostile(t);
+    if (!units.length && !(foe && guns.length)) { this.rally(p, t); return; }
+    let color = 0x8fdf7a;
+    if (foe) { const r = this.fireAt(t, append); if (!r.ok) { hud.refuse(r); return; } if (dozers.length) c.move(dozers, p.x, p.z, append); color = 0xff5a40; }
     else if (t?.kind === 'node' && dozers.length) {
       if (t.type === 'vent') { const r = c.build(dozers, 'derrick', t.cx, t.cz, append); if (!r.ok) { hud.refuse(r); return; } sound.ui('place'); } else c.gather(dozers, t, append);
       if (army.length) c.move(army, p.x, p.z, append); color = 0xe2ad45;
@@ -178,7 +189,7 @@ export class Input {
   }
   hover() {
     if (this.touches.size) return; const over = document.elementFromPoint(this.mouse.x, this.mouse.y) === this.el, t = over && !this.placing ? this.pick(this.mouse.x, this.mouse.y, { hunt: true }) : null; this.hovered = t; let c = 'normal';
-    if (this.mode) c = this.mode === 'rally' ? 'work' : 'attack'; else if (t && this.sel.units.length) { if (t.kind !== 'node' && t.team !== this.game.team && this.sel.army.some((u) => u.weapon.canHit(t))) c = 'attack'; else if (this.sel.dozers.length && (t.kind === 'node' || (t.team === this.game.team && t.hp < t.maxHp))) c = 'work'; }
+    if (this.mode) c = this.mode === 'rally' ? 'work' : 'attack'; else if (t && (this.sel.units.length || this.sel.guns.length)) { if (this.hostile(t) && (this.sel.army.some((u) => u.weapon.canHit(t)) || this.game.world.commands.checkAim(this.sel.guns, t).ok)) c = 'attack'; else if (this.sel.dozers.length && (t.kind === 'node' || (t.team === this.game.team && t.hp < t.maxHp))) c = 'work'; }
     if (c !== this.cursor) { this.cursor = c; this.el.style.cursor = CURSORS[c]; }
   }
 }

@@ -28,10 +28,11 @@ const BASICS = [
   ['Flying tanks', 'Hornets and Skybreakers from the Airfield cross any terrain. Only Scouts, Sidecars, Tesla Tanks, HQs and Gun, Arc and Flak Towers can hit them.'],
 ], MOUSE = [
   [keys('Left-click'), 'Select. Drag for a box, double-click for all of that type'], [keys('Right-click'), 'Move, attack, harvest, repair, set the gathering point. Shift queues orders'],
+  ['Towers', 'Select one or more, then right-click an enemy to shoot it first. Shift-click adds towers to a group'],
   [keys('W', 'A', 'S', 'D'), 'Move the camera. So do the arrow keys and the screen edges. The wheel zooms, middle-drag pans'], [keys('Q', 'E', 'R', '…'), 'The letter on a button triggers it. Q is attack-move for tanks'],
   [keys('Shift', '1–9'), 'Save a group. The number alone recalls it, twice goes there'], [`${keys('.')} ${keys('U')} ${keys('H')} ${keys('Space')}`, 'Idle Dozer, whole army, HQ, last alert'], [keys('Delete'), 'Destroy your selected tanks or building'], [`${keys('P')} ${keys('+')} ${keys('−')} ${keys('M')} ${keys('Esc')}`, 'Pause, speed, sound, cancel or menu'],
 ], FINGERS = [
-  ['Tap', 'Select. With tanks selected, tap the ground, an enemy, trees or ore to send them there'], ['Double-tap', 'Select all of that type on the screen'], ['Drag', 'Move the camera. Pinch to zoom'], ['Hold a button', 'See what it does, what it costs and what it needs'],
+  ['Tap', 'Select. With tanks selected, tap the ground, an enemy, trees or ore to send them there'], ['Towers', 'Select one, then tap an enemy to shoot it first'], ['Double-tap', 'Select all of that type on the screen'], ['Drag', 'Move the camera. Pinch to zoom'], ['Hold a button', 'See what it does, what it costs and what it needs'],
   ['Box button', 'Then drag over a group to select it'], ['× button', 'Deselect'], ['+ button', 'Save the selected tanks as a group. Tap the group to recall it, hold it to replace it'], ['Flag button', 'Sets where new tanks gather'],
 ];
 /** The field manual: three pages, switched without any script. */

@@ -12,6 +12,15 @@ const callIn = (game, b) => {
   return { id: 'call', icon: call.icon, cls: 'call', title: call.name, text: `${call.text} Fills up again after each use.`, cost: call.cost, time: call.charge, badge: wait > 0 ? wait : '', on: game.input?.mode === 'call', locked: check.ok ? null : check.reason, run: () => game.input.armCall(b) };
 };
 
+/** Towers and HQs shoot by themselves; these choose what they shoot first. */
+const gunnery = (game) => {
+  const { guns } = game.selection, ordered = guns.some((b) => b.weapon.forcedId);
+  return [
+    { id: 'aim', icon: 'attack', title: 'Attack target', short: 'Attack', text: 'Shoot one enemy before all others, whenever it is in range. Then click the enemy.', on: game.input?.mode === 'aim', run: () => { game.input.arm('aim'); return { ok: true }; } },
+    { id: 'standDown', icon: 'stop', title: 'Fire at will', text: 'Forget the chosen target and shoot whatever comes near.', on: !ordered, run: () => game.commands.standDown(guns) },
+  ];
+};
+
 /**
  * Describes the buttons for the current selection as plain data. The HUD draws them and
  * the keyboard triggers them, so both always agree.
@@ -31,6 +40,7 @@ export function actionsFor(game) {
       }
     }
     if (b.complete && b.def.call) out.push(callIn(game, b));
+    if (b.complete && b.weapon) out.push(...gunnery(game));
     if (b.complete && b.def.trains) out.push({ id: 'rally', icon: 'rally', title: 'Gathering point', short: 'Gather at', text: p.race.inOwnWords('Choose where new tanks go. Pick trees or ore to put new Dozers straight to work.'), on: game.input?.mode === 'rally', slot: 10, run: () => { game.input.arm('rally'); return { ok: true }; } });
     out.push({ id: 'scrap', icon: 'scrap', title: b.complete ? 'Demolish' : 'Cancel construction', short: b.complete ? 'Demolish' : 'Cancel', text: b.complete ? 'Blows it up. No refund.' : 'Returns most of the cost.', slot: 11, run: () => game.confirmScrap(b) });
     return out;
@@ -45,7 +55,7 @@ export function actionsFor(game) {
   out.push({ id: 'attackMove', icon: 'attack', title: 'Attack-move', short: 'Attack', text: 'Advance to a point and destroy anything on the way. Then click the ground.', on: mode === 'attackMove', run: () => { game.input.arm('attackMove'); return { ok: true }; } });
   out.push({ id: 'patrol', icon: 'patrol', title: 'Patrol', text: 'Drive back and forth between here and a point.', on: mode === 'patrol', run: () => { game.input.arm('patrol'); return { ok: true }; } });
   out.push({ id: 'hold', icon: 'hold', title: 'Hold position', short: 'Hold', text: 'Fire at what comes in range but never chase.', on: sel.army.length > 0 && sel.army.every((u) => u.order?.name === 'hold'), run: () => cmd.hold(sel.units) });
-  out.push({ id: 'stop', icon: 'stop', title: 'Stop', text: 'Cancel orders and stand guard.', run: () => cmd.stop(sel.units) });
+  out.push({ id: 'stop', icon: 'stop', title: 'Stop', text: 'Cancel orders and stand guard.', run: () => { cmd.standDown(sel.guns); return cmd.stop(sel.units); } });
   const bikes = sel.units.filter((u) => world.commands.hasNitro(u));
   if (bikes.length) {
     const wait = Math.ceil(Math.max(0, Math.min(...bikes.map((u) => u.nitro)))), check = world.commands.checkNitro(bikes);

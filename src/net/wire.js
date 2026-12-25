@@ -5,16 +5,18 @@ const MAX_IDS = 240;
 const own = (table, k) => (typeof k === 'string' && Object.hasOwn(table, k) ? k : undefined);
 const entity = (world, id) => (Number.isInteger(id) ? world.get(id) ?? undefined : undefined);
 const mine = (kind) => ({ pack: (e) => e.id, unpack: (id, w, p) => { const e = entity(w, id); return e?.owner === p.id && (!kind || e.kind === kind) ? e : undefined; } });
+const several = (kind) => ({
+  pack: (l) => l.slice(0, MAX_IDS).map((e) => e.id),
+  unpack: (ids, w, p) => {
+    if (!Array.isArray(ids) || ids.length > MAX_IDS) return undefined;
+    const list = [...new Set(ids)].map((id) => entity(w, id)).filter((e) => e?.kind === kind && e.owner === p.id);
+    return list.length ? list : undefined;
+  },
+});
 
 const ARG = {
-  units: {
-    pack: (l) => l.slice(0, MAX_IDS).map((u) => u.id),
-    unpack: (ids, w, p) => {
-      if (!Array.isArray(ids) || ids.length > MAX_IDS) return undefined;
-      const list = [...new Set(ids)].map((id) => entity(w, id)).filter((e) => e?.kind === 'unit' && e.owner === p.id);
-      return list.length ? list : undefined;
-    },
-  },
+  units: several('unit'),
+  ownBuildings: several('building'),
   ownBuilding: mine('building'),
   ownEntity: mine(null),
   friend: { pack: (e) => e.id, unpack: (id, w, p) => { const e = entity(w, id); return e && e.team === p.team ? e : undefined; } },
@@ -31,7 +33,7 @@ const ARG = {
 
 export const COMMANDS = {
   move: ['units', 'coord', 'coord', 'flag'], attackMove: ['units', 'coord', 'coord', 'flag'], patrol: ['units', 'coord', 'coord'],
-  attack: ['units', 'enemy', 'flag'], hold: ['units'], stop: ['units'], nitro: ['units'], gather: ['units', 'node', 'flag'], service: ['units', 'friend', 'flag'],
+  attack: ['units', 'enemy', 'flag'], hold: ['units'], stop: ['units'], nitro: ['units'], aim: ['ownBuildings', 'enemy'], standDown: ['ownBuildings'], gather: ['units', 'node', 'flag'], service: ['units', 'friend', 'flag'],
   build: ['units', 'buildingType', 'int', 'int', 'flag'], train: ['ownBuilding', 'unitType'], research: ['ownBuilding', 'tech'], advanceAge: ['ownBuilding'],
   cancel: ['ownBuilding', 'int'], setRally: ['ownBuilding', 'coord', 'coord', 'nodeOrNone'], callIn: ['ownBuilding', 'coord', 'coord'], scrap: ['ownEntity'], surrender: [],
 };

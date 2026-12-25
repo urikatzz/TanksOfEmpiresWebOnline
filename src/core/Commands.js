@@ -1,6 +1,7 @@
 import { AGES, BUILDINGS, CALLS, NITRO, TECHS, UNITS } from './config.js';
 import { AttackMoveOrder, AttackOrder, GatherOrder, HoldOrder, MoveOrder, PatrolOrder, ServiceOrder } from './orders/orders.js';
 import { Rules } from './systems/EconomySystem.js';
+import { roams } from './Entities.js';
 import { atan2, cos, sin } from './dmath.js';
 
 const OK = { ok: true };
@@ -59,6 +60,16 @@ export class Commands {
   }
   hold(units) { return this.assign(units, () => new HoldOrder()); }
   stop(units) { for (const u of units) { this.world.setOrder(u, null); u.weapon && (u.weapon.targetId = 0); } return OK; }
+  /** Towers and HQs shoot this one first, whenever it is in reach, until it is gone or they are told to stand down. */
+  aim(buildings, target) {
+    const check = this.checkAim(buildings, target);
+    if (check.ok) for (const b of buildings) if (this.canAim(b, target)) b.weapon.forcedId = target.id;
+    return check;
+  }
+  /** Back to shooting whatever comes near. */
+  standDown(buildings) { for (const b of buildings) if (b.weapon) b.weapon.forcedId = b.weapon.targetId = 0; return OK; }
+  /** Whatever moves may still come closer, but another building never will. */
+  canAim(b, target) { return !!b.weapon?.canHit(target) && b.complete && (roams(target) || !!this.world.weapons.usable(b, target.id)); }
   /** Whoever has a full bottle opens it. Orders carry on. */
   nitro(units) {
     const check = this.checkNitro(units);
@@ -96,6 +107,10 @@ export class Commands {
 
   /* The check* methods answer "would this work right now?" without doing anything. */
   checkAttack(units, target) { return !units.length || units.some((u) => u.weapon?.canHit(target)) ? OK : no(target.def.fly ? 'These tanks cannot hit aircraft' : 'These tanks cannot hit that'); }
+  checkAim(buildings, target) {
+    if (buildings.some((b) => this.canAim(b, target))) return OK;
+    return no(buildings.some((b) => b.complete && b.weapon?.canHit(target)) ? 'Out of range' : target.def.fly ? 'These guns cannot hit aircraft' : 'These guns cannot hit that');
+  }
   checkNitro(units) { const bikes = units.filter((u) => this.hasNitro(u)); return !bikes.length ? no('Nobody here has nitro') : bikes.some((u) => u.nitro <= 0) ? OK : no('The bottles are still filling up'); }
   /** Is the call of this building full, and would there be anybody to send? */
   checkCharge(building) {

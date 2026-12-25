@@ -72,7 +72,7 @@ export class Game {
 
   confirmScrap(...list) {
     if (!list.length) return { ok: true }; const live = list.filter((e) => e.kind === 'building' && !e.complete); if (live.length === list.length) { for (const e of list) this.commands.scrap(e); return { ok: true }; }
-    this.dialog(`<h2>Destroy ${list.length > 1 ? `${list.length} ${list[0].kind === 'building' ? 'buildings' : 'tanks'}` : `this ${list[0].def.name}`}?</h2><p class="lead">There is no refund and no undo.</p>`, [['Keep', () => this.closeDialog()], ['Destroy', () => { for (const e of list) if (e.alive) this.commands.scrap(e); this.closeDialog(); }]]); return { ok: true };
+    this.dialog(`<h2>Destroy ${list.length > 1 ? `${list.length} ${list.every((e) => e.kind === 'unit') ? 'tanks' : list.some((e) => e.kind === 'unit') ? 'tanks and towers' : 'buildings'}` : `this ${list[0].def.name}`}?</h2><p class="lead">There is no refund and no undo.</p>`, [['Keep', () => this.closeDialog()], ['Destroy', () => { for (const e of list) if (e.alive) this.commands.scrap(e); this.closeDialog(); }]]); return { ok: true };
   }
   dialog(html, buttons, cls) { this.modal = true; this.hud.hideTip(); openDialog(html, buttons, cls); }
   closeDialog() { if (this.over) return; this.modal = false; closeDialog(); }
@@ -101,6 +101,11 @@ export class Game {
     const { markers: m, buildings, units } = this.view, hue = (e) => (e.owner === this.me ? 0xc8f59a : e.team === this.team ? 0x7fc8ff : 0xff6a4a);
     for (const e of [...this.selection.items, ...(this.input.hovered && !this.selection.has(this.input.hovered) ? [this.input.hovered] : [])]) {
       if (e.kind === 'unit') { const s = units.view(e); m.ring(s.x, s.z, e.radius * 1.3, hue(e), e.def.fly ? s.y : undefined); } else if (e.kind === 'building') { m.square(e, buildings.views.get(e.id)?.y ?? 0, hue(e)); if (e.weapon && this.selection.has(e)) m.range(e.x, e.z, e.range + e.radius * 0.5, 0xf1e7c9); } else m.ring(e.x, e.z, e.size * 0.6, 0xe2ad45);
+    }
+    // What the selected towers were told to shoot, as long as it is in sight.
+    for (const id of new Set(this.selection.guns.map((b) => b.weapon.forcedId))) {
+      const t = id && this.world.get(id); if (!t || !this.view.sees(t)) continue;
+      if (t.kind === 'building') m.square(t, buildings.views.get(t.id)?.y ?? 0, 0xff5a40); else { const s = t.kind === 'unit' ? units.view(t) : t; m.ring(s.x, s.z, t.radius * 1.7, 0xff5a40, t.def.fly ? s.y : undefined); }
     }
     const { mode, caller, mouse } = this.input; if (mode === 'call' && mouse.inside) { const p = this.view.pickGround(...this.input.ndc(mouse.x, mouse.y)), ok = this.world.commands.checkCallIn(caller, p.x, p.z).ok; m.zone(CALLS[caller.def.call], p.x, p.z, Math.atan2(p.x - caller.x, p.z - caller.z), ok ? 0xffc04a : 0xff5a45); }
     const t = this.input.placing; if (t && BUILDINGS[t].weapon && this.view.ghost) { const p = this.view.ghost.g.position; m.range(p.x, p.z, BUILDINGS[t].weapon.range + 1, 0xf1e7c9); }

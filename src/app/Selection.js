@@ -1,8 +1,11 @@
+/** Tanks, and towers that do nothing but shoot, can be grouped freely. Other buildings are selected by type. */
+export const canGroup = (e) => e.kind === 'unit' || (!!e.weapon && !e.def.trains);
+
 /** What the player currently has selected, plus numbered control groups. */
 export class Selection {
   constructor(world, me) { this.world = world; this.me = me; this.items = []; this.groups = new Map(); this.version = 0; }
   set(list) { this.items = [...new Set(list)]; this.version++; }
-  add(list) { this.set([...this.items.filter((e) => e.owner === this.me && e.kind === 'unit'), ...list]); }
+  add(list) { this.set([...this.items.filter((e) => e.owner === this.me && canGroup(e)), ...list]); }
   toggle(e) { this.items.includes(e) ? this.set(this.items.filter((x) => x !== e)) : this.add([e]); }
   clear() { if (this.items.length) this.set([]); }
   /** Drops the dead. Call once per frame. */
@@ -11,8 +14,10 @@ export class Selection {
   get units() { return this.items.filter((e) => e.kind === 'unit' && e.owner === this.me); }
   get dozers() { return this.units.filter((u) => u.def.worker); }
   get army() { return this.units.filter((u) => u.weapon); }
-  /** The single own building in focus, if any. */
-  get building() { const b = this.items[0]; return b?.kind === 'building' && b.owner === this.me ? b : null; }
+  /** Own finished buildings that can be told what to shoot. */
+  get guns() { return this.buildings.filter((b) => b.weapon && b.complete); }
+  /** The own building in focus, if any. Tanks selected along with it come first. */
+  get building() { const b = this.units.length ? null : this.items[0]; return b?.kind === 'building' && b.owner === this.me ? b : null; }
   get buildings() { return this.items.filter((e) => e.kind === 'building' && e.owner === this.me); }
   save(n) { this.groups.set(n, this.items.filter((e) => e.owner === this.me)); }
   recall(n) { const g = (this.groups.get(n) ?? []).filter((e) => e.alive); this.groups.set(n, g); if (g.length) this.set(g); return g; }
