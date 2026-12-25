@@ -1,5 +1,7 @@
-import { DIFFICULTY } from '../core/config.js';
+import { DIFFICULTY, RACES } from '../core/config.js';
 import { MAPS } from '../core/MapGenerator.js';
+import { Rng } from '../core/math.js';
+import { DEFAULT_RACE, isRace } from '../core/Race.js';
 import { MAX_ORDERS } from './Lockstep.js';
 import { cleanName } from './protocol.js';
 
@@ -8,12 +10,13 @@ const FILL_IN = 'normal', MIN_DELAY = 2, MAX_DELAY = 10;
 export const isMap = (m) => typeof m === 'string' && Object.hasOwn(MAPS, m);
 const isLevel = (l) => typeof l === 'string' && Object.hasOwn(DIFFICULTY, l);
 const isIndex = (i, n) => Number.isInteger(i) && i >= 0 && i < n;
-const open = () => ({ kind: 'open' }), bot = (level) => ({ kind: 'bot', level });
+const raceOr = (r) => (isRace(r) ? r : DEFAULT_RACE);
+const open = () => ({ kind: 'open' }), bot = (level, race) => ({ kind: 'bot', level, race: raceOr(race) });
 
 /** Seats as they arrive from a stranger's computer, or null if they make no sense. */
 function readSeats(v) {
   if (!Array.isArray(v) || !SIZES.includes(v.length)) return null;
-  const seats = v.map((s) => (s?.kind === 'open' ? open() : s?.kind === 'bot' && isLevel(s.level) ? bot(s.level) : s?.kind === 'person' ? { kind: 'person', name: cleanName(s.name), ready: s.ready === true, host: s.host === true } : null));
+  const seats = v.map((s) => (s?.kind === 'open' ? open() : s?.kind === 'bot' && isLevel(s.level) ? bot(s.level, s.race) : s?.kind === 'person' ? { kind: 'person', name: cleanName(s.name), race: raceOr(s.race), ready: s.ready === true, host: s.host === true } : null));
   return seats.every(Boolean) && seats.filter((s) => s.host).length === 1 ? seats : null;
 }
 
@@ -35,9 +38,9 @@ class Session {
  * sits where, so all copies hear about everything in the same order.
  */
 export class HostRoom {
-  constructor({ code, name, map, size = 2, isPublic, onChange = () => {}, onStart = () => {}, onNotice = () => {} }) {
+  constructor({ code, name, race, map, size = 2, isPublic, onChange = () => {}, onStart = () => {}, onNotice = () => {} }) {
     Object.assign(this, { code, map, isPublic, onChange, onStart, onNotice }); this.host = true; this.session = null; this.matches = 0; this.links = new Set();
-    this.seats = [{ kind: 'person', name: cleanName(name), ready: true, host: true }, ...Array.from({ length: size - 1 }, open)];
+    this.seats = [{ kind: 'person', name: cleanName(name), race: raceOr(race), ready: true, host: true }, ...Array.from({ length: size - 1 }, open)];
   }
   get size() { return this.seats.length; }
   get mine() { return this.seats.findIndex((s) => s.host); }
@@ -55,7 +58,9 @@ export class HostRoom {
     const people = this.seats.filter((s) => s.kind === 'person'); this.seats = Array.from({ length: size }, (_, i) => people[i] ?? open()); this.rearranged();
   }
   /** Fills an empty chair with a bot of some level, or opens it again. One against one is for people. */
-  setSeat(i, what) { if (this.size > 2 && isIndex(i, this.size) && this.seats[i].kind !== 'person' && (what === 'open' || isLevel(what))) { this.seats[i] = what === 'open' ? open() : bot(what); this.rearranged(); } }
+  setSeat(i, what) { if (this.size > 2 && isIndex(i, this.size) && this.seats[i].kind !== 'person' && (what === 'open' || isLevel(what))) { this.seats[i] = what === 'open' ? open() : bot(what, this.seats[i].race); this.rearranged(); } }
+  /** The host picks an army for themselves and for the bots. */
+  setRace(race, i = this.mine) { const s = this.seats[i]; if (isRace(race) && s && !s.link && s.kind !== 'open' && s.race !== race) { s.race = race; this.rearranged(); } }
   sit(i) { if (this.move(this.seats[this.mine], i)) this.rearranged(); }
   move(seat, i) { if (!isIndex(i, this.size) || this.seats[i].kind !== 'open') return false; this.seats[this.seats.indexOf(seat)] = open(); this.seats[i] = seat; return true; }
   remove(i) { const l = this.seats[i]?.link; if (l) this.expel(l, 'removed'); }
@@ -72,8 +77,9 @@ export class HostRoom {
     else if (m.k === 'bye') { link.peer.close(); this.parted(link, 'left'); }
     else if (m.k === 'hello' && !link.seat) {
       const i = this.seats.findIndex((s) => s.kind === 'open'); if (i < 0 || this.session) { this.expel(link, 'full'); return; }
-      link.seat = this.seats[i] = { kind: 'person', name: cleanName(m.name), ready: false, host: false, link }; this.changed();
+      link.seat = this.seats[i] = { kind: 'person', name: cleanName(m.name), race: raceOr(m.race), ready: false, host: false, link }; this.changed();
     } else if (m.k === 'ready' && link.seat) { link.seat.ready = m.on === true; this.changed(); }
+    else if (m.k === 'race' && link.seat && isRace(m.race) && m.race !== link.seat.race) { link.seat.race = m.race; link.seat.ready = false; this.changed(); }
     else if (m.k === 'sit' && link.seat && this.move(link.seat, m.i)) { link.seat.ready = false; this.changed(); }
   }
   expel(link, why) { link.peer.close({ k: 'no', why }); this.parted(link, why); }
@@ -92,7 +98,7 @@ export class HostRoom {
     // An order travels guest, host, other guest. Wait just long enough for the slowest such trip, plus a cushion.
     const trips = this.guests.map((l) => l.peer.rtt / 2).sort((a, b) => b - a), trip = trips[0] + (trips[1] ?? 0);
     const delay = Math.min(MAX_DELAY, Math.max(MIN_DELAY, Math.ceil((trip + 50) / 100) + 1));
-    this.seats.forEach((s, i) => { if (s.kind === 'open') this.seats[i] = bot(FILL_IN); });
+    const rng = new Rng(seed); this.seats.forEach((s, i) => { if (s.kind === 'open') this.seats[i] = bot(FILL_IN, rng.pick(Object.keys(RACES))); });
     const setup = { n: ++this.matches, seed, map: this.map, delay, seats: this.seats.map(({ link, ...s }) => ({ ...s })) };
     for (const l of this.guests) { l.player = this.seats.indexOf(l.seat); l.next = delay; l.seat.ready = false; l.peer.send({ k: 'start', ...setup, you: l.player }); }
     const me = this.mine;
@@ -116,9 +122,9 @@ export class HostRoom {
 
 /** A guest's side of a room: a picture of what the host says, plus a few requests. */
 export class GuestRoom {
-  constructor({ code, name, peer, onChange = () => {}, onStart = () => {}, onClosed = () => {} }) {
+  constructor({ code, name, race, peer, onChange = () => {}, onStart = () => {}, onClosed = () => {} }) {
     Object.assign(this, { code, peer, onChange, onStart, onClosed }); this.host = false; this.session = null; this.seats = []; this.mine = -1; this.map = 'valley'; this.isPublic = false;
-    peer.onMessage = (m) => this.heard(m); peer.onClose = () => this.closed('lost'); peer.send({ k: 'hello', name });
+    peer.onMessage = (m) => this.heard(m); peer.onClose = () => this.closed('lost'); peer.send({ k: 'hello', name, race });
   }
   get size() { return this.seats.length; }
   get ready() { return this.seats[this.mine]?.ready ?? false; }
@@ -139,6 +145,7 @@ export class GuestRoom {
   }
   setReady(on) { this.peer.send({ k: 'ready', on }); }
   sit(i) { this.peer.send({ k: 'sit', i }); }
+  setRace(race) { this.peer.send({ k: 'race', race }); }
   returned() { this.session = null; this.onChange(); }
   closed(why) { if (this.over) return; this.over = true; this.onClosed(why); }
   close() { this.over = true; this.peer.close({ k: 'bye' }); this.session = null; }

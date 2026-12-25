@@ -1,13 +1,13 @@
 import { Bot } from '../ai/Bot.js';
-import { TICK } from '../core/config.js';
+import { RACES, TICK } from '../core/config.js';
 import { World } from '../core/World.js';
 import { BattleView } from '../render/BattleView.js';
 
 /** The title-screen backdrop: two bots fighting a real match while the camera follows the action. */
 export class Attract {
   constructor(stage) {
-    this.stage = stage; const mapId = ['valley', 'mesa', 'frost'][(Math.random() * 3) | 0];
-    this.world = new World({ seed: 1 + ((Math.random() * 40) | 0), mapId, players: [{ name: 'Blue', color: 'blue' }, { name: 'Red', color: 'red' }] });
+    this.stage = stage; const races = Object.keys(RACES).sort(() => Math.random() - 0.5), mapId = ['valley', 'mesa', 'frost'][(Math.random() * 3) | 0];
+    this.world = new World({ seed: 1 + ((Math.random() * 40) | 0), mapId, players: [{ name: 'Blue', color: 'blue', race: races[0] }, { name: 'Red', color: 'red', race: races[1] }] });
     this.bots = [new Bot(this.world, 0, 'normal'), new Bot(this.world, 1, 'normal')]; this.acc = 0;
     // Skip the slow opening so visitors arrive just as the tanks do.
     while (this.world.time < 356 && this.world.victory.winner === null) this.tick();

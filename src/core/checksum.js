@@ -8,6 +8,6 @@ export function checksum(world) {
   for (const p of world.players) { add(p.res.timber); add(p.res.steel); add(p.res.oil); add(p.age); add(p.techs.size); add(p.pop); add(p.bot ? 1 : 0); }
   for (const u of world.units) { add(u.id); add(u.x); add(u.z); add(u.heading); add(u.hp); add(u.cargo.amount); }
   for (const b of world.buildings) { add(b.id); add(b.hp); add(b.progress); add(b.queue.length); add(b.queue[0]?.t ?? 0); }
-  add(world.nodes.length); for (const n of world.nodes) add(n.amount);
+  add(world.fires.patches.length); add(world.nodes.length); for (const n of world.nodes) add(n.amount);
   return h >>> 0;
 }

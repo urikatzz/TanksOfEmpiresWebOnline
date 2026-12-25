@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Bot } from '../src/ai/Bot.js';
-import { BUILDINGS, POP_LIMIT, TECHS, TICK, UNITS } from '../src/core/config.js';
+import { BUILDINGS, POP_LIMIT, RACES, TECHS, TICK, UNITS } from '../src/core/config.js';
+import { raceOf } from '../src/core/Race.js';
 import { generateMap, MAPS } from '../src/core/MapGenerator.js';
 import { NavGrid } from '../src/core/NavGrid.js';
 import { World } from '../src/core/World.js';
@@ -110,7 +111,9 @@ test('the bot plays by the rules and grows an army on every map', () => {
 });
 
 test('data is consistent', () => {
-  for (const [id, u] of Object.entries(UNITS)) assert.ok(BUILDINGS[u.from].trains.includes(id), id);
+  const races = Object.keys(RACES).map(raceOf);
+  for (const [id, u] of Object.entries(UNITS)) assert.ok(races.some((r) => r.has(u.from) && r.building(u.from).trains.includes(id)), id);
+  for (const r of races) { assert.ok(UNITS[r.scout], r.id); for (const type of r.buildMenu) for (const t of r.building(type).trains ?? []) assert.equal(UNITS[t].from, type, t); }
   for (const b of Object.values(BUILDINGS)) for (const t of b.techs ?? []) assert.ok(TECHS[t], t);
 });
 

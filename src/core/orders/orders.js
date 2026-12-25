@@ -1,6 +1,7 @@
 import { HARVEST, REPAIR } from '../config.js';
 import { edgeDistance } from '../Entities.js';
 import { atan2, hypot } from '../dmath.js';
+import { tacticFor } from './tactics.js';
 
 /**
  * Orders are small strategies: each knows how to carry out one instruction and returns
@@ -44,6 +45,8 @@ export class AttackOrder extends Order {
     if (!t || !u.weapon?.canHit(t) || !w.vision.canSee(u.owner, t)) return true;
     if (this.leash && hypot(u.x - this.leash.x, u.z - this.leash.z) > this.leash.r) return true;
     u.weapon.forcedId = t.id;
+    this.tactic ??= tacticFor(u);
+    if (this.tactic.holdsOff(u)) return false;
     const d = edgeDistance(u.x, u.z, t);
     // Aircraft can hover where no track can follow, so a guard does not wait below for ever.
     if (d <= u.range) this.lostAt = null; else if (this.leash && t.def.fly && w.time - (this.lostAt ??= w.time) > PATIENCE) return true;
@@ -55,7 +58,7 @@ export class AttackOrder extends Order {
       }
       return false;
     }
-    if (d <= u.range * 0.96) u.mover.stop(); else approach(u, t, u.range * 0.92, w);
+    if (d <= u.range * 0.96) this.tactic.engage(u, t, w); else approach(u, t, u.range * 0.92, w);
     return false;
   }
   end(u) { u.mover.stop(); if (u.weapon) u.weapon.forcedId = 0; }

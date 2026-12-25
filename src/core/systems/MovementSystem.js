@@ -46,6 +46,14 @@ export class MovementSystem {
     });
   }
 
+  /** One straight leg over ground the caller knows to be clear, without a path search. */
+  ride(u, x, z) {
+    const m = u.mover, cx = Math.floor(x), cz = Math.floor(z);
+    m.stop();
+    m.goal = { x0: cx, z0: cz, x1: cx, z1: cz, px: x, pz: z }; m.state = 'moving'; m.path = [{ x, z }];
+    m.checkAt = this.world.time + 1; m.checkX = u.x; m.checkZ = u.z;
+  }
+
   /** Nothing is in the way up there, so the whole path is one leg. */
   fly(u, goal) {
     const m = u.mover, S = this.world.map.size, inside = (v) => clamp(v, 1, S - 1);
@@ -60,6 +68,7 @@ export class MovementSystem {
     this.hash.rebuild(units);
     for (const u of units) {
       u.px = u.x; u.pz = u.z; u.ph = u.heading;
+      if (u.snare && (u.snare.left -= dt) <= 0) u.snare = null;
       if (!u.def.fly && !this.nav.freeAt(u.x, u.z)) this.escape(u, dt);
       else if (u.mover.state === 'moving') this.drive(u, dt);
       else {

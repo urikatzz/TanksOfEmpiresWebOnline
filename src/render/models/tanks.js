@@ -1,5 +1,6 @@
 import { GeoKit } from '../GeoKit.js';
 import { tankStyle } from '../palette.js';
+import { BIKES } from './bikes.js';
 
 /**
  * Procedural tank models, all facing +z. Each returns merged geometries:
@@ -210,9 +211,9 @@ function dress(b, s, x, len, y, low = false) {
   if (s.age >= 4) for (const d of [-1, 1]) b.box(0.03, 0.03, len * 0.8, d * (x - 0.02), y + 0.05, 0, s.glow, { glow: 1.2, b: 0.004 });
 }
 
-const cache = new Map();
+const ALL = { ...MODELS, ...BIKES }, cache = new Map();
 export function tankModel(type, color, age) {
   const key = `${type}/${color}/${age}`;
-  if (!cache.has(key)) cache.set(key, MODELS[type](tankStyle(color, age)));
+  if (!cache.has(key)) cache.set(key, ALL[type](tankStyle(color, age)));
   return cache.get(key);
 }

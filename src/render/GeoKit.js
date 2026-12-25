@@ -94,6 +94,24 @@ export class GeoKit {
     return this;
   }
 
+  /** A spoked tyre standing on the ground. Its tread rolls with the same per-instance distance as tank tracks. */
+  wheel({ x = 0, z = 0, r, w = 0.12, side = -1, y = 0, tyre = 0x1f1d1b, hub = 0x9a978c }) {
+    const n = 18, half = w / 2, pos = [], dist = [];
+    const at = (a, q, o) => [o, r + Math.sin(a) * q, Math.cos(a) * q];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, b = ((i + 1) / n) * Math.PI * 2, da = 0.01 + a * r, db = 0.01 + b * r;
+      pos.push(...at(a, r, -half), ...at(a, r, half), ...at(b, r, -half), ...at(a, r, half), ...at(b, r, half), ...at(b, r, -half)); dist.push(da, da, db, da, db, db);
+      for (const s of [-1, 1]) { const A = at(a, r, s * half), B = at(b, r, s * half), C = at(a, r * 0.66, s * half), D = at(b, r * 0.66, s * half); if (s > 0) pos.push(...A, ...C, ...B, ...B, ...C, ...D); else pos.push(...A, ...B, ...C, ...B, ...D, ...C); dist.push(0, 0, 0, 0, 0, 0); }
+    }
+    // Flip the tread if it came out facing inwards.
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+    const N = g.attributes.normal, P = g.attributes.position; for (let i = 0; i < P.count; i += 3) if (N.getX(i) * P.getX(i) + N.getY(i) * (P.getY(i) - r) + N.getZ(i) * P.getZ(i) < 0) { const t = [P.getX(i), P.getY(i), P.getZ(i)], d = dist[i]; P.setXYZ(i, P.getX(i + 1), P.getY(i + 1), P.getZ(i + 1)); P.setXYZ(i + 1, ...t); dist[i] = dist[i + 1]; dist[i + 1] = d; }
+    g.computeVertexNormals(); this.add(g, tyre, x, y, z, { side, dist });
+    this.cyl(r * 0.24, r * 0.24, w * 1.15, x, y + r, z, hub, { axis: 'x', seg: 8, metal: 0.8 });
+    for (let i = 0; i < 3; i++) this.box(w * 0.3, r * 1.36, r * 0.1, x, y + r * 0.32, z, hub, { rx: 0, metal: 0.7, b: 0.004 }).parts.at(-1).geo.translate(0, -(y + r), -z).rotateX((i * Math.PI) / 3).translate(0, y + r, z);
+    return this;
+  }
+
   /** A pair of tank tracks with road wheels. The belt distance drives the scrolling links. */
   tracks({ x, w, len, h, y = 0, z = 0, wheels = 5, belt = 0x24221f, hub = 0x6b6860, wheel = 0x37352f }) {
     for (const side of [-1, 1]) {

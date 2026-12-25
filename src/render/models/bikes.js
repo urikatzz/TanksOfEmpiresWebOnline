@@ -1,0 +1,118 @@
+import { GeoKit } from '../GeoKit.js';
+
+/**
+ * The Road Reapers' machines, built like the tanks (see tanks.js) with two additions:
+ *   crew  - riders, a part of their own so that wrecks are left empty
+ *   ruts  - sideways offsets of the tyre marks, as shares of the unit's radius
+ */
+const LEATHER = 0x2e2723, DENIM = 0x3b4656, SKIN = 0xc79a74, BONE = 0xd8d0b8, CHROME = 0xc9c6bd, HAZARD = 0xb8441e;
+
+/** One seated rider: hips at (x, y, z), hands reaching forward to the bars. */
+function rider(k, s, x, y, z, { lean = 0.45, reach = 0.3, helmet = s.team } = {}) {
+  const sx = Math.sin(lean) * 0.3, top = Math.cos(lean) * 0.3;
+  k.box(0.2, 0.12, 0.17, x, y - 0.02, z, DENIM).box(0.25, 0.32, 0.16, x, y + 0.05, z + sx * 0.45, LEATHER, { rx: lean, b: 0.04 }).box(0.17, 0.2, 0.02, x, y + 0.13, z + sx * 0.45 - 0.1, s.team, { rx: lean });
+  k.sphere(0.095, x, y + top + 0.17, z + sx + 0.03, helmet, { seg: 10, seg2: 8, metal: 0.3 }).box(0.13, 0.05, 0.05, x, y + top + 0.14, z + sx + 0.1, s.glass, { metal: 0.8 }).cyl(0.035, 0.04, 0.06, x, y + top + 0.03, z + sx, SKIN, { seg: 6 });
+  for (const d of [-1, 1]) {
+    k.cyl(0.032, 0.036, 0.32, x + d * 0.15, y + top - 0.03, z + sx + reach * 0.45, LEATHER, { axis: 'z', rx: 0.42, seg: 6 }).sphere(0.036, x + d * 0.15, y + top - 0.1, z + sx + reach * 0.92, SKIN, { seg: 6, seg2: 5 });
+    k.box(0.09, 0.09, 0.27, x + d * 0.13, y - 0.05, z + 0.12, DENIM, { rx: 0.35 }).box(0.075, 0.2, 0.08, x + d * 0.14, y - 0.24, z + 0.2, DENIM, { rx: -0.2 }).box(0.08, 0.06, 0.15, x + d * 0.14, y - 0.27, z + 0.24, 0x1b1816);
+  }
+}
+
+/** Frame, engine, tank, fork and bars of a motorcycle whose wheels sit at z = +/-base. */
+function chopper(b, s, { x = 0, base = 0.44, r = 0.2, w = 0.1, seat = 0.42, side = -1 } = {}) {
+  b.wheel({ x, z: base, r, w: w * 0.85, side }).wheel({ x, z: -base, r, w, side });
+  b.box(0.13, 0.15, 0.26, x, 0.18, 0.0, s.gun, { metal: 0.6 }); for (const d of [-1, 1]) b.cyl(0.05, 0.06, 0.16, x, 0.29, d * 0.065, CHROME, { rx: d * 0.4, seg: 8, metal: 0.9 });
+  b.box(0.13, 0.12, 0.28, x, seat - 0.02, 0.12, s.team, { tz: 0.8, b: 0.035 }).box(0.16, 0.06, 0.34, x, seat - 0.02, -0.16, LEATHER, { b: 0.025 }).box(0.13, 0.03, 0.3, x, r * 2 + 0.02, -base, s.paint, { b: 0.01 }).box(0.1, 0.025, 0.24, x, r * 2 + 0.02, base + 0.01, s.paint, { b: 0.01 });
+  const h = seat + 0.14, z = base - 0.16;
+  for (const d of [-1, 1]) b.cyl(0.016, 0.018, Math.hypot(h - r, 0.16) + 0.04, x + d * 0.065, r - 0.02, base - 0.08, CHROME, { rx: -Math.atan2(0.16, h - r), seg: 6, metal: 0.9 }).cyl(0.022, 0.026, 0.5, x + d * 0.1, 0.17, -0.3, CHROME, { axis: 'z', rx: 0.08, seg: 7, metal: 0.9 });
+  b.cyl(0.015, 0.015, 0.36, x, h + 0.03, z, s.gun, { axis: 'x', seg: 6, metal: 0.7 }).cyl(0.055, 0.045, 0.06, x, h - 0.07, base - 0.05, 0xfff0c0, { axis: 'z', glow: 0.9, seg: 9 });
+}
+
+/** Age by age the gang bolts on more: spikes, plates, then lit exhausts. */
+function trick(b, s, x, y, len) {
+  if (s.age >= 2) for (const d of [-1, 1]) for (let i = 0; i < 3; i++) b.cyl(0.001, 0.022, 0.1, d * (x + 0.05), y, -len * 0.3 + i * len * 0.24, BONE, { rz: -d * 1.35, seg: 5, metal: 0.4 });
+  if (s.age >= 3) for (const d of [-1, 1]) b.box(0.03, 0.15, len * 0.4, d * x, y - 0.12, -len * 0.05, s.light, { rz: d * 0.12 });
+  if (s.age >= 4) for (const d of [-1, 1]) b.box(0.022, 0.022, len * 0.7, d * x, y - 0.17, 0, s.glow, { glow: 1.3, b: 0.004 });
+}
+
+export const BIKES = {
+  dirtbike(s) {
+    const b = new GeoKit(), c = new GeoKit(), t = new GeoKit(), g = new GeoKit();
+    chopper(b, s, { base: 0.42, r: 0.2, w: 0.1 }); trick(b, s, 0.12, 0.42, 0.6); rider(c, s, 0, 0.45, -0.14);
+    b.cyl(0.02, 0.02, 0.5, -0.1, 0.42, -0.5, 0x3a3632, { seg: 5 }).box(0.02, 0.15, 0.24, -0.1, 0.74, -0.62, s.team, { b: 0.004 });
+    t.cyl(0.03, 0.04, 0.07, 0, 0, 0, s.dark, { seg: 7 });
+    g.box(0.07, 0.07, 0.2, 0, 0.06, 0.04, s.dark).cyl(0.017, 0.02, 0.26, 0, 0.1, 0.26, s.gun, { axis: 'z', seg: 7, metal: 0.6 }).box(0.05, 0.08, 0.05, 0.05, 0.02, 0.02, s.metal);
+    return { body: b.build({ ground: 0.12 }), crew: c.build({ ground: 0.05 }), turret: t.build({ ground: 0.01 }), barrel: g.build({ ground: 0.01 }), pivot: [0, 0.58, 0.3], muzzle: [0, 0.1, 0.42], exhaust: [0.1, 0.24, -0.58], ruts: [0] };
+  },
+
+  sidecar(s) {
+    const b = new GeoKit(), c = new GeoKit(), t = new GeoKit(), g = new GeoKit(), X = -0.22, Y = 0.32;
+    chopper(b, s, { x: X, base: 0.52, r: 0.23, w: 0.13, seat: 0.46 }); rider(c, s, X, 0.5, -0.16);
+    // The boat: an armoured tub on its own wheel, tied to the frame.
+    b.prism([[-0.42, 0.2], [0.3, 0.14], [0.58, 0.28], [0.34, 0.46], [-0.4, 0.5]], 0.3, Y - 0.04, 0, 0, s.paint).box(0.28, 0.03, 0.12, Y - 0.04, 0.37, 0.44, s.team, { rx: 0.62 }).box(0.38, 0.05, 0.5, Y - 0.04, 0.475, -0.1, s.dark, { b: 0.015 });
+    b.wheel({ x: Y + 0.2, z: -0.06, r: 0.2, w: 0.1, side: 1 }).box(0.13, 0.03, 0.3, Y + 0.2, 0.42, -0.06, s.team, { b: 0.01 }); for (const z of [-0.22, 0.18]) b.cyl(0.02, 0.02, 0.36, 0.02, 0.27, z, s.gun, { axis: 'x', seg: 6, metal: 0.6 });
+    b.box(0.2, 0.14, 0.14, Y - 0.04, 0.42, -0.45, s.canvas).cyl(0.012, 0.012, 0.6, Y + 0.1, 0.46, -0.44, s.gun, { seg: 5 }); trick(b, s, 0.46, 0.44, 0.7);
+    // The gunner turns with the gun.
+    c.box(0.22, 0.22, 0.16, Y - 0.04, 0.48, -0.1, LEATHER, { b: 0.04 }).sphere(0.09, Y - 0.04, 0.8, -0.1, BONE, { seg: 10, seg2: 8 }).box(0.12, 0.045, 0.05, Y - 0.04, 0.79, -0.03, s.glass, { metal: 0.8 });
+    t.cyl(0.035, 0.05, 0.16, 0, 0, 0, s.dark, { seg: 8 }).box(0.3, 0.17, 0.025, 0, 0.1, 0.1, s.light, { rx: -0.15 }).box(0.3, 0.035, 0.03, 0, 0.27, 0.085, s.team);
+    g.box(0.1, 0.09, 0.24, 0, 0.14, 0.02, s.dark).box(0.09, 0.1, 0.1, 0.1, 0.12, 0, s.canvas); for (const x of [-0.025, 0.025]) g.cyl(0.018, 0.02, 0.42, x, 0.19, 0.32, s.gun, { axis: 'z', seg: 7, metal: 0.6 });
+    return { body: b.build({ ground: 0.15 }), crew: c.build({ ground: 0.05 }), turret: t.build({ ground: 0.01 }), barrel: g.build({ ground: 0.01 }), pivot: [Y - 0.04, 0.52, 0.14], muzzle: [0, 0.19, 0.56], exhaust: [X + 0.1, 0.26, -0.62], ruts: [-0.44, 0.9] };
+  },
+
+  torch(s) {
+    const b = new GeoKit(), c = new GeoKit(), t = new GeoKit(), g = new GeoKit();
+    chopper(b, s, { base: 0.48, r: 0.22, w: 0.14, seat: 0.45 }); rider(c, s, 0, 0.49, -0.06, { helmet: HAZARD });
+    // Twin fuel bottles over the back wheel feed the lance, and drip.
+    for (const d of [-1, 1]) b.cyl(0.095, 0.095, 0.4, d * 0.17, 0.5, -0.42, HAZARD, { axis: 'z', seg: 12, metal: 0.35 }).sphere(0.095, d * 0.17, 0.5, -0.22, HAZARD, { metal: 0.35, seg: 10, seg2: 7 }).sphere(0.095, d * 0.17, 0.5, -0.62, HAZARD, { metal: 0.35, seg: 10, seg2: 7 }).torus(0.1, 0.012, d * 0.17, 0.5, -0.34, s.gun, { upright: true, seg: 14 }).cyl(0.035, 0.02, 0.12, d * 0.12, 0.2, -0.66, s.gun, { axis: 'z', seg: 7 }).sphere(0.028, d * 0.12, 0.2, -0.73, 0xff8a2a, { glow: 2.2, seg: 6, seg2: 5 });
+    b.box(0.3, 0.05, 0.3, 0, 0.42, -0.42, s.dark); trick(b, s, 0.14, 0.42, 0.6);
+    t.cyl(0.035, 0.045, 0.08, 0, 0, 0, s.dark, { seg: 7 });
+    g.cyl(0.035, 0.03, 0.26, 0, 0.09, 0.1, s.gun, { axis: 'z', seg: 8, metal: 0.6 }).cyl(0.06, 0.038, 0.1, 0, 0.09, 0.27, s.gun, { axis: 'z', seg: 9, metal: 0.4 }).sphere(0.03, 0, 0.09, 0.32, 0xff8a2a, { glow: 2.2, seg: 7, seg2: 5 });
+    return { body: b.build({ ground: 0.15 }), crew: c.build({ ground: 0.05 }), turret: t.build({ ground: 0.01 }), barrel: g.build({ ground: 0.01 }), pivot: [0, 0.62, 0.34], muzzle: [0, 0.09, 0.36], exhaust: [0.12, 0.24, -0.72], ruts: [0] };
+  },
+
+  trike(s) {
+    const b = new GeoKit(), c = new GeoKit(), t = new GeoKit(), g = new GeoKit();
+    b.wheel({ z: 0.62, r: 0.22, w: 0.11 }); for (const d of [-1, 1]) b.wheel({ x: d * 0.38, z: -0.4, r: 0.27, w: 0.2, side: d }).box(0.24, 0.035, 0.44, d * 0.38, 0.55, -0.4, s.paint, { b: 0.012 }).box(0.24, 0.037, 0.1, d * 0.38, 0.552, -0.4, s.team, { b: 0.01 }).cyl(0.018, 0.02, 0.52, d * 0.075, 0.2, 0.53, CHROME, { rx: -0.42, seg: 6, metal: 0.9 }).cyl(0.03, 0.035, 0.6, d * 0.17, 0.24, -0.14, CHROME, { axis: 'z', rx: 0.06, seg: 7, metal: 0.9 });
+    b.cyl(0.035, 0.035, 0.7, 0, 0.27, -0.4, s.gun, { axis: 'x', seg: 7, metal: 0.6 }).box(0.24, 0.18, 0.4, 0, 0.2, 0.06, s.gun, { metal: 0.5 }).box(0.18, 0.14, 0.32, 0, 0.42, 0.24, s.team, { tz: 0.75, b: 0.04 }).box(0.24, 0.07, 0.26, 0, 0.42, -0.06, LEATHER, { b: 0.025 }).box(0.46, 0.12, 0.5, 0, 0.4, -0.42, s.paint);
+    b.cyl(0.016, 0.016, 0.46, 0, 0.66, 0.34, s.gun, { axis: 'x', seg: 6, metal: 0.7 }).cyl(0.07, 0.055, 0.07, 0, 0.5, 0.52, 0xfff0c0, { axis: 'z', glow: 0.9, seg: 9 }); trick(b, s, 0.3, 0.46, 0.6); rider(c, s, 0, 0.48, -0.04);
+    // A whaler's gun on a post, with its drum of cable.
+    t.cyl(0.06, 0.09, 0.26, 0, 0, 0, s.dark, { seg: 9 }).cyl(0.11, 0.11, 0.17, 0, 0.2, -0.22, 0x7a6a4c, { axis: 'x', seg: 12 }); for (const d of [-1, 1]) t.cyl(0.14, 0.14, 0.02, d * 0.1, 0.2, -0.22, s.metal, { axis: 'x', seg: 12, metal: 0.7 }).box(0.03, 0.16, 0.12, d * 0.09, 0.22, 0, s.light);
+    g.cyl(0.055, 0.07, 0.6, 0, 0.36, 0.22, s.gun, { axis: 'z', seg: 9, metal: 0.6 }).cyl(0.016, 0.016, 0.34, 0, 0.36, 0.64, CHROME, { axis: 'z', seg: 6, metal: 0.9 }).cyl(0.001, 0.05, 0.16, 0, 0.36, 0.88, BONE, { rx: Math.PI / 2, seg: 5, metal: 0.7 }).parts.at(-1).geo.translate(0, -0.08, 0);
+    for (const d of [-1, 1]) g.box(0.07, 0.012, 0.09, d * 0.045, 0.355, 0.8, CHROME, { ry: d * 0.6, metal: 0.9, b: 0.003 });
+    return { body: b.build({ ground: 0.18 }), crew: c.build({ ground: 0.05 }), turret: t.build({ ground: 0.01 }), barrel: g.build({ ground: 0.01 }), pivot: [0, 0.52, -0.44], muzzle: [0, 0.36, 0.95], exhaust: [0.17, 0.28, -0.5], ruts: [-0.7, 0.7] };
+  },
+
+  quad(s) {
+    const b = new GeoKit(), c = new GeoKit(), t = new GeoKit(), g = new GeoKit();
+    for (const d of [-1, 1]) for (const z of [-0.46, 0.46]) b.wheel({ x: d * 0.42, z, r: 0.25, w: 0.2, side: d }).box(0.26, 0.04, 0.46, d * 0.41, 0.5, z, s.paint, { b: 0.012 }).cyl(0.025, 0.025, 0.3, d * 0.24, 0.27, z, s.gun, { axis: 'x', rz: d * 0.2, seg: 6, metal: 0.6 });
+    b.box(0.42, 0.18, 1.1, 0, 0.24, 0, s.dark).box(0.34, 0.14, 0.4, 0, 0.42, 0.42, s.team, { tz: 0.8, b: 0.04 }).box(0.24, 0.08, 0.3, 0, 0.44, 0.08, LEATHER, { b: 0.025 }).box(0.5, 0.05, 0.56, 0, 0.42, -0.4, s.metal, { metal: 0.4 });
+    b.cyl(0.018, 0.018, 0.46, 0, 0.64, 0.42, s.gun, { axis: 'x', seg: 6, metal: 0.7 }).cyl(0.03, 0.03, 0.6, 0, 0.3, 0.72, s.metal, { axis: 'x', seg: 7, metal: 0.8 }); for (const d of [-1, 1]) b.cyl(0.05, 0.045, 0.05, d * 0.13, 0.46, 0.65, 0xfff0c0, { axis: 'z', glow: 0.9, seg: 8 }).cyl(0.035, 0.04, 0.4, d * 0.16, 0.26, -0.62, CHROME, { axis: 'z', rx: 0.15, seg: 7, metal: 0.9 });
+    trick(b, s, 0.3, 0.44, 0.7); rider(c, s, 0, 0.5, 0.06);
+    t.cyl(0.13, 0.17, 0.12, 0, 0, 0, s.dark, { seg: 10 }).box(0.05, 0.24, 0.14, -0.22, 0.08, 0, s.light).box(0.05, 0.24, 0.14, 0.22, 0.08, 0, s.light);
+    // Four tubes, tilted up. The tips show when it is loaded, which is always: nobody counts.
+    const tilt = -0.42; g.box(0.4, 0.27, 0.5, 0, 0.12, 0, s.paint, { rx: tilt }).box(0.42, 0.06, 0.52, 0, 0.225, 0, s.team, { rx: tilt });
+    for (const x of [-0.1, 0.1]) for (const y of [-0.065, 0.065]) { const cy = 0.255 + Math.cos(tilt) * y - Math.sin(tilt) * 0.27, cz = Math.cos(tilt) * 0.27 + Math.sin(tilt) * y; g.cyl(0.055, 0.055, 0.05, x, cy, cz, s.gun, { axis: 'z', rx: tilt, seg: 9 }).cyl(0.004, 0.042, 0.11, x, cy - 0.03, cz + 0.05, HAZARD, { rx: Math.PI / 2 + tilt, seg: 8 }); }
+    return { body: b.build({ ground: 0.18 }), crew: c.build({ ground: 0.05 }), turret: t.build({ ground: 0.01 }), barrel: g.build({ ground: 0.01 }), pivot: [0, 0.47, -0.42], muzzle: [0, 0.4, 0.36], barrelGap: 0.12, exhaust: [0.16, 0.32, -0.84], ruts: [-0.7, 0.7] };
+  },
+
+  warrig(s) {
+    const b = new GeoKit(), t = new GeoKit(), g = new GeoKit(), wheels = [1.2, -0.1, -0.68, -1.26];
+    for (const d of [-1, 1]) {
+      for (const z of wheels) b.wheel({ x: d * 0.6, z, r: 0.3, w: 0.26, side: d });
+      b.box(0.34, 0.06, 0.74, d * 0.58, 0.64, 1.2, s.paint, { b: 0.02 }).box(0.34, 0.06, 1.86, d * 0.58, 0.64, -0.68, s.paint, { b: 0.02 }).box(0.06, 0.28, 1.7, d * 0.78, 0.42, -0.68, s.light);
+      for (let i = 0; i < 5; i++) b.cyl(0.001, 0.04, 0.2, d * 0.8, 0.56, -1.3 + i * 0.31, BONE, { rz: -d * 1.5, seg: 5, metal: 0.4 });
+      // Stacks, spare tyre and the crane that does the repairs.
+      b.cyl(0.055, 0.065, 1.0, d * 0.42, 0.62, 0.42, CHROME, { seg: 9, metal: 0.9 }).cyl(0.075, 0.055, 0.12, d * 0.42, 1.6, 0.42, s.gun, { seg: 9 }).cyl(0.075, 0.075, 0.06, d * 0.3, 0.62, 1.78, 0xfff0c0, { axis: 'z', glow: 1, seg: 9 });
+    }
+    b.box(0.86, 0.24, 3.2, 0, 0.34, 0.02, s.dark).prism([[0.98, 0.5], [1.62, 0.46], [1.74, 0.6], [1.66, 0.86], [0.98, 0.94]], 0.62, 0, 0, 0, s.paint).box(0.5, 0.26, 0.05, 0, 0.54, 1.75, CHROME, { metal: 0.8 });
+    b.box(0.92, 0.62, 0.56, 0, 0.56, 0.72, s.paint, { tx: 0.86, tz: 0.84, b: 0.06 }).box(0.74, 0.18, 0.05, 0, 0.94, 0.97, s.glass, { rx: -0.16, metal: 0.7 }).box(0.8, 0.05, 0.44, 0, 1.17, 0.7, s.team).box(0.88, 0.09, 0.03, 0, 0.7, 1.01, s.team, { rx: -0.16 });
+    // Plough with a row of teeth.
+    b.box(1.5, 0.34, 0.08, 0, 0.12, 1.94, s.metal, { rx: -0.3, metal: 0.7 }).box(1.52, 0.08, 0.09, 0, 0.4, 1.88, s.team, { rx: -0.3 }); for (let i = 0; i < 7; i++) b.cyl(0.001, 0.05, 0.2, -0.6 + i * 0.2, 0.22, 2.02, BONE, { rx: 1.25, seg: 5, metal: 0.4 });
+    b.box(1.16, 0.34, 1.96, 0, 0.6, -0.66, s.light, { tx: 0.94, b: 0.05 }).box(1.18, 0.06, 0.18, 0, 0.78, -0.1, s.team).cyl(0.27, 0.27, 0.1, 0, 0.86, -1.66, 0x1f1d1b, { axis: 'z', seg: 16 }).cyl(0.1, 0.1, 0.12, 0, 0.86, -1.67, s.metal, { axis: 'z', seg: 8, metal: 0.7 });
+    b.cyl(0.07, 0.09, 0.5, -0.36, 0.92, -1.42, 0xd9a022, { seg: 8 }).box(0.08, 0.08, 0.9, -0.36, 1.36, -1.14, 0xd9a022, { rx: -0.25 }).cyl(0.01, 0.01, 0.3, -0.36, 1.18, -0.72, s.gun, { seg: 4 }).torus(0.05, 0.014, -0.36, 1.15, -0.72, CHROME, { upright: true, metal: 0.9, seg: 10 });
+    if (s.age >= 4) for (const d of [-1, 1]) b.box(0.03, 0.03, 1.8, d * 0.6, 0.93, -0.66, s.glow, { glow: 1.2, b: 0.004 });
+    t.cyl(0.42, 0.5, 0.12, 0, 0, 0, s.dark, { seg: 12 }).box(0.8, 0.3, 0.78, 0, 0.1, -0.02, s.paint, { tx: 0.8, tz: 0.8, b: 0.06 }).box(0.84, 0.07, 0.14, 0, 0.18, -0.02, s.team, { b: 0.012 }).cyl(0.13, 0.14, 0.08, 0.16, 0.4, -0.12, s.team, { seg: 10 }).sphere(0.1, -0.16, 0.45, -0.1, BONE, { seg: 9, seg2: 7, scale: [1, 1, 1.15] });
+    for (const x of [-0.19, 0.19]) g.box(0.24, 0.22, 0.18, x, 0.13, 0.38, s.dark).cyl(0.065, 0.08, 0.98, x, 0.24, 0.88, s.gun, { axis: 'z', seg: 11, metal: 0.6 }).cyl(0.1, 0.1, 0.18, x, 0.24, 1.36, s.gun, { axis: 'z', seg: 11, metal: 0.5 });
+    return { body: b.build({ ground: 0.25 }), turret: t.build({ ground: 0.02 }), barrel: g.build({ ground: 0.02 }), pivot: [0, 0.94, -0.55], muzzle: [0, 0.24, 1.46], barrelGap: 0.19, exhaust: [0.42, 1.74, 0.42], ruts: [-0.6, 0.6] };
+  },
+};

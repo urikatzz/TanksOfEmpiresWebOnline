@@ -1,3 +1,4 @@
+import { DEFAULT_RACE } from '../core/Race.js';
 import { Heartbeat } from './Heartbeat.js';
 import { Peer } from './Peer.js';
 import { Relay } from './Relay.js';
@@ -19,7 +20,7 @@ const REFUSED = { version: 'You two have different versions of the game. Reload 
  */
 export class Lobby {
   constructor(name) {
-    this.name = cleanName(name); this.phase = 'closed'; this.rooms = new Map(); this.room = null; this.attempt = null; this.listed = false;
+    this.name = cleanName(name); this.race = DEFAULT_RACE; this.phase = 'closed'; this.rooms = new Map(); this.room = null; this.attempt = null; this.listed = false;
     this.pending = new Map(); this.onChange = this.onStart = this.onNotice = () => {};
   }
   get online() { return this.relay?.online ?? false; }
@@ -59,7 +60,7 @@ export class Lobby {
   /** True while the room still wants more people. */
   get recruiting() { return !!(this.phase === 'room' && this.room?.host && this.room.hasSpace && !this.room.session); }
   async host(map, size, isPublic) {
-    const room = this.room = new HostRoom({ code: randomCode(), name: this.name, map, size, isPublic, onChange: () => this.roomChanged(), onStart: (s) => this.onStart(s), onNotice: (t) => this.onNotice(t) });
+    const room = this.room = new HostRoom({ code: randomCode(), name: this.name, race: this.race, map, size, isPublic, onChange: () => this.roomChanged(), onStart: (s) => this.onStart(s), onNotice: (t) => this.onNotice(t) });
     this.phase = 'room'; this.announceAt = 0; this.changed();
     [room.topic, room.secret] = await Promise.all([roomTopic(BASE, room.code), Secret.create()]);
     if (this.room === room) this.roomChanged();
@@ -114,7 +115,7 @@ export class Lobby {
   }
   /** Connected. We are in once the host has shown us the room. */
   enter(peer, a) {
-    const room = a.room = new GuestRoom({ code: a.code, name: this.name, peer, onStart: (s) => this.onStart(s), onClosed: (why) => (this.attempt === a ? this.giveUp(Object.hasOwn(REFUSED, why) ? REFUSED[why] : 'The connection failed. Try again.') : this.expelled(room, why)),
+    const room = a.room = new GuestRoom({ code: a.code, name: this.name, race: this.race, peer, onStart: (s) => this.onStart(s), onClosed: (why) => (this.attempt === a ? this.giveUp(Object.hasOwn(REFUSED, why) ? REFUSED[why] : 'The connection failed. Try again.') : this.expelled(room, why)),
       onChange: () => { if (this.attempt === a) { this.attempt = null; this.room = room; this.phase = 'room'; this.dropRelay(); } this.changed(); } });
   }
   giveUp(why) { const a = this.attempt; this.attempt = null; a?.peer?.close(); if (a?.inbox) this.relay?.off(a.inbox); this.browse(); this.onNotice(why); }

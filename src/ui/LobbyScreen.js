@@ -1,4 +1,4 @@
-import { DIFFICULTY } from '../core/config.js';
+import { DIFFICULTY, RACES } from '../core/config.js';
 import { MAPS } from '../core/MapGenerator.js';
 import { randomName } from '../net/protocol.js';
 import { SCENES } from './Menu.js';
@@ -34,6 +34,10 @@ export class LobbyScreen {
     return h('div', { class: 'opts' }, [[2, '1 against 1'], [4, '2 against 2']].map(([n, label]) => [h('input', { type: 'radio', name: 'online-size', id: `online-size-${n}`, value: n, checked: n === selected, disabled, onchange: () => onPick(n) }), h('label', { for: `online-size-${n}` }, label)]));
   }
 
+  racePicker(selected, onPick) {
+    return h('div', { class: 'opts' }, Object.entries(RACES).map(([k, r]) => [h('input', { type: 'radio', name: 'online-race', id: `online-race-${k}`, value: k, checked: k === selected, onchange: () => onPick(k) }), h('label', { for: `online-race-${k}`, title: r.blurb }, r.name)]));
+  }
+
   /* ---- finding a battle ---- */
   browse() {
     const { lobby } = this, code = h('input', { type: 'text', id: 'room-code', class: 'field code', placeholder: 'Code', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-label': 'Room code', maxlength: 120 });
@@ -61,13 +65,14 @@ export class LobbyScreen {
   /** One chair: a person, a bot, or free. The host decides about chairs, anyone can move to a free one. */
   seat(s, i) {
     const { lobby } = this, r = lobby.room, me = i === r.mine, id = `seat-${i}`;
-    if (s.kind === 'person') return h('li', { class: s.ready || s.host ? 'ok' : '' }, h('b', {}, s.name), h('span', {}, [me && 'You', s.host && 'host'].filter(Boolean).join(', ')), h('em', {}, s.host ? '' : s.ready ? 'Ready' : 'Not ready'),
+    if (s.kind === 'person') return h('li', { class: s.ready || s.host ? 'ok' : '' }, h('b', {}, s.name), h('span', {}, [me && 'You', s.host && 'host', RACES[s.race].name].filter(Boolean).join(', ')), h('em', {}, s.host ? '' : s.ready ? 'Ready' : 'Not ready'),
       r.host && !me && h('button', { class: 'flat', id: `${id}-remove`, 'aria-label': `Remove ${s.name}`, onclick: () => r.remove(i) }, 'Remove'));
     const free = s.kind === 'open', move = free && r.size > 2 && h('button', { class: 'flat', id: `${id}-sit`, onclick: () => r.sit(i) }, 'Sit here');
     if (r.size === 2) return h('li', { class: 'none' }, r.isPublic ? 'Waiting for someone to join…' : 'Waiting for your friend…');
-    if (!r.host) return h('li', { class: free ? 'none' : 'ok' }, h('b', {}, free ? 'Free seat' : `${DIFFICULTY[s.level].name} bot`), move);
+    if (!r.host) return h('li', { class: free ? 'none' : 'ok' }, h('b', {}, free ? 'Free seat' : `${DIFFICULTY[s.level].name} bot`), !free && h('span', {}, RACES[s.race].name), move);
     const pick = h('select', { class: 'field', id, 'aria-label': `Seat ${i + 1}`, onchange: () => r.setSeat(i, pick.value) }, h('option', { value: 'open', selected: free }, 'Free seat'), Object.entries(DIFFICULTY).map(([k, d]) => h('option', { value: k, selected: s.level === k }, `${d.name} bot`)));
-    return h('li', { class: free ? 'none' : 'ok' }, pick, move);
+    const army = !free && h('select', { class: 'field', id: `${id}-race`, 'aria-label': `Army of seat ${i + 1}`, onchange: () => r.setRace(army.value, i) }, Object.entries(RACES).map(([k, x]) => h('option', { value: k, selected: s.race === k }, x.name)));
+    return h('li', { class: free ? 'none' : 'ok' }, pick, army, move);
   }
   hint(r) {
     const guests = r.seats.filter((s) => s.kind === 'person' && !s.host), slow = guests.filter((s) => !s.ready).map((s) => s.name), free = r.size > 2 && r.seats.some((s) => s.kind === 'open') ? ' Officer bots take the free seats.' : '';
@@ -83,6 +88,7 @@ export class LobbyScreen {
     this.paint(h('div', { class: 'split' }, h('h2', {}, 'Room ', h('code', {}, r.code)), h('small', { class: together ? 'live' : '' }, together ? 'Connected' : r.isPublic ? 'Open to anyone' : 'Invite only')),
       r.seats.some((s) => s.kind === 'open') && h('div', { class: 'split' }, link, copy),
       r.size > 2 ? h('div', { class: 'teams' }, team(0), team(1)) : h('ul', { class: 'rooms seats', 'aria-label': 'Players' }, chairs),
+      h('fieldset', {}, h('legend', {}, 'Your army'), this.racePicker(r.seats[r.mine]?.race, (k) => { lobby.race = k; r.setRace(k); })),
       h('fieldset', {}, h('legend', {}, r.host ? 'Battle' : 'Battle, set up by the host'), this.sizePicker(r.size, (n) => { this.size = n; r.setSize(n); this.render(); }, !r.host), this.mapPicker(r.map, (m) => { this.map = m; r.setMap(m); }, !r.host)),
       h('p', { class: 'lead' }, this.hint(r)),
       h('div', { class: 'go' }, main, h('button', { class: 'flat', id: 'room-leave', onclick: () => { lobby.leave(); lobby.browse(); } }, 'Leave room')));

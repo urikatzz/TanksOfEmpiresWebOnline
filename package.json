@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "license": "MIT",
-  "description": "A real-time strategy game where every soldier is a tank. You against the bot, in the browser.",
+  "description": "A real-time strategy game of tanks against motorcycle gangs. You against the bot, in the browser.",
   "type": "module",
   "scripts": {
     "start": "node server.js",

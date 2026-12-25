@@ -36,7 +36,7 @@ export function gather({ net, size = 4, guests = 1, map = 'valley', lag = [1, 4]
  * `events` maps battle seconds to things that happen, given ({rooms, ends, people}). `meddle(i, message)` may alter
  * what guest i sends. Returns one entry per person still playing.
  */
-export function party({ seed, map = 'valley', guests = 1, bots = {}, skill = 'normal', minutes = 12, lag = [1, 4], events = {}, meddle = null, sits = {} }) {
+export function party({ seed, map = 'valley', guests = 1, bots = {}, skill = 'normal', minutes = 12, lag = [1, 4], events = {}, meddle = null, sits = {}, races = {} }) {
   const net = makeNet(seed), people = [], log = [];
   const room = gather({ net, guests, map, lag, onStart: (i, session) => {
     const match = new OnlineMatch(session, ['blue', 'green', 'gold', 'violet'][i]), eyes = Object.create(match.world, { commands: { value: match.commands } });
@@ -45,6 +45,7 @@ export function party({ seed, map = 'valley', guests = 1, bots = {}, skill = 'no
     people[i] = { i, marks, match, world: match.world, bot: new Bot(eyes, session.me, skill), ended: null }; match.onEnd = (why) => { people[i].ended ??= why; }; match.onStandIn = (name) => log.push(`${i}: bot for ${name} at ${match.world.time.toFixed(1)}`);
   } });
   for (const [i, seat] of Object.entries(sits)) { room.rooms[i].sit(seat); net.settle(); }
+  for (const [i, race] of Object.entries(races)) { room.rooms[i].setRace(race); net.settle(); }
   for (const [i, level] of Object.entries(bots)) room.host.setSeat(+i, level); net.settle();
   if (meddle) room.ends.forEach(([, b], k) => { const send = b.send; b.send = (m) => { const x = meddle(k + 1, m); if (x) send(x); }; });
   for (const r of room.rooms.slice(1)) r.setReady(true); net.settle(); room.host.start(seed); net.settle(5);

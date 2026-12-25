@@ -32,7 +32,7 @@ function boot() {
   const play = (setup) => show(new BotMatch(setup), (again) => (again ? play(setup) : home()));
 
   const lobby = new Lobby(LobbyScreen.savedName());
-  const front = () => { lobbyScreen.hide(); menu.form.hidden = false; }, online = () => { menu.form.hidden = true; lobbyScreen.show(); };
+  const front = () => { lobbyScreen.hide(); menu.form.hidden = false; }, online = () => { menu.form.hidden = true; lobby.race = menu.race; lobbyScreen.show(); };
   const lobbyScreen = new LobbyScreen(lobby, sound, front);
   lobby.onStart = (session) => {
     show(new OnlineMatch(session, menu.color), (again) => { if (again) { home(); lobby.returned(); lobbyScreen.show(); } else { lobby.close(); front(); home(); } });

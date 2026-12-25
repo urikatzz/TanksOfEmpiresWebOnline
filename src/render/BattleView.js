@@ -49,18 +49,20 @@ export class BattleView {
       (s.kind === 'unit' ? this.units : this.buildings).kick(s);
       if (kind === 'flame') { fx.flame(...this.muzzle(s), ...this.centre(t)); return; }
       if (kind === 'tesla') return;
-      const power = { scout: 0.55, titan: 2, artillery: 1.8, heavy: 1.4, hunter: 1.3, hornet: 0.6, skybreaker: 1.4, flak: 0.8 }[s.type] ?? 1;
+      const power = { scout: 0.55, titan: 2, artillery: 1.8, heavy: 1.4, hunter: 1.3, hornet: 0.6, skybreaker: 1.4, flak: 0.8, dirtbike: 0.4, sidecar: 0.55, trike: 0.9, quad: 0.8, warrig: 1.5 }[s.type] ?? 1;
       for (const side of s.weapon.def.barrels ? [-1, 1] : [0]) fx.muzzle(...this.muzzle(s, side), s.weapon.aim, power);
       if (power > 1.3) { if (!s.def.fly) fx.dust(s.x, s.z, 0.8, 0.4); this.rattle(s.x, s.z, power * 0.09); }
     });
     ev.on('lightning', ({ links }) => { for (const { from, to } of links) if (this.sees(from) || this.sees(to)) fx.bolt(from === links[0].from ? this.muzzle(from) : this.centre(from), this.centre(to)); });
     ev.on('impact', ({ x, z, kind, splash, target }) => {
       if (!this.visibleAt(x, z)) return;
-      if (kind === 'arc') { fx.explosion(x, z, 0.95); this.rattle(x, z, 0.25); return; }
+      if (kind === 'arc') { const k = Math.min(1, splash / 1.7); fx.explosion(x, z, 0.95 * k); this.rattle(x, z, 0.25 * k * k); return; }
       const c = target ? this.centre(target) : [x, this.world.map.heightAt(x, z) + 0.2, z], j = target?.kind === 'building' ? target.size * 0.3 : 0.15;
       if (target?.def.fly && splash) { fx.flak(c[0] + (Math.random() - 0.5) * 0.9, c[1] + (Math.random() - 0.5) * 0.6, c[2] + (Math.random() - 0.5) * 0.9); return; }
       fx.impact(c[0] + (Math.random() - 0.5) * j * 2, c[1], c[2] + (Math.random() - 0.5) * j * 2, splash > 0.6);
     });
+    ev.on('mended', ({ unit: u }) => { if (this.sees(u) && Math.random() < 0.6) fx.weld(...this.centre(u)); });
+    ev.on('salvaged', ({ player, target: t }) => { if (player.id === this.viewer || !this.fogOn) for (let i = 0; i < 4; i++) fx.salvage(t.x, this.world.map.heightAt(t.x, t.z) + 0.5, t.z, false); });
     ev.on('damaged', ({ target }) => { if (target.kind === 'unit') this.units.hit(target); });
     ev.on('destroyed', ({ entity: e }) => {
       if (e.kind === 'building') { this.buildings.collapse(e); if (this.visibleAt(e.x, e.z) || e.owner === this.viewer) { fx.explosion(e.x, e.z, e.size * 0.62, 1); this.rattle(e.x, e.z, 0.7); } return; }
@@ -97,6 +99,24 @@ export class BattleView {
     }
   }
 
+  /** Flames on burning ground. Few and random, so a long trail costs no more than a wreck. */
+  fires(dt) {
+    for (const p of this.world.fires.patches) {
+      if (Math.random() > dt * 9 || !this.visibleAt(p.x, p.z)) continue;
+      const a = Math.random() * 6.28, q = Math.random() * p.r, x = p.x + Math.cos(a) * q, z = p.z + Math.sin(a) * q;
+      this.fx.flameTongue(x, this.world.map.heightAt(x, z) + 0.12, z, 0.75 + 0.5 * (p.left / p.life));
+      if (!p.scorched) { p.scorched = true; this.marks.scorch(p.x, p.z, p.r * 0.7); }
+    }
+  }
+
+  /** The cable between a Trike and whatever its harpoon is stuck in. */
+  cables() {
+    for (const u of this.world.units) {
+      const by = u.snare?.by; if (!by?.alive || !this.sees(u) || !this.sees(by) || Math.hypot(u.x - by.x, u.z - by.z) > by.range + 3) continue;
+      this.fx.beams.draw(...this.muzzle(by), ...this.centre(u), 0.025, [0.9, 0.85, 0.7], 0.8);
+    }
+  }
+
   /** Ghost preview while placing a building. */
   setGhost(type, cx, cz, ok) {
     if (!type) { if (this.ghost) { this.root.remove(this.ghost.g); this.ghost = null; } this.terrain.uGrid.value.w = 0; return; }
@@ -121,8 +141,8 @@ export class BattleView {
   update(alpha, dt, simDt) {
     shared.uTime.value += dt; this.hurt = Math.max(0, this.hurt - dt * 0.8);
     this.rig.update(dt); this.fog.update(dt); const sees = (e) => this.sees(e), inView = (x, y, z, r) => this.rig.inView(x, y, z, r);
-    this.units.update(alpha, dt, simDt, sees, inView); this.buildings.update(alpha, dt, simDt, sees); if (simDt > 0) this.work(simDt);
-    this.projectiles(alpha); this.nature.update(simDt); this.fx.update(simDt || 0.0001); this.marks.flush(); this.markers.update(dt);
+    this.units.update(alpha, dt, simDt, sees, inView); this.buildings.update(alpha, dt, simDt, sees); if (simDt > 0) { this.work(simDt); this.fires(simDt); }
+    this.projectiles(alpha); this.cables(); this.nature.update(simDt); this.fx.update(simDt || 0.0001); this.marks.flush(); this.markers.update(dt);
     const a = this.stage.camera.aspect, up = this.rig.d * 0.12; this.stage.aimSun(this.rig.x - up, this.rig.z - up, this.rig.d * (0.42 + 0.3 * Math.max(1, a * 0.75)));
     this.stage.render(this.hurt);
   }

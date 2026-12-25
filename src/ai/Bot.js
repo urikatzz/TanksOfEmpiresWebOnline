@@ -4,6 +4,7 @@ import { Rng } from '../core/math.js';
 import { ArmyManager } from './ArmyManager.js';
 import { BasePlanner } from './BasePlanner.js';
 import { EconomyManager } from './EconomyManager.js';
+import { RaidParty } from './RaidParty.js';
 
 /**
  * A computer commander, for either side. Thinks at a fixed rhythm set by difficulty and splits the job
@@ -20,6 +21,7 @@ export class Bot {
     this.economy = new EconomyManager(this);
     this.planner = new BasePlanner(this);
     this.army = new ArmyManager(this);
+    this.raid = this.me.race.raids && !this.level.probes ? new RaidParty(this) : null;
   }
 
   update(dt) {
@@ -28,6 +30,7 @@ export class Bot {
     this.look();
     this.economy.think();
     this.planner.think();
+    this.raid?.think();
     this.army.think();
   }
 
@@ -47,7 +50,7 @@ export class Bot {
     this.buildings = w.buildings.filter((b) => b.owner === this.id);
     this.done = this.buildings.filter((b) => b.complete);
     this.dozers = w.units.filter((u) => u.owner === this.id && u.def.worker);
-    this.tanks = w.units.filter((u) => u.owner === this.id && !u.def.worker);
+    this.tanks = w.units.filter((u) => u.owner === this.id && !u.def.worker && !this.raid?.has(u)); // raiders answer to their own leader
     this.seen = w.units.filter((u) => u.team !== this.team && w.vision.canSee(this.id, u));
     this.targets = w.buildings.filter((b) => b.team !== this.team && b.seenBy[this.id]);
     this.hq = this.done.find((b) => b.type === 'hq') ?? null;

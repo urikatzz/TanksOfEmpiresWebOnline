@@ -54,6 +54,9 @@ export class ArmyManager {
       heavy: 1.6 + (m.medium / total) * 1.5, artillery: have('artillery') < 4 ? 1 : 0.05,
       tesla: 1.4 + (m.light + m.medium) / total + (m.air / total) * 3, titan: have('titan') < 4 ? 1.7 : 0.4,
       hornet: have('hornet') < 8 ? 0.8 + m.light / total : 0.1, skybreaker: have('skybreaker') < 5 ? 1.4 : 0.1,
+      dirtbike: have('dirtbike') < 7 ? 1.1 + (m.light / total) : 0.25, sidecar: 1.8 + (m.light / total) * 0.6 + (m.air / total) * 5,
+      torch: 0.9 + (m.light / total) * 1.5, trike: 0.9 + (m.heavy / total) * 4 + (m.medium / total) * 1.2,
+      quad: have('quad') < 6 ? 1.2 : 0.05, warrig: 1,
     };
     // Steel piling up with the oil tank empty: field what the oil allows.
     if (bot.me.res.oil < 90 && bot.me.res.steel > 280) for (const t of types) weight[t] *= 40 / (UNITS[t].cost.oil + 8);
@@ -73,7 +76,7 @@ export class ArmyManager {
   /** The first Scout tours the map so the bot learns where ore, oil and the enemy are. */
   scout() {
     const { bot } = this, w = bot.world;
-    if (!this.scoutUnit?.alive) { if (this.scoutUnit) { this.scoutUnit = bot.tanks.find((u) => u.type === 'scout' && w.time - (this.lostScout ?? -99) > 60) ?? this.scoutUnit; if (!this.scoutUnit.alive) { this.lostScout ??= w.time; return; } this.lostScout = null; } else this.scoutUnit = bot.tanks.find((u) => u.type === 'scout'); }
+    if (!this.scoutUnit?.alive) { if (this.scoutUnit) { this.scoutUnit = bot.tanks.find((u) => u.type === bot.me.race.scout && w.time - (this.lostScout ?? -99) > 60) ?? this.scoutUnit; if (!this.scoutUnit.alive) { this.lostScout ??= w.time; return; } this.lostScout = null; } else this.scoutUnit = bot.tanks.find((u) => u.type === bot.me.race.scout); }
     const s = this.scoutUnit;
     if (!s?.alive || this.squad.includes(s)) return;
     const threat = bot.seen.find((e) => e.weapon && hypot(e.x - s.x, e.z - s.z) < 7);

@@ -1,4 +1,4 @@
-import { AGES, BUILDINGS, BUILD_MENU, MAX_AGE, TECHS, UNITS } from '../core/config.js';
+import { AGES, MAX_AGE, TECHS, UNITS } from '../core/config.js';
 import { Rules } from '../core/systems/EconomySystem.js';
 
 /** The first twelve fill a 4 by 3 grid; the last three are an extra column that only a long list opens. */
@@ -18,7 +18,7 @@ export function actionsFor(game) {
     const shortest = () => twins.reduce((a, x) => (cmd.queued(x) < cmd.queued(a) ? x : a), twins[0]);
     if (b.complete) {
       for (const t of b.def.trains ?? []) out.push({ id: `train:${t}`, img: ['unit', t], title: UNITS[t].name, text: UNITS[t].role, cost: UNITS[t].cost, stats: UNITS[t], locked: Rules.unit(p, t), badge: twins.reduce((n, x) => n + x.queue.filter((j) => j.id === t).length, 0) || '', run: (ev) => { let r; for (let i = 0; i < (ev?.shiftKey ? 5 : 1); i++) { const q = cmd.train(shortest(), t); r = r?.ok ? r : q; if (!q.ok) break; } return r; } });
-      if (b.type === 'hq' && p.age < MAX_AGE) { const a = AGES[p.age + 1]; out.push({ id: 'age', icon: 'age', cls: 'age', title: `Advance to ${a.name}`, text: `Unlocks ${a.unlocks}. All tanks get tougher.`, cost: a.cost, time: a.time, locked: Rules.age(world, p), run: () => cmd.advanceAge(b) }); }
+      if (b.type === 'hq' && p.age < MAX_AGE) { const a = AGES[p.age + 1]; out.push({ id: 'age', icon: 'age', cls: 'age', title: `Advance to ${a.name}`, text: `Unlocks ${p.race.unlocks[p.age + 1]}. All tanks get tougher.`, cost: a.cost, time: a.time, locked: Rules.age(world, p), run: () => cmd.advanceAge(b) }); }
       for (const id of b.def.techs ?? []) {
         const t = TECHS[id]; if (p.techs.has(id) || (t.needs && !p.techs.has(t.needs))) continue;
         out.push({ id: `tech:${id}`, icon: t.icon, title: t.name, text: t.desc, cost: t.cost, time: t.time, locked: Rules.tech(p, id), run: () => cmd.research(twins.find((x) => !x.queue.length) ?? b, id) });
@@ -30,7 +30,7 @@ export function actionsFor(game) {
   }
   if (!sel.units.length) return out;
   if (sel.dozers.length && !sel.army.length) {
-    for (const t of BUILD_MENU) { const d = BUILDINGS[t]; out.push({ id: `build:${t}`, img: ['building', t], title: d.name, text: d.role, cost: d.cost, time: d.time, locked: Rules.building(p, t), on: game.input?.placing === t, run: () => { if (!p.canAfford(d.cost)) return { ok: false, reason: `Not enough ${p.shortOf(d.cost)}`, short: p.shortOf(d.cost) }; game.input.startPlacing(t); return { ok: true }; } }); }
+    for (const t of p.race.buildMenu) { const d = p.race.building(t); out.push({ id: `build:${t}`, img: ['building', t], title: d.name, text: d.role, cost: d.cost, time: d.time, locked: Rules.building(p, t), on: game.input?.placing === t, run: () => { if (!p.canAfford(d.cost)) return { ok: false, reason: `Not enough ${p.shortOf(d.cost)}`, short: p.shortOf(d.cost) }; game.input.startPlacing(t); return { ok: true }; } }); }
     out.push({ id: 'stop', icon: 'stop', title: 'Stop', text: 'Drop everything and wait.', slot: 11, run: () => cmd.stop(sel.units) }, destroyUnits(game, 14));
     return out;
   }

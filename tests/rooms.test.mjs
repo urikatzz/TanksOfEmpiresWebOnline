@@ -19,3 +19,17 @@ test('a guest ignores a battle or a room that makes no sense', () => {
   for (const bad of [{ seats: [] }, { seats: [seats[0], { kind: 'bot', level: '__proto__' }] }, { you: 0 }, { you: 9 }, { delay: 0 }, { delay: 1e9 }, { map: 'constructor' }, { seed: 'x' }]) { a.send({ ...ok, ...bad }); net.settle(); assert.equal(g.session, null, JSON.stringify(bad)); }
   a.send(ok); net.settle(); assert.ok(g.session);
 });
+
+test('rooms: everybody picks their own army, the host also for the bots', () => {
+  const net = makeNet(), { host, rooms: [, a, b] } = gather({ net, guests: 2 }), races = (r) => r.seats.map((s) => s.race ?? '-').join();
+  assert.equal(races(a), 'legion,legion,legion,-');
+  a.setReady(true); b.setReady(true); net.settle(); a.setRace('reapers'); net.settle(); assert.equal(races(b), 'legion,reapers,legion,-'); assert.ok(!a.ready && b.ready, 'only the one who changed has to agree again');
+  a.setRace('__proto__'); a.setRace(7); host.setRace('constructor'); host.setRace('reapers', 1); host.setRace('reapers', 3); net.settle(); assert.equal(races(a), 'legion,reapers,legion,-'); assert.ok(b.ready);
+  host.setSeat(3, 'hard'); host.setRace('reapers', 3); host.setSeat(3, 'easy'); host.setRace('reapers'); net.settle(); assert.equal(races(a), 'reapers,reapers,legion,reapers'); assert.equal(b.ready, false);
+  a.setReady(true); b.setReady(true); net.settle(); host.start(5); net.settle(); for (const r of [host, a, b]) assert.equal(races(r.session), 'reapers,reapers,legion,reapers');
+});
+
+test('a guest from a stranger gets a real army, whatever it claims to be', () => {
+  const net = makeNet(), { host, ends: [[, guest]] } = gather({ net, guests: 1 }); guest.send({ k: 'race', race: 'toString' }); guest.send({ k: 'race' }); net.settle(); assert.equal(host.seats[1].race, 'legion');
+  guest.send({ k: 'ready', on: true }); net.settle(); host.start(9); net.settle(); for (const s of host.session.seats) assert.ok(['legion', 'reapers'].includes(s.race));
+});

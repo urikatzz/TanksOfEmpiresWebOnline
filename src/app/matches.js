@@ -1,9 +1,12 @@
 import { BotCrew } from '../ai/BotCrew.js';
-import { DIFFICULTY, TICK } from '../core/config.js';
+import { DIFFICULTY, RACES, TICK } from '../core/config.js';
+import { isRace } from '../core/Race.js';
 import { World } from '../core/World.js';
 import { Lockstep } from '../net/Lockstep.js';
 
 const ENEMY_COLOURS = ['red', 'ember'], ALLY_COLOURS = ['green', 'blue'];
+/** A race by name, or any of them for everything else, such as 'any'. Only for battles against bots: online, the host decides. */
+const draw = (race) => (isRace(race) ? race : Object.keys(RACES)[(Math.random() * Object.keys(RACES).length) | 0]);
 const both = (names) => names.join(' and ');
 
 /**
@@ -15,7 +18,7 @@ function lineUp(seats, me, color) {
   // Two bots of one level get numbers, so messages say which one is meant.
   const bots = seats.map((s) => (s.kind === 'bot' ? DIFFICULTY[s.level].name : null)), title = (i) => `${bots[i]} bot${bots.filter((b) => b === bots[i]).length > 1 ? ` ${bots.slice(0, i + 1).filter((b) => b === bots[i]).length}` : ''}`;
   const half = seats.length / 2, team = (i) => (i < half ? 0 : 1), allies = ALLY_COLOURS.filter((c) => c !== color), foes = [...ENEMY_COLOURS];
-  return seats.map((s, i) => ({ name: s.kind === 'bot' ? title(i) : s.name, team: team(i), bot: s.kind === 'bot', incomeScale: s.kind === 'bot' ? DIFFICULTY[s.level].income : 1, color: i === me ? color : team(i) === team(me) ? allies.shift() : foes.shift() }));
+  return seats.map((s, i) => ({ name: s.kind === 'bot' ? title(i) : s.name, team: team(i), race: s.race, bot: s.kind === 'bot', incomeScale: s.kind === 'bot' ? DIFFICULTY[s.level].income : 1, color: i === me ? color : team(i) === team(me) ? allies.shift() : foes.shift() }));
 }
 const crewFor = (world, seats) => new BotCrew(world, seats.map((s) => s.level));
 function introduce(players, me) {
@@ -29,8 +32,9 @@ function introduce(players, me) {
  * between two ticks we are, and how many seconds of battle went by.
  */
 export class BotMatch {
-  constructor({ level, map, color, size = '2' }) {
-    const seats = [{ kind: 'person', name: 'You' }, ...Array.from({ length: +size - 1 }, () => ({ kind: 'bot', level }))], players = lineUp(seats, 0, color);
+  constructor({ level, map, color, size = '2', race, foe = 'any' }) {
+    // An ally may be anybody; the choice of opponent is for the enemy team.
+    const seats = [{ kind: 'person', name: 'You', race: draw(race) }, ...Array.from({ length: +size - 1 }, (_, i) => ({ kind: 'bot', level, race: draw(i + 1 < +size / 2 ? 'any' : foe) }))], players = lineUp(seats, 0, color);
     this.online = false; this.me = 0; this.intro = introduce(players, 0);
     this.world = new World({ seed: (Math.random() * 1e9) | 0, mapId: map, players });
     this.commands = this.world.commands; this.crew = crewFor(this.world, seats); this.acc = 0;

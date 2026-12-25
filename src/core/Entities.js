@@ -1,5 +1,6 @@
-import { BUILDINGS, NODES, RANKS, UNITS } from './config.js';
+import { NODES, RANKS, UNITS } from './config.js';
 import { hypot } from './dmath.js';
+import { clamp } from './math.js';
 
 /** Which entry of a weapon's `bonus` table applies to this target. */
 export const armorClass = (e) => (e.kind === 'unit' ? e.def.armor : 'structure');
@@ -39,19 +40,25 @@ export class Unit {
     this.cargo = { resource: null, amount: 0 };
     this.lastNode = null; // remembered so Dozers go back to work after building
     this.kills = 0; this.rank = 0;
+    this.snare = null; // {slow, left, by}: caught on a harpoon
     this.lastHit = -99; this.alive = true;
     this.seed = (id * 0.6180339) % 1;
   }
-  get damageScale() { return this.player.mods.damage * (1 + RANKS.damage * this.rank); }
+  get damageScale() { return this.player.mods.damage * (1 + RANKS.damage * this.rank) * (1 + (this.def.momentum?.damage ?? 0) * this.pace); }
+  /** Share of a hit that gets through: fast riders are hard to hit squarely. */
+  get exposure() { return (1 - this.player.mods.armor) * (1 - (this.def.momentum?.dodge ?? 0) * this.pace); }
+  /** 0 standing still, 1 at the top speed it would have without a harpoon in it. */
+  get pace() { return clamp(this.mover.speed / this.topSpeed, 0, 1); }
   get range() { return this.weapon ? this.weapon.def.range + this.player.mods.range : 0; }
   get sight() { return this.def.sight + this.player.mods.sight; }
-  get speed() { return this.def.speed * this.player.mods.speed; }
+  get topSpeed() { return this.def.speed * this.player.mods.speed; }
+  get speed() { return this.topSpeed * (this.snare ? 1 - this.snare.slow : 1); }
   get idle() { return !this.order && !this.queue.length; }
 }
 
 export class Building {
   constructor(id, type, player, cx, cz, complete) {
-    const def = BUILDINGS[type];
+    const def = player.race.building(type);
     this.kind = 'building';
     this.id = id; this.type = type; this.def = def; this.player = player; this.owner = player.id; this.team = player.team;
     this.cx = cx; this.cz = cz; this.size = def.size;

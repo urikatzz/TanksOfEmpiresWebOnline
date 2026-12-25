@@ -1,13 +1,14 @@
-// Bot-versus-bot exhibition: node tests/battle.mjs [levelA] [levelB] [seeds] [minutes]
+// Bot-versus-bot exhibition: node tests/battle.mjs [levelA] [levelB] [seeds] [minutes] [map]
+// A level may name a race: node tests/battle.mjs hard:reapers hard:legion 3 45
 import { Bot } from '../src/ai/Bot.js';
 import { DIFFICULTY, TICK } from '../src/core/config.js';
 import { World } from '../src/core/World.js';
 
-const [, , a = 'normal', b = 'normal', seeds = '3', minutes = '45'] = process.argv;
-for (const mapId of ['valley', 'mesa', 'frost']) {
+const [, , a = 'normal', b = 'normal', seeds = '3', minutes = '45', only] = process.argv, sides = [a, b].map((x) => x.split(':'));
+for (const mapId of only ? [only] : ['valley', 'mesa', 'frost']) {
   for (let seed = 1; seed <= +seeds; seed++) {
-    const w = new World({ seed, mapId, players: [a, b].map((d) => ({ name: d, incomeScale: DIFFICULTY[d].income })) });
-    const bots = [new Bot(w, 0, a), new Bot(w, 1, b)];
+    const w = new World({ seed, mapId, players: sides.map(([level, race]) => ({ name: level, race, incomeScale: DIFFICULTY[level].income })) });
+    const bots = sides.map(([level], i) => new Bot(w, i, level));
     const log = [];
     w.events.on('aged', (e) => log.push(`P${e.player.id}→${e.age}@${Math.round(w.time)}`));
     let end = null;

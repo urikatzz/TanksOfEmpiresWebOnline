@@ -1,4 +1,4 @@
-import { AGES, BUILDINGS } from '../core/config.js';
+import { BUILDINGS } from '../core/config.js';
 import { clamp } from '../core/math.js';
 import { BattleView } from '../render/BattleView.js';
 import { Briefing } from '../ui/Briefing.js';
@@ -35,7 +35,7 @@ export class Game {
     ev.on('built', ({ building: b }) => { if (mine(b)) { sound.ui('built'); hud.toast(`${b.def.name} ready`); hud.refresh(); } if (b.type === 'wonder') { this.minimap.ping(b.x, b.z); hud.banner(ours(b) ? 'The Colossus stands' : 'Enemy Colossus built', ours(b) ? 'Hold it for four minutes' : 'Destroy it within four minutes or lose'); sound.ui('alarm'); this.alertAt = { x: b.x, z: b.z }; } });
     ev.on('placed', ({ building: b }) => { if (b.type === 'wonder' && !ours(b)) hud.banner('The enemy is raising a Colossus', 'Stop it before it is finished'); });
     ev.on('researched', ({ player, name }) => { if (player.id === me) { sound.ui('tech'); hud.toast(`${name} researched`); hud.refresh(); } });
-    ev.on('aged', ({ player, age, name }) => { if (player.id === me) { sound.ui('age'); hud.banner(name, `Unlocked: ${AGES[age].unlocks}`); hud.refresh(); } else hud.toast(`${ally(player) || this.world.players.length > 2 ? player.name : 'The enemy'} has reached the ${name}`, !ally(player)); });
+    ev.on('aged', ({ player, age, name }) => { if (player.id === me) { sound.ui('age'); hud.banner(name, `Unlocked: ${player.race.unlocks[age]}`); hud.refresh(); } else hud.toast(`${ally(player) || this.world.players.length > 2 ? player.name : 'The enemy'} has reached the ${name}`, !ally(player)); });
     ev.on('surrendered', ({ player }) => { if (player.id === me) hud.banner('You offered to surrender', 'The battle ends if your ally does the same'); else if (ally(player)) hud.banner(`${player.name} wants to surrender`, 'Agree from the battle menu, or fight on'); });
     ev.on('damaged', ({ target: t, attacker }) => { if (!ours(t) || !attacker || ours(attacker)) return; if (mine(t)) this.alarm(t); else if (t.kind === 'building') this.allyAlarm(t); });
     ev.on('destroyed', ({ entity: e }) => { if (mine(e) && e.kind === 'building') { hud.toast(`${e.def.name} lost`, true); this.view.hurt = 1; } });
@@ -56,7 +56,7 @@ export class Game {
   goHome() { const b = this.world.buildings.find((x) => x.owner === this.me && x.type === 'hq') ?? this.world.buildings.find((x) => x.owner === this.me); if (b) { this.view.rig.glide(b.x, b.z); this.selection.set([b]); } }
   goAlert() { if (this.alertAt) this.view.rig.glide(this.alertAt.x, this.alertAt.z); else this.goHome(); }
   nextIdle() { const l = this.world.units.filter((u) => u.owner === this.me && u.def.worker && u.idle); if (!l.length) { this.hud.toast('Every Dozer is busy'); return; } this.idleAt = ((this.idleAt ?? -1) + 1) % l.length; const u = l[this.idleAt]; this.selection.set([u]); this.view.rig.glide(u.x, u.z); }
-  selectArmy() { const l = this.world.units.filter((u) => u.owner === this.me && u.weapon); if (l.length) { this.selection.set(l); this.sound.ui('select'); } else this.hud.toast('No tanks yet. Build a Tank Factory.'); }
+  selectArmy() { const l = this.world.units.filter((u) => u.owner === this.me && u.weapon); if (l.length) { this.selection.set(l); this.sound.ui('select'); } else this.hud.toast(`No tanks yet. Build a ${this.player.race.building('factory').name}.`); }
 
   confirmScrap(...list) {
     if (!list.length) return { ok: true }; const live = list.filter((e) => e.kind === 'building' && !e.complete); if (live.length === list.length) { for (const e of list) this.commands.scrap(e); return { ok: true }; }

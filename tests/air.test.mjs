@@ -36,7 +36,7 @@ test('air and ground do not push each other around', () => {
 
 test('only guns with an air rating can hit aircraft', () => {
   const hits = (t) => (t.weapon?.bonus.air ?? 0) > 0, pick = (table) => Object.keys(table).filter((t) => hits(table[t]));
-  assert.deepEqual(pick(UNITS), ['scout', 'tesla']); assert.deepEqual(pick(BUILDINGS), ['hq', 'tower', 'flak', 'arctower']);
+  assert.deepEqual(pick(UNITS), ['scout', 'tesla', 'sidecar']); assert.deepEqual(pick(BUILDINGS), ['hq', 'tower', 'flak', 'arctower']);
   for (const type of ['battle', 'heavy', 'artillery', 'flame', 'hunter', 'titan']) {
     const w = make(), f = field(w), gun = put(w, type, 0, f.x, f.z), foe = put(w, 'hornet', 1, f.x + 3, f.z); foe.weapon = null; see(w);
     assert.equal(w.commands.attack([gun], foe).ok, false, type); w.commands.attackMove([gun], f.x + 6, f.z); run(w, 6);

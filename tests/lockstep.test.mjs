@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { duel } from './duel.mjs';
 
-for (const [mapId, seed, levels] of [['valley', 11, ['hard', 'normal']], ['frost', 5, ['normal', 'hard']]]) {
-  test(`two copies of a full battle stay identical over a laggy line (${mapId})`, () => {
-    const r = duel({ seed, mapId, levels, minutes: 14 });
+for (const [mapId, seed, levels, races] of [['valley', 11, ['hard', 'normal']], ['frost', 5, ['normal', 'hard']], ['mesa', 7, ['hard', 'hard'], ['reapers', 'legion']], ['valley', 8, ['hard', 'normal'], ['reapers', 'reapers']]]) {
+  test(`two copies of a full battle stay identical over a laggy line (${mapId}${races ? `, ${races.join(' against ')}` : ''})`, () => {
+    const r = duel({ seed, mapId, levels, races, minutes: 14 });
     assert.deepEqual(r.faults, []);
     assert.equal(r.winners[0], r.winners[1]);
     if (r.winners[0] === null) assert.ok(Math.abs(r.times[0] - r.times[1]) < 1); else assert.equal(r.sums[0], r.sums[1]);

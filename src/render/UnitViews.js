@@ -6,7 +6,7 @@ import { tankModel } from './models/tanks.js';
 const _m = new THREE.Matrix4(), _b = new THREE.Matrix4(), _t = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
 
 /** How high flying tanks cruise above the ground or the water. Only looks: the rules have no heights. */
-const ALTITUDE = 2.9, SEA = -0.24, ROTOR_SPEED = 26;
+const ALTITUDE = 2.9, LEAN = 0.17, SEA = -0.24, ROTOR_SPEED = 26;
 /** Tanks this far outside the picture are still drawn: a barrel or a shadow may reach into it. */
 const DRAW_MARGIN = 3.5;
 
@@ -43,7 +43,7 @@ export class UnitViews {
   /** World position of the gun tip, for muzzle flashes and tracers. */
   muzzle(u, side = 0) {
     const s = this.view(u), m = this.model(u), a = m.turret ? s.aim : s.h, sx = side * (m.barrelGap ?? 0), [mx, my, mz] = m.muzzle, [px, py, pz] = m.pivot;
-    return [s.x + Math.sin(s.h) * pz + Math.sin(a) * mz + Math.cos(a) * (mx + sx), s.y + py + my, s.z + Math.cos(s.h) * pz + Math.cos(a) * mz - Math.sin(a) * (mx + sx)];
+    return [s.x + Math.sin(s.h) * pz + Math.cos(s.h) * px + Math.sin(a) * mz + Math.cos(a) * (mx + sx), s.y + py + my, s.z + Math.cos(s.h) * pz - Math.sin(s.h) * px + Math.cos(a) * mz - Math.sin(a) * (mx + sx)];
   }
   kick(u) { const s = this.view(u); s.recoil = 1; s.rock = u.type === 'artillery' || u.type === 'titan' ? 0.09 : 0.05; }
   hit(u) { this.view(u).flash = 1; }
@@ -69,8 +69,8 @@ export class UnitViews {
       const fwd = (s.x - ox) * sn + (s.z - oz) * cs, turn = angleDelta(oh, s.h);
       s.rock *= Math.exp(-dt * 7);
       const accel = clamp((u.mover.speed - (s.v ?? 0)) * 0.05, -0.06, 0.06); s.v = lerp(s.v ?? 0, u.mover.speed, k);
-      // Flying tanks lean into speed and turns, the rest follow the slope.
-      const tilt = u.def.fly ? u.mover.speed * 0.045 - accel : Math.atan2(hb - hf, R * 2) - accel, bank = u.def.fly ? (dt > 0 ? clamp((-turn / dt) * 0.12, -0.32, 0.32) : s.roll) : Math.atan2(hl - hr, R * 1.4) * -1;
+      // Flying tanks lean into speed and turns, bikes into turns, the rest follow the slope.
+      const tilt = u.def.fly ? u.mover.speed * 0.045 - accel : Math.atan2(hb - hf, R * 2) - accel, side = Math.atan2(hl - hr, R * 1.4) * -1, bank = u.def.momentum && dt > 0 ? side + clamp((-turn / dt) * LEAN * u.pace, -0.5, 0.5) : u.def.fly ? (dt > 0 ? clamp((-turn / dt) * 0.12, -0.32, 0.32) : s.roll) : side;
       s.pitch += (tilt - s.pitch) * k; s.roll += (bank - s.roll) * (u.def.fly ? k * 0.4 : k); s.spin = (s.spin ?? 0) + simDt * ROTOR_SPEED;
       if (!u.def.fly) { s.l += fwd + turn * u.radius; s.r += fwd - turn * u.radius; }
 
@@ -89,12 +89,13 @@ export class UnitViews {
   passUnseen(u, s, moved, dt) {
     const { map } = this.world, ground = map.heightAt(s.x, s.z);
     s.y = u.def.fly ? Math.max(ground, SEA) + ALTITUDE : ground;
-    if (dt > 0 && !u.def.fly) this.ruts(u, s, moved, map.cell(s.x | 0, s.z | 0) === SHALLOW);
+    if (dt > 0 && !u.def.fly) this.ruts(u, s, moved, map.cell(s.x | 0, s.z | 0) === SHALLOW, this.model(u).ruts);
   }
 
   emit(type, color, age, model, base, aimOff, s, burn) {
     const key = `${type}/${color}/${age}`;
     this.bucket(`${key}/b`, model.body).push(base, s.l, s.r, burn, s.flash);
+    if (model.crew) this.bucket(`${key}/c`, model.crew).push(base, 0, 0, burn, s.flash);
     if (model.rotor) this.spinRotors(key, model, base, s.spin ?? 0, burn, s.flash);
     if (!model.turret && !model.barrel) return;
     _t.compose(_p.set(...model.pivot), _q.setFromEuler(_e.set(0, model.turret ? aimOff : 0, 0)), _one); _m.multiplyMatrices(base, _t);
@@ -112,18 +113,19 @@ export class UnitViews {
     if (dt <= 0) return;
     const sn = Math.sin(s.h), cs = Math.cos(s.h), w = u.radius * 0.8, wet = this.world.map.cell(s.x | 0, s.z | 0) === SHALLOW;
     if (u.def.fly) { this.airTrail(u, s, model, moved, dt); return; }
-    this.ruts(u, s, moved, wet);
+    this.ruts(u, s, moved, wet, model.ruts);
     s.puff -= dt * (moved > 0.004 ? 9 : 1.2);
     if (s.puff > 0) return;
     s.puff = 1 + Math.random() * 0.6;
-    if (moved > 0.004) for (const d of [-1, 1]) { const x = s.x - sn * u.radius + cs * w * d, z = s.z - cs * u.radius - sn * w * d; if (wet) this.fx.splash(x, z); else this.fx.dust(x, z, u.radius * 0.5); }
+    if (moved > 0.004) for (const d of model.ruts ?? [-1, 1]) { const x = s.x - sn * u.radius + cs * w * d, z = s.z - cs * u.radius - sn * w * d; if (wet) this.fx.splash(x, z); else this.fx.dust(x, z, u.radius * 0.5); }
     if (model.exhaust && Math.random() < 0.7) { const [ex, ey, ez] = model.exhaust; this.fx.exhaust(s.x + cs * ex + sn * ez, s.y + ey, s.z - sn * ex + cs * ez, u.radius * 1.5); }
     if (u.hp < u.maxHp * 0.4) this.fx.burning(s.x, s.y + 0.6, s.z, u.radius * 0.8);
   }
 
-  ruts(u, s, moved, wet) {
+  /** `at` lists where the wheels run, as shares of the radius. Tanks leave two tracks. */
+  ruts(u, s, moved, wet, at = [-0.8, 0.8]) {
     s.rut += moved; if (s.rut <= 0.42 || u.def.hover || wet) return;
-    const w = u.radius * 0.8; for (const d of [-1, 1]) this.marks.rut(s.x + Math.cos(s.h) * w * d, s.z - Math.sin(s.h) * w * d, u.radius * 0.2, 0.26, s.h); s.rut = 0;
+    for (const d of at) this.marks.rut(s.x + Math.cos(s.h) * u.radius * d, s.z - Math.sin(s.h) * u.radius * d, u.radius * 0.2, 0.26, s.h); s.rut = 0;
   }
 
   airTrail(u, s, model, moved, dt) {
@@ -137,8 +139,8 @@ export class UnitViews {
   wreck(u) {
     const s = this.state.get(u.id);
     if (!s || s.hidden) return;
-    const { fly } = u.def, pop = !fly && (Math.random() < 0.6 || u.type === 'titan');
-    this.wrecks.push({ falling: fly ? { vy: 1, vx: Math.sin(s.h) * u.mover.speed, vz: Math.cos(s.h) * u.mover.speed, spin: (Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 2) } : null, type: u.type, color: u.player.color, age: u.player.age, r: u.radius, model: this.model(u), s: { ...s, flash: 0, recoil: 0 }, t: 0, pop, vy: 5 + Math.random() * 3, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, ty: 0, tx: 0, tz: 0, rx: 0, rz: 0, wx: (Math.random() - 0.5) * 9, wz: (Math.random() - 0.5) * 9, next: 0 });
+    const { fly } = u.def, tipped = u.def.momentum ? (Math.random() < 0.5 ? -1.25 : 1.25) : 0, pop = !fly && (Math.random() < 0.6 || u.type === 'titan');
+    this.wrecks.push({ falling: fly ? { vy: 1, vx: Math.sin(s.h) * u.mover.speed, vz: Math.cos(s.h) * u.mover.speed, spin: (Math.random() < 0.5 ? -1 : 1) * (2 + Math.random() * 2) } : null, type: u.type, color: u.player.color, age: u.player.age, r: u.radius, model: this.model(u), s: { ...s, roll: s.roll + tipped, flash: 0, recoil: 0 }, t: 0, pop, vy: 5 + Math.random() * 3, vx: (Math.random() - 0.5) * 3, vz: (Math.random() - 0.5) * 3, ty: 0, tx: 0, tz: 0, rx: 0, rz: 0, wx: (Math.random() - 0.5) * 9, wz: (Math.random() - 0.5) * 9, next: 0 });
     if (this.wrecks.length > 40) this.wrecks.shift();
   }
   /** A flying tank that was shot down spins to the ground and blows up there, or sinks. */

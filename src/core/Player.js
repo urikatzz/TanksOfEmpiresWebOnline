@@ -1,10 +1,11 @@
 import { AGE_BONUS, RESOURCES, START, TECHS } from './config.js';
+import { DEFAULT_RACE, raceOf } from './Race.js';
 
-/** One commander in the war: stockpile, age, researched upgrades and running totals. */
+/** One commander in the war: race, stockpile, age, researched upgrades and running totals. */
 export class Player {
-  constructor(id, { name, color, incomeScale = 1, team = id, bot = false }) {
+  constructor(id, { name, color, incomeScale = 1, team = id, bot = false, race = DEFAULT_RACE }) {
     this.id = id; this.name = name; this.color = color; this.incomeScale = incomeScale;
-    this.team = team; this.bot = bot; this.surrendered = false;
+    this.team = team; this.race = raceOf(race); this.bot = bot; this.surrendered = false;
     this.res = { ...START.resources };
     this.age = 1;
     this.pop = 0; this.popCap = 0;

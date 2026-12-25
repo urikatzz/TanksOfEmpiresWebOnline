@@ -1,6 +1,6 @@
 # Tanks of Empires
 
-A real-time strategy game for the browser: you against the bot, 2 against 2 with a bot ally, or online with friends. Harvest, build a base, advance through four ages and flatten the enemy Command HQ. Every unit is a tank.
+A real-time strategy game for the browser: you against the bot, 2 against 2 with a bot ally, or online with friends. Harvest, build a base, advance through four ages and flatten the enemy Command HQ. Lead the tanks of the Iron Legion or the bikes of the Road Reapers.
 
 **[Play it in your browser](https://urikatzz.github.io/TanksOfEmpiresWebOnline/)**
 
@@ -10,6 +10,7 @@ A real-time strategy game for the browser: you against the bot, 2 against 2 with
 npm start        # http://localhost:5180 (PORT=8080 npm start to change it)
 npm test         # rules, pathfinding, map fairness, bot, online play
 npm run battle -- normal hard 3 45   # bot vs bot: levels, seeds, minutes
+npm run battle -- hard:reapers hard:legion 3 45   # the same with races
 ```
 
 Node 18 or later. There is nothing to install or build: Three.js 0.187 is in `vendor/`. Only the two Google Fonts load from the network, and the game falls back to system fonts without them. Online play also uses the services listed below. Open it through the server, because browsers do not load ES modules from `file://`.
@@ -31,7 +32,7 @@ Node 18 or later. There is nothing to install or build: Three.js 0.187 is in `ve
 
 Choose **Play online**, then join an open battle or host your own. A hosted battle is either listed for everyone or reachable only by its invite link or six-character code. Guests press Ready, the host starts.
 
-Battles are 1 against 1 or 2 against 2. In 2 against 2, everyone picks a seat, so friends can team up or face each other, and bots of any level take the seats nobody wants. The host needs at least one guest to start; to play 2 against 2 alone, pick it on the main menu.
+Battles are 1 against 1 or 2 against 2. In 2 against 2, everyone picks an army and a seat, so friends can team up or face each other, and bots of any level take the seats nobody wants. The host needs at least one guest to start; to play 2 against 2 alone, pick it on the main menu.
 
 - **How players meet.** Browsers cannot find each other alone, so the lobby list and a sealed introduction pass through two free public MQTT relays (EMQX and HiveMQ). Google and Cloudflare STUN servers tell each browser its public address. After that each guest's browser talks directly to the host's over WebRTC, and the host passes orders on. There is no server of our own and no account.
 - **Privacy.** The host and each guest can see each other's IP address, because they are connected to each other. Guests do not see each other's. The relays cannot: that part is encrypted. Names and maps of listed rooms are public.
@@ -39,13 +40,31 @@ Battles are 1 against 1 or 2 against 2. In 2 against 2, everyone picks a seat, s
 - **When somebody leaves.** In 1 against 1 the battle ends. In 2 against 2 a bot takes over their tanks, unless it was the host: everyone is connected through the host, so the battle ends without a winner.
 - **Fair play.** Each side checks that every order concerns the sender's own units. But every computer holds the whole battle, so a modified client could look through the fog of war.
 
+## Races
+
+Both races share Dozers, prices, research, towers and most buildings. They differ in what they drive.
+
+- **Iron Legion.** Tanks: thick armour, artillery and the only aircraft.
+- **Road Reapers.** Bikes. They ride rings around their target instead of stopping to shoot. At full speed they deal up to 40% more damage and take up to 20% less. Every kill pays a quarter of the victim's steel price. They have no Airfield.
+
+| Age | Reaper unit | Job |
+| --- | --- | --- |
+| Trench | Dirt Bike | Fast and cheap. Hunts Dozers and artillery |
+| Trench | Sidecar | Main fighter. The only Reaper unit that can hit aircraft |
+| Blitz | Torch Bike | Leaves a burning trail while it fights. Overlapping fire does not add up |
+| Blitz | Harpoon Trike | Beats Heavies. Its harpoon halves a target's speed for 3 seconds |
+| Atomic | Rocket Quad | Fires a salvo at buildings, then drives off to reload |
+| Fusion | War Rig | Heavy guns. Repairs friends on the ground around it, also in battle |
+
+Scouts, Flame Tanks and towers stop bikes. Harpoon Trikes stop heavy tanks. Titans beat War Rigs.
+
 ## Rules worth knowing
 
 - **Resources.** Dozers harvest timber and steel. Oil comes from Derricks on black seeps and never runs out. Yards also trickle a little steel, so a match cannot deadlock when the ore is gone.
 - **Winning.** Destroy the last enemy HQ, or hold a Colossus (Fusion Age) for 4 minutes.
 - **Teams.** Allies share sight and can repair each other's tanks and buildings. A team is beaten when it has no HQ left, and surrenders once every person on it has. The tank limit is 200 each, in 1 against 1 and in 2 against 2. Allied bots help defend your base and join your attacks.
 - **Counters.** Hunters beat Heavies; Scouts and Flames beat Hunters and Artillery; Artillery and Flames beat buildings.
-- **Flying tanks.** The Airfield (Blitz Age) builds the Hornet, a fast raider, and from the Atomic Age the Skybreaker, which flattens buildings. They fly straight over water, rocks and buildings, and hit only ground targets. Only Scouts, Tesla Tanks, HQs and Gun, Arc and Flak Towers can shoot them down. The Flak Tower is the strongest answer, but cannot aim at the ground. Bots build flak once they have seen an aircraft; the Recruit never builds an Airfield.
+- **Flying tanks.** The Airfield (Blitz Age) builds the Hornet, a fast raider, and from the Atomic Age the Skybreaker, which flattens buildings. They fly straight over water, rocks and buildings, and hit only ground targets. Only Scouts, Sidecars, Tesla Tanks, HQs and Gun, Arc and Flak Towers can shoot them down. The Flak Tower is the strongest answer, but cannot aim at the ground. Bots build flak once they have seen an aircraft; the Recruit never builds an Airfield.
 - **Dozers.** One trained without a rally point joins the smaller harvesting crew. A mixed drag-box keeps whichever is the majority, Dozers or fighting tanks.
 - **Fairness.** Maps are the same when rotated 180°. The bot sends its orders through the same `Commands` API as the player and pays the same costs. Difficulty changes its build speed, army size, timing and income multiplier (`DIFFICULTY` in `config.js`).
 
@@ -68,6 +87,7 @@ src/app/     wiring: game loop, input, selection
 - **Raise `PROTOCOL` in `net/protocol.js` when simulation or message code changes.** Players with different versions are then kept apart. Balance changes in `config.js` are detected automatically.
 - `Game` draws a match and does not know who the opponent is: `BotMatch` and `OnlineMatch` share one interface. Online, `QueuedCommands` stands in for `world.commands`.
 - Input and the bot change the world only through `Commands`. Views and sound react to `world.events`.
+- A race is an entry in `RACES` in `config.js`: what its buildings are called and train, what it cannot build, and what a kill pays. `Building.def` is already the race's own version, so nothing else asks which race a player has. How a unit fights once in range (stand, circle, raid) is a class in `core/orders/tactics.js`, chosen by its `tactic`.
 - Balance numbers are all in `core/config.js`. A weapon's `bonus` table also decides what it can aim at: without an `air` entry it cannot hit flying tanks. `fly: true` makes a unit skip pathfinding and ignore everything on the ground. Altitude exists only in the views.
 - Pathfinding requests are queued. Unreachable goals are detected from connected-region labels, so a sealed-off target does not trigger a full search.
 - Graphics quality drops automatically when the frame rate does.
@@ -90,3 +110,4 @@ GitHub Pages serves the `main` branch as it is, so a push to `main` updates the 
 | --- | --- |
 | ![A Blitz Age base in Green Valley](docs/media/base.jpg)<br>Blitz Age base, Green Valley | ![Two tank armies fighting in Red Mesa](docs/media/fight.jpg)<br>Tank battle, Red Mesa |
 | ![Fusion Age tanks and artillery fighting beside a frozen lake](docs/media/fusion.jpg)<br>Fusion Age battle, Frostline | ![A Fusion Age base with the golden Colossus and its countdown](docs/media/wonder.jpg)<br>Holding the Colossus to win |
+| ![Motorcycles, Harpoon Trikes and a War Rig fighting tanks](docs/media/reapers.jpg)<br>Road Reapers against the Iron Legion, Red Mesa | |

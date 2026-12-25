@@ -2,9 +2,11 @@ import { AGES, BUILDINGS, TECHS, UNITS, WONDER_SECONDS } from '../config.js';
 import { edgeDistance } from '../Entities.js';
 import { atan2, cos, hypot, sin } from '../dmath.js';
 
+const MEND_EVERY = 0.5;
+
 /** Resources, construction, production queues, research and passive repair. */
 export class EconomySystem {
-  constructor(world) { this.world = world; }
+  constructor(world) { this.world = world; this.mendIn = MEND_EVERY; }
 
   update(dt) {
     const w = this.world;
@@ -24,6 +26,21 @@ export class EconomySystem {
       if (u.hp >= u.maxHp || w.time - u.lastHit < 6) continue;
       const rate = u.player.mods.regen + u.rank * 0.8;
       if (rate) u.hp = Math.min(u.maxHp, u.hp + rate * dt);
+    }
+    if ((this.mendIn -= dt) <= 0) { this.mendIn += MEND_EVERY; this.mend(MEND_EVERY); }
+  }
+
+  /** Repair trucks patch up friends on the ground around them, even under fire. Two trucks are no faster than one. */
+  mend(dt) {
+    const w = this.world, done = new Set();
+    for (const rig of w.units) {
+      if (!rig.def.mends) continue;
+      const { radius, hps } = rig.def.mends;
+      w.movement.hash.query(rig.x, rig.z, radius, (u) => {
+        if (u === rig || !u.alive || u.team !== rig.team || u.def.fly || u.hp >= u.maxHp || done.has(u) || hypot(u.x - rig.x, u.z - rig.z) > radius) return;
+        done.add(u); u.hp = Math.min(u.maxHp, u.hp + hps * dt);
+        w.events.emit('mended', { unit: u, by: rig });
+      });
     }
   }
 
@@ -149,7 +166,7 @@ export class VictorySystem {
 
 /** Shared rule checks, used by the command API, the UI and the bot alike. */
 export const Rules = {
-  building(player, type) { return player.age < BUILDINGS[type].age ? `Needs ${AGES[BUILDINGS[type].age].name}` : null; },
+  building(player, type) { return !player.race.has(type) ? `The ${player.race.name} cannot build this` : player.age < BUILDINGS[type].age ? `Needs ${AGES[BUILDINGS[type].age].name}` : null; },
   unit(player, type) { return player.age < UNITS[type].age ? `Needs ${AGES[UNITS[type].age].name}` : null; },
   tech(player, id) {
     const t = TECHS[id];
@@ -163,7 +180,7 @@ export const Rules = {
     const next = AGES[player.age + 1];
     if (!next) return 'Final age reached';
     if (player.researching.has('age')) return 'Already advancing';
-    if (!world.buildings.some((b) => b.owner === player.id && b.type === next.requires && b.complete)) return `Needs a ${BUILDINGS[next.requires].name}`;
+    if (!world.buildings.some((b) => b.owner === player.id && b.type === next.requires && b.complete)) return `Needs a ${player.race.building(next.requires).name}`;
     return null;
   },
 };

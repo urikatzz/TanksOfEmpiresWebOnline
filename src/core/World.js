@@ -7,6 +7,7 @@ import { NavGrid } from './NavGrid.js';
 import { AttackMoveOrder, AttackOrder } from './orders/orders.js';
 import { Player } from './Player.js';
 import { EconomySystem, VictorySystem } from './systems/EconomySystem.js';
+import { FireSystem } from './systems/FireSystem.js';
 import { MovementSystem } from './systems/MovementSystem.js';
 import { VisionSystem } from './systems/VisionSystem.js';
 import { WeaponSystem } from './systems/WeaponSystem.js';
@@ -33,6 +34,7 @@ export class World {
     this.commands = new Commands(this);
     this.movement = new MovementSystem(this);
     this.weapons = new WeaponSystem(this);
+    this.fires = new FireSystem(this);
     this.economy = new EconomySystem(this);
     this.vision = new VisionSystem(this);
     this.victory = new VictorySystem(this);
@@ -52,7 +54,7 @@ export class World {
       return this.addUnit(type, player.id, p.x, p.z, a);
     };
     for (let i = 0; i < START.dozers; i++) spawn('dozer', i, START.dozers + START.scouts);
-    for (let i = 0; i < START.scouts; i++) spawn('scout', START.dozers + i, START.dozers + START.scouts);
+    for (let i = 0; i < START.scouts; i++) spawn(player.race.scout, START.dozers + i, START.dozers + START.scouts);
   }
 
   get(id) { const e = this.byId.get(id); return e?.alive ? e : null; }
@@ -87,7 +89,7 @@ export class World {
 
   damage(t, amount, attacker) {
     if (!t.alive) return;
-    if (t.kind === 'unit') amount *= 1 - t.player.mods.armor;
+    if (t.kind === 'unit') amount *= t.exposure;
     t.hp -= amount; t.lastHit = this.time;
     this.events.emit('damaged', { target: t, amount, attacker });
     if (t.hp <= 0) { if (attacker) this.weapons.credit(attacker, t); this.destroy(t, attacker); return; }
@@ -119,6 +121,7 @@ export class World {
     for (const u of this.units) this.runOrders(u, TICK);
     this.movement.update(TICK);
     this.weapons.update(TICK);
+    this.fires.update(TICK);
     this.economy.update(TICK);
     this.vision.update(TICK);
     this.victory.update(TICK);

@@ -82,7 +82,7 @@ export class WeaponSystem {
         if (t.kind === 'unit') { tx += sin(t.heading) * t.mover.speed * time * 0.6; tz += cos(t.heading) * t.mover.speed * time * 0.6; }
         tx += (w.rng.next() - 0.5) * 1.3; tz += (w.rng.next() - 0.5) * 1.3;
       }
-      this.projectiles.push({ kind: d.kind, sx: e.x, sz: e.z, tx, tz, targetId: t.id, shooter: e, def: d, t: -i * 0.12, time: Math.max(0.06, time), side: barrels > 1 ? i * 2 - 1 : 0, dead: false });
+      this.projectiles.push({ kind: d.kind, sx: e.x, sz: e.z, tx, tz, targetId: t.id, shooter: e, def: d, t: -i * 0.12, time: Math.max(0.06, time), side: barrels > 1 ? (i * 2) / (barrels - 1) - 1 : 0, dead: false });
     }
   }
 
@@ -95,10 +95,17 @@ export class WeaponSystem {
       if (p.t < p.time) continue;
       p.dead = true;
       w.events.emit('impact', { x: p.tx, z: p.tz, kind: p.kind, splash: p.def.splash, target: t });
-      if (p.kind === 'shell') { if (t) w.damage(t, this.amount(p.shooter, p.def, t), p.shooter); if (p.def.splash) this.splash(p.tx, p.tz, p.def.splash, p.def, p.shooter, t); }
+      if (p.kind === 'shell') { if (t) this.strike(p, t); if (p.def.splash) this.splash(p.tx, p.tz, p.def.splash, p.def, p.shooter, t); }
       else this.splash(p.tx, p.tz, p.def.splash, p.def, p.shooter, null);
     }
     this.projectiles = this.projectiles.filter((p) => !p.dead);
+  }
+
+  strike(p, t) {
+    const w = this.world, { snare } = p.def;
+    w.damage(t, this.amount(p.shooter, p.def, t), p.shooter);
+    // A second harpoon holds on for longer but does not slow any further.
+    if (snare && t.alive && t.kind === 'unit') t.snare = { slow: snare.slow, left: snare.time, by: p.shooter };
   }
 
   /** Lightning loses a third of its power with each jump. */
@@ -125,9 +132,18 @@ export class WeaponSystem {
 
   amount(shooter, def, target) { return def.damage * shooter.damageScale * def.bonus[armorClass(target)]; }
 
+  /** Some races strip steel from whatever they destroy. */
+  salvage(shooter, target) {
+    const steel = target.def.cost.steel * shooter.player.race.salvage;
+    if (!steel) return;
+    shooter.player.earn('steel', steel);
+    this.world.events.emit('salvaged', { player: shooter.player, target, steel });
+  }
+
   credit(shooter, target) {
     const s = shooter.player.stats;
     if (target.kind === 'unit') s.killed++; else s.razed++;
+    this.salvage(shooter, target);
     if (shooter.kind !== 'unit' || !shooter.alive) return;
     shooter.kills += target.kind === 'unit' ? 1 : 2;
     const rank = RANKS.kills.filter((k) => shooter.kills >= k).length;

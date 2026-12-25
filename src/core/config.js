@@ -11,6 +11,7 @@ export const POP_LIMIT = 200;
 export const MAX_AGE = 4;
 export const WONDER_SECONDS = 240;
 
+/** Which tank the scouts are depends on the race. */
 export const START = { resources: { timber: 260, steel: 260, oil: 140 }, dozers: 5, scouts: 1 };
 
 export const HARVEST = { capacity: 16, rate: 1.55, reach: 0.95 };
@@ -21,15 +22,12 @@ export const AGES = [
   { name: 'Trench Age', numeral: 'I' },
   {
     name: 'Blitz Age', numeral: 'II', time: 42, cost: { timber: 320, steel: 260, oil: 0 }, requires: 'factory',
-    unlocks: 'Heavy Works, Armory, Airfield, Gun Tower, Flak Tower, Flame Tank, Hunter, Hornet',
   },
   {
     name: 'Atomic Age', numeral: 'III', time: 58, cost: { timber: 450, steel: 600, oil: 300 }, requires: 'heavyworks',
-    unlocks: 'Heavy Tank, Artillery, Skybreaker, Arc Tower',
   },
   {
     name: 'Fusion Age', numeral: 'IV', time: 75, cost: { timber: 700, steel: 1000, oil: 750 }, requires: 'armory',
-    unlocks: 'Titan Forge, Tesla Tank, Titan, The Colossus',
   },
 ];
 
@@ -45,6 +43,14 @@ export const RANKS = { kills: [3, 7, 13], damage: 0.1, regen: 0.8 };
  */
 const shell = (o) => ({ kind: 'shell', speed: 24, splash: 0, minRange: 0, ...o });
 
+/**
+ * Optional traits, all read by the systems and never by name of the unit:
+ *   momentum {damage, dodge}  at full speed deals this much more damage and takes this much less
+ *   tactic                    how it fights a target in range, see core/orders/tactics.js
+ *   trail                     fire it leaves behind while it has a target, see FireSystem
+ *   mends {radius, hps}       repairs friendly ground units around it
+ * and on a weapon, snare {slow, time}: whatever it hits loses this share of its speed for a while.
+ */
 export const UNITS = {
   dozer: {
     name: 'Dozer', role: 'Builds, harvests and repairs',
@@ -112,6 +118,44 @@ export const UNITS = {
     speed: 2.6, turn: 2.2, radius: 1.1, sight: 9.5, age: 3, from: 'airfield', turreted: true, fly: true,
     weapon: shell({ damage: 38, reload: 2.6, range: 4.6, splash: 1.1, barrels: 2, bonus: { light: 0.9, medium: 0.9, heavy: 0.85, structure: 1.6 } }),
   },
+  // Road Reapers: quick and thin-skinned, and only dangerous while they keep moving.
+  dirtbike: {
+    name: 'Dirt Bike', role: 'Very fast and cheap. Hunts Dozers and artillery, hits harder at speed',
+    cost: { timber: 0, steel: 45, oil: 10 }, time: 9, pop: 1, hp: 74, armor: 'light',
+    speed: 5.2, turn: 5.6, radius: 0.36, sight: 10, age: 1, from: 'factory', turreted: true, tactic: 'circle', momentum: { damage: 0.4, dodge: 0.2 },
+    weapon: shell({ damage: 4.7, reload: 0.5, range: 4.4, speed: 30, bonus: { light: 1.4, medium: 0.75, heavy: 0.35, structure: 0.25 } }),
+  },
+  sidecar: {
+    name: 'Sidecar', role: 'The main fighter. Its gunner fires all round while driving, also at aircraft',
+    cost: { timber: 0, steel: 80, oil: 28 }, time: 14, pop: 2, hp: 160, armor: 'light',
+    speed: 4.0, turn: 4.2, radius: 0.5, sight: 8.5, age: 1, from: 'factory', turreted: true, tactic: 'circle', momentum: { damage: 0.4, dodge: 0.2 },
+    weapon: shell({ damage: 7.2, reload: 0.55, range: 5.2, speed: 30, bonus: { light: 1.15, medium: 1, heavy: 0.65, structure: 0.42, air: 1.1 } }),
+  },
+  torch: {
+    name: 'Torch Bike', role: 'Sprays fire and leaves a burning trail. Melts swarms and buildings',
+    cost: { timber: 0, steel: 80, oil: 55 }, time: 16, pop: 2, hp: 165, armor: 'light',
+    speed: 4.6, turn: 5.0, radius: 0.42, sight: 7.5, age: 2, from: 'heavyworks', turreted: true, tactic: 'circle', momentum: { damage: 0.3, dodge: 0.2 },
+    trail: { every: 0.8, radius: 0.75, life: 3.5, dps: 9, bonus: { light: 1.3, medium: 0.9, heavy: 0.6, structure: 1.2 } },
+    weapon: { kind: 'flame', damage: 4, reload: 0.2, range: 2.6, minRange: 0, splash: 0.7, speed: 0, bonus: { light: 1.4, medium: 0.8, heavy: 0.45, structure: 1.6 } },
+  },
+  trike: {
+    name: 'Harpoon Trike', role: 'Tank killer. Its harpoon halves the speed of whatever it hits',
+    cost: { timber: 0, steel: 108, oil: 55 }, time: 18, pop: 2, hp: 185, armor: 'medium',
+    speed: 3.6, turn: 3.6, radius: 0.54, sight: 9.5, age: 2, from: 'heavyworks', turreted: true, tactic: 'circle', momentum: { damage: 0.25, dodge: 0.2 },
+    weapon: shell({ damage: 36, reload: 2.5, range: 7, speed: 26, snare: { slow: 0.5, time: 3 }, bonus: { light: 0.55, medium: 1.05, heavy: 1.75, structure: 0.35 } }),
+  },
+  quad: {
+    name: 'Rocket Quad', role: 'Fires a salvo at buildings, then drives off to reload',
+    cost: { timber: 0, steel: 150, oil: 110 }, time: 26, pop: 3, hp: 220, armor: 'medium',
+    speed: 3.6, turn: 3.6, radius: 0.6, sight: 11, age: 3, from: 'heavyworks', turreted: true, tactic: 'raid',
+    weapon: { kind: 'arc', damage: 24, reload: 4.6, range: 8.5, minRange: 2, splash: 1.1, speed: 14, barrels: 4, bonus: { light: 0.9, medium: 0.7, heavy: 0.6, structure: 2 } },
+  },
+  warrig: {
+    name: 'War Rig', role: 'Armoured truck with twin heavy guns. Repairs everything that rides beside it',
+    cost: { timber: 0, steel: 460, oil: 310 }, time: 46, pop: 6, hp: 1300, armor: 'heavy',
+    speed: 2.2, turn: 1.6, radius: 1.0, sight: 9.5, age: 4, from: 'lab', turreted: true, mends: { radius: 5.5, hps: 6 },
+    weapon: shell({ damage: 50, reload: 1.7, range: 7, splash: 0.8, barrels: 2, bonus: { light: 1, medium: 1, heavy: 1.05, structure: 0.8 } }),
+  },
 };
 
 export const BUILDINGS = {
@@ -167,6 +211,27 @@ export const TECHS = {
   claws3: { name: 'Plasma Cutters', desc: 'Dozers harvest 25% faster', cost: { timber: 280, steel: 240, oil: 120 }, time: 38, age: 3, needs: 'claws2', icon: 'claw', effect: { harvest: 0.25 } },
   hoppers: { name: 'Deep Hoppers', desc: 'Dozers carry 50% more', cost: { timber: 150, steel: 80, oil: 0 }, time: 26, age: 2, icon: 'hopper', effect: { capacity: 0.5 } },
   drills: { name: 'Deep Drilling', desc: 'Derricks pump 35% more oil', cost: { timber: 180, steel: 180, oil: 0 }, time: 30, age: 2, icon: 'drill', effect: { oil: 0.35 } },
+};
+
+/**
+ * What sets the sides apart. Everything not mentioned here is shared: buildings, prices, research and Dozers.
+ * `buildings` replaces parts of a BUILDINGS entry, `without` lists what this race can never build, and `salvage`
+ * is the share of a destroyed enemy's steel price that goes to whoever destroyed it. Read it through core/Race.js.
+ */
+export const RACES = {
+  legion: {
+    name: 'Iron Legion', blurb: 'Balanced tanks with thick armour, artillery and aircraft', scout: 'scout', salvage: 0, without: [], buildings: {},
+    unlocks: [null, '', 'Heavy Works, Armory, Airfield, Gun Tower, Flak Tower, Flame Tank, Hunter, Hornet', 'Heavy Tank, Artillery, Skybreaker, Arc Tower', 'Titan Forge, Tesla Tank, Titan, The Colossus'],
+  },
+  reapers: {
+    name: 'Road Reapers', blurb: 'Fast, fragile bikers. Hit harder at speed and strip steel from every kill', scout: 'dirtbike', salvage: 0.25, without: ['airfield'], raids: true,
+    buildings: {
+      factory: { name: 'Chop Shop', role: 'Builds Dirt Bikes and Sidecars', trains: ['dirtbike', 'sidecar'] },
+      heavyworks: { name: 'Burnout Yard', role: 'Builds Torch Bikes, Harpoon Trikes and Rocket Quads', trains: ['torch', 'trike', 'quad'] },
+      lab: { name: 'Rig Foundry', role: 'Builds War Rigs', trains: ['warrig'] },
+    },
+    unlocks: [null, '', 'Burnout Yard, Armory, Gun Tower, Flak Tower, Torch Bike, Harpoon Trike', 'Rocket Quad, Arc Tower', 'Rig Foundry, War Rig, The Colossus'],
+  },
 };
 
 export const NODES = {
