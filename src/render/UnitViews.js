@@ -114,6 +114,7 @@ export class UnitViews {
     const sn = Math.sin(s.h), cs = Math.cos(s.h), w = u.radius * 0.8, wet = this.world.map.cell(s.x | 0, s.z | 0) === SHALLOW;
     if (u.def.fly) { this.airTrail(u, s, model, moved, dt); return; }
     this.ruts(u, s, moved, wet, model.ruts);
+    if (u.burning && Math.random() < dt * 45) { const [ex, ey, ez] = model.exhaust; this.fx.nitro(s.x + cs * ex + sn * ez, s.y + ey, s.z - sn * ex + cs * ez, s.h); }
     s.puff -= dt * (moved > 0.004 ? 9 : 1.2);
     if (s.puff > 0) return;
     s.puff = 1 + Math.random() * 0.6;

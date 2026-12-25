@@ -5,6 +5,7 @@ import { ArmyManager } from './ArmyManager.js';
 import { BasePlanner } from './BasePlanner.js';
 import { EconomyManager } from './EconomyManager.js';
 import { RaidParty } from './RaidParty.js';
+import { Throttle } from './Throttle.js';
 
 /**
  * A computer commander, for either side. Thinks at a fixed rhythm set by difficulty and splits the job
@@ -22,6 +23,7 @@ export class Bot {
     this.planner = new BasePlanner(this);
     this.army = new ArmyManager(this);
     this.raid = this.me.race.raids && !this.level.probes ? new RaidParty(this) : null;
+    this.throttle = new Throttle(this);
   }
 
   update(dt) {
@@ -32,6 +34,7 @@ export class Bot {
     this.planner.think();
     this.raid?.think();
     this.army.think();
+    this.throttle.think();
   }
 
   /** Goes for the nearest enemy who still has a headquarters. */

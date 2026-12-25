@@ -1,4 +1,4 @@
-import { AGES, MAX_AGE, TECHS, UNITS } from '../core/config.js';
+import { AGES, MAX_AGE, NITRO, TECHS, UNITS } from '../core/config.js';
 import { Rules } from '../core/systems/EconomySystem.js';
 
 /** The first twelve fill a 4 by 3 grid; the last three are an extra column that only a long list opens. */
@@ -39,6 +39,11 @@ export function actionsFor(game) {
   out.push({ id: 'patrol', icon: 'patrol', title: 'Patrol', text: 'Drive back and forth between here and a point.', on: mode === 'patrol', run: () => { game.input.arm('patrol'); return { ok: true }; } });
   out.push({ id: 'hold', icon: 'hold', title: 'Hold position', text: 'Fire at what comes in range but never chase.', on: sel.army.length > 0 && sel.army.every((u) => u.order?.name === 'hold'), run: () => cmd.hold(sel.units) });
   out.push({ id: 'stop', icon: 'stop', title: 'Stop', text: 'Cancel orders and stand guard.', run: () => cmd.stop(sel.units) });
+  const bikes = sel.units.filter((u) => world.commands.hasNitro(u));
+  if (bikes.length) {
+    const wait = Math.ceil(Math.max(0, Math.min(...bikes.map((u) => u.nitro)))), check = world.commands.checkNitro(bikes);
+    out.push({ id: 'nitro', icon: 'nitro', title: 'Nitro', text: `${NITRO.boost * 100}% faster for ${NITRO.time} seconds. Good for a chase or a quick way out. Orders carry on.`, on: bikes.some((u) => u.burning), badge: wait || '', locked: check.ok ? null : check.reason, run: () => cmd.nitro(bikes) });
+  }
   out.push(destroyUnits(game, 11));
   return out;
 }

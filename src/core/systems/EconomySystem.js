@@ -35,7 +35,7 @@ export class EconomySystem {
     const w = this.world, done = new Set();
     for (const rig of w.units) {
       if (!rig.def.mends) continue;
-      const { radius, hps } = rig.def.mends;
+      const { mods } = rig.player, radius = rig.def.mends.radius + mods.reach, hps = rig.def.mends.hps * (1 + mods.mend);
       w.movement.hash.query(rig.x, rig.z, radius, (u) => {
         if (u === rig || !u.alive || u.team !== rig.team || u.def.fly || u.hp >= u.maxHp || done.has(u) || hypot(u.x - rig.x, u.z - rig.z) > radius) return;
         done.add(u); u.hp = Math.min(u.maxHp, u.hp + hps * dt);

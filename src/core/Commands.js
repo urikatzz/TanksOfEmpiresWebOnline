@@ -1,4 +1,4 @@
-import { AGES, BUILDINGS, TECHS, UNITS } from './config.js';
+import { AGES, BUILDINGS, NITRO, TECHS, UNITS } from './config.js';
 import { AttackMoveOrder, AttackOrder, GatherOrder, HoldOrder, MoveOrder, PatrolOrder, ServiceOrder } from './orders/orders.js';
 import { Rules } from './systems/EconomySystem.js';
 import { atan2, cos, sin } from './dmath.js';
@@ -59,6 +59,13 @@ export class Commands {
   }
   hold(units) { return this.assign(units, () => new HoldOrder()); }
   stop(units) { for (const u of units) { this.world.setOrder(u, null); u.weapon && (u.weapon.targetId = 0); } return OK; }
+  /** Whoever has a full bottle opens it. Orders carry on. */
+  nitro(units) {
+    const check = this.checkNitro(units);
+    if (check.ok) for (const u of units) if (this.hasNitro(u) && u.nitro <= 0) { u.nitro = NITRO.reload; this.world.events.emit('nitro', { unit: u }); }
+    return check;
+  }
+  hasNitro(u) { return !!u.def.momentum && u.player.mods.nitro > 0; }
   gather(units, node, append) { return this.assign(units, (u) => (u.def.worker && node.def.workers ? new GatherOrder(node) : null), append); }
   service(units, target, append) { return this.assign(units, (u) => (u.def.worker && u !== target ? new ServiceOrder(target.id) : null), append); }
 
@@ -89,6 +96,7 @@ export class Commands {
 
   /* The check* methods answer "would this work right now?" without doing anything. */
   checkAttack(units, target) { return !units.length || units.some((u) => u.weapon?.canHit(target)) ? OK : no(target.def.fly ? 'These tanks cannot hit aircraft' : 'These tanks cannot hit that'); }
+  checkNitro(units) { const bikes = units.filter((u) => this.hasNitro(u)); return !bikes.length ? no('Nobody here has nitro') : bikes.some((u) => u.nitro <= 0) ? OK : no('The bottles are still filling up'); }
   checkCost(p, cost) { return p.canAfford(cost) ? OK : no(`Not enough ${p.shortOf(cost)}`, p.shortOf(cost)); }
   checkQueue(building, cost) {
     if (!building.complete) return no('Still under construction');

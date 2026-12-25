@@ -1,4 +1,4 @@
-import { NODES, RANKS, UNITS } from './config.js';
+import { NITRO, NODES, RANKS, UNITS } from './config.js';
 import { hypot } from './dmath.js';
 import { clamp } from './math.js';
 
@@ -41,18 +41,21 @@ export class Unit {
     this.lastNode = null; // remembered so Dozers go back to work after building
     this.kills = 0; this.rank = 0;
     this.snare = null; // {slow, left, by}: caught on a harpoon
+    this.nitro = 0; // seconds until the next bottle is ready
     this.lastHit = -99; this.alive = true;
     this.seed = (id * 0.6180339) % 1;
   }
-  get damageScale() { return this.player.mods.damage * (1 + RANKS.damage * this.rank) * (1 + (this.def.momentum?.damage ?? 0) * this.pace); }
+  get damageScale() { return this.player.mods.damage * (1 + RANKS.damage * this.rank) * (this.def.momentum ? 1 + (this.def.momentum.damage + this.player.mods.rush) * this.pace : 1); }
   /** Share of a hit that gets through: fast riders are hard to hit squarely. */
-  get exposure() { return (1 - this.player.mods.armor) * (1 - (this.def.momentum?.dodge ?? 0) * this.pace); }
-  /** 0 standing still, 1 at the top speed it would have without a harpoon in it. */
+  get exposure() { const { momentum } = this.def, { armor, dodge, cage } = this.player.mods; return (1 - armor) * (1 - (momentum ? (momentum.dodge + dodge) * this.pace : cage)); }
+  /** 0 standing still, 1 at the top speed it would have without a harpoon in it. Nitro does not count for more. */
   get pace() { return clamp(this.mover.speed / this.topSpeed, 0, 1); }
   get range() { return this.weapon ? this.weapon.def.range + this.player.mods.range : 0; }
   get sight() { return this.def.sight + this.player.mods.sight; }
   get topSpeed() { return this.def.speed * this.player.mods.speed; }
-  get speed() { return this.topSpeed * (this.snare ? 1 - this.snare.slow : 1); }
+  /** The bottle is open. */
+  get burning() { return this.nitro > NITRO.reload - NITRO.time; }
+  get speed() { return this.topSpeed * (this.snare ? 1 - this.snare.slow : 1) * (this.burning ? 1 + NITRO.boost : 1); }
   get idle() { return !this.order && !this.queue.length; }
 }
 

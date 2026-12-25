@@ -1,6 +1,12 @@
 import { AGE_BONUS, RESOURCES, START, TECHS } from './config.js';
 import { DEFAULT_RACE, raceOf } from './Race.js';
 
+/** What research starts from. Damage, speed and the like are factors, the second row are the Reapers' extras. */
+const BASE = {
+  damage: 1, armor: 0, speed: 1, range: 0, sight: 0, regen: 0, harvest: 1, capacity: 1, oil: 1,
+  rush: 0, dodge: 0, cage: 0, nitro: 0, trophy: 0, grip: 0, hold: 0, burnTime: 0, burnHeat: 0, rockets: 0, mend: 0, reach: 0,
+};
+
 /** One commander in the war: race, stockpile, age, researched upgrades and running totals. */
 export class Player {
   constructor(id, { name, color, incomeScale = 1, team = id, bot = false, race = DEFAULT_RACE }) {
@@ -17,7 +23,7 @@ export class Player {
   }
 
   recomputeModifiers() {
-    const m = { damage: 1, armor: 0, speed: 1, range: 0, sight: 0, regen: 0, harvest: 1, capacity: 1, oil: 1 };
+    const m = { ...BASE, salvage: this.race.salvage };
     for (const id of this.techs) for (const [k, v] of Object.entries(TECHS[id].effect)) m[k] += v;
     m.damage *= 1 + AGE_BONUS.damage * (this.age - 1);
     m.hp = 1 + AGE_BONUS.hp * (this.age - 1);

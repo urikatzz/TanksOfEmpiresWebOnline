@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Bot } from '../src/ai/Bot.js';
-import { TICK, UNITS } from '../src/core/config.js';
+import { NITRO, TICK, UNITS } from '../src/core/config.js';
 import { World } from '../src/core/World.js';
+import { encode, execute } from '../src/net/wire.js';
 
 const make = (o = {}) => new World({ seed: 3, mapId: 'valley', players: [{ name: 'A', race: 'reapers' }, { name: 'B', race: 'legion' }], ...o });
 const run = (w, s, ...bots) => { const end = w.time + s; while (w.time < end && w.victory.winner === null) { w.step(); for (const b of bots) b.update(TICK); } };
@@ -83,4 +84,49 @@ test('a Reaper bot grows through the ages and fields its whole roster', () => {
   w.events.on('trained', ({ unit: u }) => { if (u.owner === 0) seen.add(u.type); }); run(w, 900, ...bots);
   for (const t of ['dirtbike', 'sidecar', 'torch', 'trike']) assert.ok(seen.has(t), `${t} missing from ${[...seen]}`);
   for (const t of seen) assert.ok(['scrapper', 'dirtbike', 'sidecar', 'torch', 'trike', 'quad', 'warrig'].includes(t), t);
+});
+
+/** Gives a player finished research. */
+const know = (w, p, ...ids) => { for (const id of ids) w.economy.applyTech(w.players[p], id); };
+
+test('each race researches its own upgrades', () => {
+  const w = make(), shop = [0, 1].map((p) => w.addBuilding('armory', p, hq(w, p).cx + (p ? -8 : 8), hq(w, p).cz, true));
+  for (const p of w.players) { p.age = 4; p.recomputeModifiers(); Object.assign(p.res, { timber: 9999, steel: 9999, oil: 9999 }); }
+  assert.ok(w.commands.research(shop[0], 'throttle1').ok); assert.ok(w.commands.research(shop[1], 'shells1').ok);
+  assert.equal(w.commands.research(shop[0], 'shells1').ok, false); assert.equal(w.commands.research(shop[1], 'nitro').ok, false);
+  assert.equal(execute(w, w.players[1], encode('research', [shop[1], 'nitro'])).ok, false); assert.equal(w.players[1].researching.has('nitro'), false);
+});
+
+test('riding upgrades count at speed only', () => {
+  const w = make(), bike = w.addUnit('sidecar', 0, 40, 40), rig = w.addUnit('warrig', 0, 44, 40), all = () => [bike.damageScale, bike.exposure, rig.damageScale, rig.exposure], still = all();
+  know(w, 0, 'throttle1', 'riders1'); assert.deepEqual(all(), still, 'nothing changes for a parked bike');
+  bike.mover.speed = bike.topSpeed; assert.ok(Math.abs(bike.damageScale - 1.7) < 1e-9 && Math.abs(bike.exposure - 0.66) < 1e-9, `${bike.damageScale} ${bike.exposure}`);
+  know(w, 0, 'cages'); assert.ok(Math.abs(rig.exposure - 0.8) < 1e-9); assert.ok(Math.abs(bike.exposure - 0.66) < 1e-9);
+});
+
+test('nitro has to be researched, speeds bikes up for a moment and refills', () => {
+  const w = make(), f = field(w), bike = w.addUnit('dirtbike', 0, f.x - 7, f.z), rig = w.addUnit('warrig', 0, f.x, f.z + 5), tank = w.addUnit('scout', 1, f.x, f.z - 5), top = bike.speed; see(w);
+  const press = (units, p = 0) => execute(w, w.players[p], JSON.parse(JSON.stringify(encode('nitro', [units]))));
+  assert.equal(press([bike]).ok, false); know(w, 0, 'nitro'); assert.equal(press([tank], 1).ok, false); assert.equal(press([bike], 1), null, 'not theirs'); assert.equal(press([rig]).ok, false);
+  assert.ok(press([bike, rig]).ok); assert.equal(rig.nitro, 0); assert.ok(bike.burning && Math.abs(bike.speed - top * (1 + NITRO.boost)) < 1e-9);
+  w.commands.move([bike], f.x + 7, f.z); let fastest = 0; for (let i = 0; i < 40; i++) { w.step(); fastest = Math.max(fastest, bike.mover.speed); } assert.ok(fastest > top * 1.3, `${fastest}`); assert.ok(bike.pace <= 1);
+  assert.match(press([bike]).reason, /filling/); run(w, NITRO.time); assert.equal(bike.speed, top); run(w, NITRO.reload - NITRO.time); assert.ok(press([bike]).ok);
+});
+
+test('fire, harpoon and rocket upgrades do what they say', () => {
+  const w = make(), f = field(w), foe = dummy(w, 'heavy', f.x, f.z), full = foe.speed; know(w, 0, 'barbs', 'racks', 'napalm');
+  const trike = w.addUnit('trike', 0, f.x - 5, f.z); see(w); w.commands.attack([trike], foe); run(w, 4); assert.ok(Math.abs(foe.speed - full * 0.4) < 1e-9); w.remove(trike); run(w, 3.5); assert.ok(foe.snare, 'still holds'); run(w, 2); assert.equal(foe.snare, null);
+  const quad = w.addUnit('quad', 0, f.x - 7, f.z); let most = 0; see(w); w.commands.attack([quad], foe); for (let i = 0; i < 80; i++) { w.step(); most = Math.max(most, w.weapons.projectiles.length); } assert.equal(most, 6); w.remove(quad);
+  const torch = w.addUnit('torch', 0, f.x - 3, f.z); see(w); w.commands.attack([torch], foe); run(w, 3); assert.ok(Math.abs(w.fires.patches[0].life - UNITS.torch.trail.life * 1.6) < 1e-9);
+});
+
+test('kills repair bikes and pay more, and War Rigs repair faster', () => {
+  const w = make(), f = field(w), a = w.addUnit('sidecar', 0, f.x, f.z), before = w.players[0].res.steel; know(w, 0, 'trophies', 'strip1', 'strip2', 'workshop'); a.hp = 10;
+  w.damage(w.addUnit('battle', 1, f.x + 3, f.z), 1e6, a); assert.equal(a.hp, 10 + a.maxHp * 0.25); assert.ok(Math.abs(w.players[0].res.steel - before - UNITS.battle.cost.steel * 0.5) < 1e-9);
+  const far = w.addUnit('sidecar', 0, f.x + 6.8, f.z); far.hp = 10; w.addUnit('warrig', 0, f.x, f.z); see(w); run(w, 4); assert.ok(far.hp > 10 + UNITS.warrig.mends.hps * 2 * 3, `${far.hp}`);
+});
+
+test('a Reaper bot researches and burns nitro', () => {
+  const w = make({ seed: 6 }), bots = [new Bot(w, 0, 'hard'), new Bot(w, 1, 'normal')]; let burnt = 0; w.players[0].incomeScale = 2.5; w.events.on('nitro', () => { burnt++; }); run(w, 900, ...bots);
+  const { techs } = w.players[0]; for (const t of ['throttle1', 'riders1', 'nitro']) assert.ok(techs.has(t), `${t} missing from ${[...techs]}`); assert.equal(techs.has('shells1'), false); assert.ok(burnt > 5, `${burnt} bottles`);
 });

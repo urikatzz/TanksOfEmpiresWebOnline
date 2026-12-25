@@ -202,7 +202,10 @@ export const BUILDINGS = {
 
 export const BUILD_MENU = ['depot', 'yard', 'derrick', 'factory', 'tower', 'heavyworks', 'armory', 'arctower', 'lab', 'hq', 'wonder', 'flak', 'airfield'];
 
-/** `effect` keys are read by Player.recomputeModifiers. */
+/** A bike's burst of speed, once researched: `boost` is the extra share of its top speed. */
+export const NITRO = { boost: 0.5, time: 4, reload: 20 };
+
+/** `effect` keys are read by Player.recomputeModifiers. Which building offers what is up to the race. */
 export const TECHS = {
   shells1: { name: 'Hardened Shells', desc: '+15% gun damage', cost: { timber: 0, steel: 150, oil: 80 }, time: 28, age: 2, icon: 'shell', effect: { damage: 0.15 } },
   shells2: { name: 'Tungsten Core', desc: '+15% gun damage', cost: { timber: 0, steel: 300, oil: 180 }, time: 36, age: 3, needs: 'shells1', icon: 'shell', effect: { damage: 0.15 } },
@@ -218,10 +221,25 @@ export const TECHS = {
   claws3: { name: 'Plasma Cutters', desc: 'Dozers harvest 25% faster', cost: { timber: 280, steel: 240, oil: 120 }, time: 38, age: 3, needs: 'claws2', icon: 'claw', effect: { harvest: 0.25 } },
   hoppers: { name: 'Deep Hoppers', desc: 'Dozers carry 50% more', cost: { timber: 150, steel: 80, oil: 0 }, time: 26, age: 2, icon: 'hopper', effect: { capacity: 0.5 } },
   drills: { name: 'Deep Drilling', desc: 'Derricks pump 35% more oil', cost: { timber: 180, steel: 180, oil: 0 }, time: 30, age: 2, icon: 'drill', effect: { oil: 0.35 } },
+  // Only the Reapers research these. Most of them help only some units, so they cost less than the Legion's.
+  throttle1: { name: 'Full Throttle', desc: 'Bikes deal 30% more damage at full speed', cost: { timber: 0, steel: 150, oil: 80 }, time: 28, age: 2, icon: 'engine', effect: { rush: 0.3 } },
+  throttle2: { name: 'Open Pipes', desc: 'Bikes deal another 30% more damage at full speed', cost: { timber: 0, steel: 300, oil: 180 }, time: 36, age: 3, needs: 'throttle1', icon: 'engine', effect: { rush: 0.3 } },
+  throttle3: { name: 'No Brakes', desc: 'Bikes deal another 35% more damage at full speed', cost: { timber: 0, steel: 500, oil: 350 }, time: 45, age: 4, needs: 'throttle2', icon: 'engine', effect: { rush: 0.35 } },
+  riders1: { name: 'Loose Riders', desc: 'Bikes take 14% less damage at full speed', cost: { timber: 50, steel: 120, oil: 30 }, time: 28, age: 2, icon: 'plate', effect: { dodge: 0.14 } },
+  riders2: { name: 'Ghost Riders', desc: 'Bikes take another 14% less damage at full speed', cost: { timber: 80, steel: 260, oil: 90 }, time: 36, age: 3, needs: 'riders1', icon: 'plate', effect: { dodge: 0.14 } },
+  nitro: { name: 'Nitro Bottles', desc: 'Bikes get a Nitro button: 50% faster for 4 seconds, ready again after 20', cost: { timber: 0, steel: 100, oil: 110 }, time: 32, age: 2, icon: 'nitro', effect: { nitro: 1 } },
+  trophies: { name: 'Blood and Chrome', desc: 'A kill repairs the bike that made it by a quarter', cost: { timber: 80, steel: 110, oil: 40 }, time: 30, age: 2, icon: 'skull', effect: { trophy: 0.25 } },
+  barbs: { name: 'Barbed Harpoons', desc: 'Harpoons slow by 60% instead of 50% and hold 2 seconds longer', cost: { timber: 0, steel: 150, oil: 100 }, time: 32, age: 3, icon: 'hook', effect: { grip: 0.1, hold: 2 } },
+  napalm: { name: 'Sticky Napalm', desc: 'Fire trails burn 60% longer and 30% hotter', cost: { timber: 0, steel: 130, oil: 150 }, time: 34, age: 3, icon: 'flame', effect: { burnTime: 0.6, burnHeat: 0.3 } },
+  racks: { name: 'Fat Racks', desc: 'Rocket Quads fire six rockets instead of four', cost: { timber: 0, steel: 240, oil: 150 }, time: 38, age: 3, icon: 'rocket', effect: { rockets: 2 } },
+  cages: { name: 'Welded Cages', desc: 'Scrappers, Rocket Quads and War Rigs take 20% less damage', cost: { timber: 100, steel: 260, oil: 60 }, time: 36, age: 3, icon: 'cage', effect: { cage: 0.2 } },
+  workshop: { name: 'Rolling Workshop', desc: 'War Rigs repair twice as fast, and 2 tiles further out', cost: { timber: 120, steel: 280, oil: 180 }, time: 42, age: 4, icon: 'wrench', effect: { mend: 1, reach: 2 } },
+  strip1: { name: 'Strip Crews', desc: 'Kills pay 35% of the steel price instead of 25%', cost: { timber: 90, steel: 40, oil: 0 }, time: 26, age: 2, icon: 'scrap', effect: { salvage: 0.1 } },
+  strip2: { name: 'Nothing Wasted', desc: 'Kills pay 50% of the steel price instead of 35%', cost: { timber: 160, steel: 120, oil: 60 }, time: 34, age: 3, needs: 'strip1', icon: 'scrap', effect: { salvage: 0.15 } },
 };
 
 /**
- * What sets the sides apart. Everything not mentioned here is shared: buildings, prices and research.
+ * What sets the sides apart. Everything not mentioned here is shared, such as prices and most buildings.
  * `buildings` replaces parts of a BUILDINGS entry, `without` lists what this race can never build, and `salvage`
  * is the share of a destroyed enemy's steel price that goes to whoever destroyed it. Read it through core/Race.js.
  */
@@ -234,7 +252,8 @@ export const RACES = {
     name: 'Road Reapers', blurb: 'Fast, fragile bikers. Hit harder at speed and strip steel from every kill', worker: 'scrapper', scout: 'dirtbike', salvage: 0.25, without: ['airfield'], raids: true,
     buildings: {
       hq: { role: 'Trains Scrappers and advances the age. A side with none left loses the war', trains: ['scrapper'] },
-      yard: { role: 'Drop-off point for Scrappers. Also recycles a trickle of steel' },
+      yard: { role: 'Drop-off point for Scrappers. Also recycles a trickle of steel', techs: ['claws1', 'claws2', 'claws3', 'hoppers', 'drills', 'strip1', 'strip2'] },
+      armory: { role: 'Researches speed, nitro, fire and harpoons', techs: ['throttle1', 'throttle2', 'throttle3', 'riders1', 'riders2', 'nitro', 'trophies', 'barbs', 'napalm', 'racks', 'cages', 'workshop'] },
       factory: { name: 'Chop Shop', role: 'Builds Dirt Bikes and Sidecars', trains: ['dirtbike', 'sidecar'] },
       heavyworks: { name: 'Burnout Yard', role: 'Builds Torch Bikes, Harpoon Trikes and Rocket Quads', trains: ['torch', 'trike', 'quad'] },
       lab: { name: 'Rig Foundry', role: 'Builds War Rigs', trains: ['warrig'] },

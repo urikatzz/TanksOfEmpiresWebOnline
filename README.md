@@ -57,6 +57,18 @@ Both races share prices, research and what most buildings do, though each builds
 | Atomic | Rocket Quad | Fires a salvo at buildings, then drives off to reload |
 | Fusion | War Rig | Heavy guns. Repairs friends on the ground around it, also in battle |
 
+They also research their own upgrades. Harvesting and oil upgrades are shared. Guns, armour and engines belong to the Legion.
+
+| Reaper research | Effect |
+| --- | --- |
+| Full Throttle, Open Pipes, No Brakes | More damage at full speed |
+| Loose Riders, Ghost Riders | Fewer hits taken at full speed |
+| Nitro Bottles | A Nitro button for bikes: 50% faster for 4 seconds, every 20 seconds |
+| Blood and Chrome | A kill repairs the bike that made it by a quarter |
+| Barbed Harpoons, Sticky Napalm, Fat Racks | Stronger harpoons, longer and hotter fire, six rockets instead of four |
+| Welded Cages, Rolling Workshop | Tougher Scrappers, Quads and War Rigs; War Rigs repair faster |
+| Strip Crews, Nothing Wasted | Kills pay 35%, then 50% of the steel price |
+
 Scouts, Flame Tanks and towers stop bikes. Harpoon Trikes stop heavy tanks. Titans beat War Rigs.
 
 ## Rules worth knowing
@@ -88,7 +100,7 @@ src/app/     wiring: game loop, input, selection
 - **Raise `PROTOCOL` in `net/protocol.js` when simulation or message code changes.** Players with different versions are then kept apart. Balance changes in `config.js` are detected automatically.
 - `Game` draws a match and does not know who the opponent is: `BotMatch` and `OnlineMatch` share one interface. Online, `QueuedCommands` stands in for `world.commands`.
 - Input and the bot change the world only through `Commands`. Views and sound react to `world.events`.
-- A race is an entry in `RACES` in `config.js`: its worker and scout, what its buildings are called and train, what it cannot build, and what a kill pays. `Building.def` is already the race's own version, so nothing else asks which race a player has. How a unit fights once in range (stand, circle, raid) is a class in `core/orders/tactics.js`, chosen by its `tactic`.
+- A race is an entry in `RACES` in `config.js`: its worker and scout, what its buildings are called, train and research, what it cannot build, and what a kill pays. `Building.def` is already the race's own version, so nothing else asks which race a player has. How a unit fights once in range (stand, circle, raid) is a class in `core/orders/tactics.js`, chosen by its `tactic`.
 - Balance numbers are all in `core/config.js`. A weapon's `bonus` table also decides what it can aim at: without an `air` entry it cannot hit flying tanks. `fly: true` makes a unit skip pathfinding and ignore everything on the ground. Altitude exists only in the views.
 - Pathfinding requests are queued. Unreachable goals are detected from connected-region labels, so a sealed-off target does not trigger a full search.
 - Graphics quality drops automatically when the frame rate does.

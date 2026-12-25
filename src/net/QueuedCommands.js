@@ -21,6 +21,7 @@ export class QueuedCommands {
 
   checked(check, name, args) { const r = this.world.commands[check](...args); return r.ok ? this.issue(name, args) : r; }
   attack(...a) { return a[0].length ? this.checked('checkAttack', 'attack', a) : OK; }
+  nitro(...a) { return this.checked('checkNitro', 'nitro', a); }
   build(...a) { return this.checked('checkBuild', 'build', a); }
   train(...a) { return this.checked('checkTrain', 'train', a); }
   research(...a) { return this.checked('checkResearch', 'research', a); }

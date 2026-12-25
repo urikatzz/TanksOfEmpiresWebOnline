@@ -37,6 +37,7 @@ export class Sound {
     else if (name === 'arc' && this.free(name, 0.08)) { const o = this.out(0.22 * e.gain, e.pan); for (let i = 0; i < 4; i++) this.hiss(o, { t: i * 0.045, dur: 0.06, from: 5200, to: 1800, q: 5, type: 'bandpass', vol: 2 }); this.tone(o, { dur: 0.25, from: 1500, to: 70, type: 'sawtooth', vol: 0.35 }); }
     else if (name === 'hit' && this.free(name, 0.06)) { const o = this.out(0.14 * e.gain, e.pan); this.hiss(o, { dur: 0.12, from: 1500, to: 300 }); this.tone(o, { dur: 0.12, from: 820 * big, to: 400, type: 'triangle', vol: 0.35 }); }
     else if (name === 'boom' && this.free(name, 0.09)) { const o = this.out(0.7 * e.gain, e.pan); this.hiss(o, { dur: 1.1, from: 1300 * big, to: 45 }); this.tone(o, { dur: 0.8, from: 85, to: 24, vol: 1 }); this.hiss(o, { t: 0.12, dur: 0.9, from: 3000, to: 400, vol: 0.16, type: 'highpass' }); }
+    else if (name === 'nitro' && this.free(name, 0.12)) { const o = this.out(0.3 * e.gain, e.pan); this.hiss(o, { dur: 0.7, from: 700, to: 3800, q: 0.7, type: 'bandpass', attack: 0.05, vol: 1.3 }); this.tone(o, { dur: 0.6, from: 70 * big, to: 190, type: 'sawtooth', vol: 0.4 }); }
     else if (name === 'chop' && this.free(name, 0.24)) { const o = this.out(0.07 * e.gain, e.pan); this.hiss(o, { dur: 0.08, from: 1300, to: 260 }); this.tone(o, { dur: 0.06, from: 210, to: 120, vol: 0.6 }); }
     else if (name === 'clank' && this.free(name, 0.24)) { const o = this.out(0.06 * e.gain, e.pan); for (const f of [1240, 1870]) this.tone(o, { dur: 0.14, from: f * big, vol: 0.4, type: 'triangle' }); }
   }
@@ -63,6 +64,7 @@ export class Sound {
   attach(events, me, view) {
     events.on('fire', ({ shooter: s, kind }) => { if (view.sees(s)) this.at(kind === 'flame' ? 'flame' : kind === 'tesla' ? 'arc' : ['scout', 'hornet', 'dirtbike', 'sidecar'].includes(s.type) ? 'scout' : ['heavy', 'titan', 'artillery', 'hunter', 'skybreaker', 'warrig'].includes(s.type) ? 'heavy' : 'cannon', s.x, s.z); if (this.music) this.music.heat = Math.min(1, this.music.heat + 0.03); });
     events.on('impact', ({ x, z, kind }) => { if (view.visibleAt(x, z)) this.at(kind === 'arc' ? 'boom' : 'hit', x, z); });
+    events.on('nitro', ({ unit: u }) => { if (view.sees(u)) this.at('nitro', u.x, u.z); });
     events.on('destroyed', ({ entity: e }) => { if (view.visibleAt(e.x, e.z)) this.at('boom', e.x, e.z); });
     events.on('deposit', ({ unit: u, resource }) => { if (u.owner === me) this.at(resource === 'timber' ? 'chop' : 'clank', u.x, u.z); });
   }

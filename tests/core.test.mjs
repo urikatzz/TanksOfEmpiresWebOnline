@@ -114,7 +114,10 @@ test('data is consistent', () => {
   const races = Object.keys(RACES).map(raceOf);
   for (const [id, u] of Object.entries(UNITS)) assert.ok(races.some((r) => r.has(u.from) && r.building(u.from).trains.includes(id)), id);
   for (const r of races) { assert.ok(UNITS[r.scout], r.id); for (const type of r.buildMenu) for (const t of r.building(type).trains ?? []) assert.equal(UNITS[t].from, type, t); }
-  for (const b of Object.values(BUILDINGS)) for (const t of b.techs ?? []) assert.ok(TECHS[t], t);
+  const offered = (r) => Object.keys(BUILDINGS).filter((t) => r.has(t)).flatMap((t) => r.building(t).techs ?? []);
+  for (const r of races) for (const t of offered(r)) { assert.ok(TECHS[t], t); if (TECHS[t].needs) assert.ok(offered(r).includes(TECHS[t].needs), `${r.id} cannot reach ${t}`); }
+  // Every effect must be one that Player knows, or it would silently do nothing.
+  const { mods } = make().players[0]; for (const [id, t] of Object.entries(TECHS)) { assert.ok(races.some((r) => offered(r).includes(id)), `nobody researches ${id}`); for (const k in t.effect) assert.ok(k in mods, `${id}: ${k}`); }
 });
 
 test('depots raise the tank limit to 200 for every player, in small and big battles', () => {

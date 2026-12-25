@@ -18,7 +18,7 @@ export class FireSystem {
 
   lay(u) {
     if (!u.weapon.targetId) { u.lastFire = null; return; }
-    const { every, radius, life } = u.def.trail, last = u.lastFire;
+    const { every, radius } = u.def.trail, life = u.def.trail.life * (1 + u.player.mods.burnTime), last = u.lastFire;
     if (last && hypot(u.x - last.x, u.z - last.z) < every) return;
     u.lastFire = { x: u.x, z: u.z };
     this.patches.push({ x: u.x, z: u.z, r: radius, left: life, life, by: u });
@@ -32,6 +32,6 @@ export class FireSystem {
       w.movement.hash.query(p.x, p.z, p.r + 1.2, catches);
       for (const b of w.buildings) catches(b);
     }
-    for (const [t, by] of burning) { const { dps, bonus } = by.def.trail; w.damage(t, dps * PULSE * by.player.mods.damage * bonus[armorClass(t)], by); }
+    for (const [t, by] of burning) { const { dps, bonus } = by.def.trail, { damage, burnHeat } = by.player.mods; w.damage(t, dps * PULSE * damage * (1 + burnHeat) * bonus[armorClass(t)], by); }
   }
 }

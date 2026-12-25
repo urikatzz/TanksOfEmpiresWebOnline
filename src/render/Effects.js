@@ -108,6 +108,8 @@ export class Effects {
   exhaust(x, y, z, k = 1) { this.puff(this.smoke, x, y, z, { life: R(0.7, 1.3), s0: 0.06 * k, s1: 0.32 * k, c0: [0.1, 0.1, 0.1], a: 0.26, vx: R(-0.1, 0.25), vy: R(0.5, 0.9), vz: R(-0.1, 0.1), drag: 0.6 }); }
   chimney(x, y, z, k = 1) { this.puff(this.smoke, x, y, z, { life: R(2.6, 4), s0: 0.16 * k, s1: 0.95 * k, c0: [0.3, 0.29, 0.28], c1: [0.5, 0.5, 0.5], a: 0.32, vx: R(0.15, 0.4), vy: R(0.55, 0.85), vz: R(-0.2, 0), drag: 0.1, fadeIn: 0.1 }); }
   flameTongue(x, y, z, k = 1) { this.puff(this.fire, x + R(-0.06, 0.06) * k, y, z + R(-0.06, 0.06) * k, { life: R(0.3, 0.6), s0: 0.16 * k, s1: 0.04, c0: FIRE, c1: EMBER, a: 0.9, vy: R(0.7, 1.4) * k }); }
+  /** A blue jet out of a bike's exhaust. */
+  nitro(x, y, z, h) { const v = R(1.5, 3); this.puff(this.fire, x, y, z, { life: R(0.14, 0.26), s0: 0.16, s1: 0.03, c0: [0.8, 2.2, 5], c1: [1.8, 0.5, 0.2], a: 0.95, vx: -Math.sin(h) * v, vy: R(0, 0.3), vz: -Math.cos(h) * v }); }
   burning(x, y, z, k = 1) { this.flameTongue(x, y, z, k); if (Math.random() < 0.5) this.puff(this.smoke, x, y + 0.3 * k, z, { life: R(1.2, 2.4), s0: 0.2 * k, s1: 0.95 * k, c0: SMOKE, a: 0.5, vx: R(0.1, 0.4), vy: R(0.8, 1.4), vz: R(-0.15, 0.1), fadeIn: 0.12 }); }
 
   sparks(x, y, z, n, c = HOT, speed = 5) { for (let i = 0; i < this.n(n); i++) { const a = Math.random() * 6.28, s = R(0.3, 1) * speed; this.puff(this.fire, x, y, z, { life: R(0.2, 0.5), s0: R(0.03, 0.07), s1: 0.01, c0: c, vx: Math.cos(a) * s, vy: R(0.5, 1) * speed * 0.7, vz: Math.sin(a) * s, g: -12 }); } }

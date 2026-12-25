@@ -69,6 +69,7 @@ export class MovementSystem {
     for (const u of units) {
       u.px = u.x; u.pz = u.z; u.ph = u.heading;
       if (u.snare && (u.snare.left -= dt) <= 0) u.snare = null;
+      if (u.nitro > 0) u.nitro -= dt;
       if (!u.def.fly && !this.nav.freeAt(u.x, u.z)) this.escape(u, dt);
       else if (u.mover.state === 'moving') this.drive(u, dt);
       else {

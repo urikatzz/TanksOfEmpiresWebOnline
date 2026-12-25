@@ -2,7 +2,11 @@ import { AGES, BUILDINGS, TECHS } from '../core/config.js';
 import { Rules } from '../core/systems/EconomySystem.js';
 import { cos, hypot, sin } from '../core/dmath.js';
 
-const TECH_ORDER = ['claws1', 'drills', 'shells1', 'hoppers', 'plating1', 'claws2', 'crews', 'shells2', 'engines', 'plating2', 'optics', 'claws3', 'shells3', 'plating3'];
+/** What each race researches, in this order. */
+const TECH_ORDER = {
+  legion: ['claws1', 'drills', 'shells1', 'hoppers', 'plating1', 'claws2', 'crews', 'shells2', 'engines', 'plating2', 'optics', 'claws3', 'shells3', 'plating3'],
+  reapers: ['claws1', 'drills', 'throttle1', 'hoppers', 'riders1', 'claws2', 'strip1', 'trophies', 'nitro', 'throttle2', 'barbs', 'riders2', 'napalm', 'claws3', 'racks', 'strip2', 'throttle3', 'cages', 'workshop'],
+};
 
 /** Decides what to construct, where, when to age up and what to research. */
 export class BasePlanner {
@@ -178,7 +182,7 @@ export class BasePlanner {
   research() {
     const { bot } = this, { me, world } = bot;
     if (this.savingForAge && me.age < 3) return;
-    for (const id of TECH_ORDER) {
+    for (const id of TECH_ORDER[me.race.id]) {
       if (Rules.tech(me, id)) continue;
       const at = bot.done.find((b) => b.def.techs?.includes(id) && b.queue.length === 0);
       if (!at) continue;

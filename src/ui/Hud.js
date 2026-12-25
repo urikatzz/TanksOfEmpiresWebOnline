@@ -7,8 +7,8 @@ import { WonderClock } from './WonderClock.js';
 
 const $ = (id) => document.getElementById(id);
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-/** What makes this unit special, for tooltips. */
-const traits = (d) => [d.momentum && `At full speed <b>+${Math.round(d.momentum.damage * 100)}% damage, takes ${Math.round(d.momentum.dodge * 100)}% less</b>`, d.weapon?.snare && `Slows by <b>${d.weapon.snare.slow * 100}% for ${d.weapon.snare.time}s</b>`, d.trail && `Fire trail <b>${d.trail.dps}/s</b>`, d.mends && `Repairs friends <b>${d.mends.hps}/s</b>`].filter(Boolean).map((t) => `<span>${t}</span>`).join('');
+/** What makes this unit special, with the player's research, for tooltips. */
+const traits = (d, m) => [d.momentum && `At full speed <b>+${Math.round((d.momentum.damage + m.rush) * 100)}% damage, takes ${Math.round((d.momentum.dodge + m.dodge) * 100)}% less</b>`, d.weapon?.snare && `Slows by <b>${Math.round((d.weapon.snare.slow + m.grip) * 100)}% for ${d.weapon.snare.time + m.hold}s</b>`, d.trail && `Fire trail <b>${Math.round(d.trail.dps * (1 + m.burnHeat))}/s</b>`, d.mends && `Repairs friends <b>${d.mends.hps * (1 + m.mend)}/s</b>`].filter(Boolean).map((t) => `<span>${t}</span>`).join('');
 /** What a gun can shoot at, for tooltips and the info panel. */
 const targets = ({ bonus }) => (bonus.air ? (bonus.light ? 'Ground, air' : 'Air only') : 'Ground');
 const IDLE_HELP = TOUCH
@@ -86,7 +86,7 @@ export class Hud {
   }
   showTip(a, el) {
     if (!a) return; this.tipFor = a.id; const t = $('tip'), p = this.game.player, s = a.stats, w = s?.weapon;
-    t.innerHTML = `<h3>${a.title}</h3><p>${a.text}</p>${a.cost ? `<div class="cost">${RESOURCES.filter((r) => a.cost[r]).map((r) => `<span class="${p.res[r] < a.cost[r] ? 'lack' : ''}">${icon(r)}${a.cost[r]}</span>`).join('')}${s ? `<span>${icon('pop')}${s.pop}</span>` : ''}<span>${icon('time')}${a.time ?? s?.time}s</span></div>` : ''}${s ? `<div class="facts"><span>Health <b>${Math.round(s.hp * p.mods.hp)}</b></span>${w ? `<span>Damage/s <b>${Math.round((w.damage * (w.barrels ?? 1) * p.mods.damage) / w.reload)}</b></span><span>Range <b>${w.range}</b></span><span>Hits <b>${targets(w)}</b></span>` : ''}<span>Speed <b>${s.speed}</b></span>${traits(s)}</div>` : ''}${a.locked ? `<p class="why">${a.locked}</p>` : a.id.startsWith('train') ? '<p>Shift-click queues five.</p>' : ''}`;
+    t.innerHTML = `<h3>${a.title}</h3><p>${a.text}</p>${a.cost ? `<div class="cost">${RESOURCES.filter((r) => a.cost[r]).map((r) => `<span class="${p.res[r] < a.cost[r] ? 'lack' : ''}">${icon(r)}${a.cost[r]}</span>`).join('')}${s ? `<span>${icon('pop')}${s.pop}</span>` : ''}<span>${icon('time')}${a.time ?? s?.time}s</span></div>` : ''}${s ? `<div class="facts"><span>Health <b>${Math.round(s.hp * p.mods.hp)}</b></span>${w ? `<span>Damage/s <b>${Math.round((w.damage * ((w.barrels ?? 1) + (w.kind === 'arc' ? p.mods.rockets : 0)) * p.mods.damage) / w.reload)}</b></span><span>Range <b>${w.range}</b></span><span>Hits <b>${targets(w)}</b></span>` : ''}<span>Speed <b>${s.speed}</b></span>${traits(s, p.mods)}</div>` : ''}${a.locked ? `<p class="why">${a.locked}</p>` : a.id.startsWith('train') ? '<p>Shift-click queues five.</p>' : ''}`;
     t.hidden = false; const r = el.getBoundingClientRect(); t.style.left = `${Math.max(8, Math.min(innerWidth - t.offsetWidth - 8, r.left + r.width / 2 - t.offsetWidth / 2))}px`; t.style.top = `${Math.max(8, $('grid').getBoundingClientRect().top - t.offsetHeight - 10)}px`;
   }
   hideTip() { this.tipFor = null; $('tip').hidden = true; }

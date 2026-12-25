@@ -73,7 +73,7 @@ export class WeaponSystem {
     w.events.emit('fire', { shooter: e, target: t, kind: d.kind });
     if (d.kind === 'flame') { this.splash(t.x, t.z, d.splash, d, e, t); w.damage(t, this.amount(e, d, t), e); return; }
     if (d.kind === 'tesla') { this.chain(e, t, d); return; }
-    const barrels = d.barrels ?? 1;
+    const barrels = (d.barrels ?? 1) + (d.kind === 'arc' ? e.player.mods.rockets : 0);
     for (let i = 0; i < barrels; i++) {
       let tx = t.x, tz = t.z;
       const time = dist / d.speed;
@@ -105,7 +105,8 @@ export class WeaponSystem {
     const w = this.world, { snare } = p.def;
     w.damage(t, this.amount(p.shooter, p.def, t), p.shooter);
     // A second harpoon holds on for longer but does not slow any further.
-    if (snare && t.alive && t.kind === 'unit') t.snare = { slow: snare.slow, left: snare.time, by: p.shooter };
+    const { grip, hold } = p.shooter.player.mods;
+    if (snare && t.alive && t.kind === 'unit') t.snare = { slow: snare.slow + grip, left: snare.time + hold, by: p.shooter };
   }
 
   /** Lightning loses a third of its power with each jump. */
@@ -134,7 +135,7 @@ export class WeaponSystem {
 
   /** Some races strip steel from whatever they destroy. */
   salvage(shooter, target) {
-    const steel = target.def.cost.steel * shooter.player.race.salvage;
+    const steel = target.def.cost.steel * shooter.player.mods.salvage;
     if (!steel) return;
     shooter.player.earn('steel', steel);
     this.world.events.emit('salvaged', { player: shooter.player, target, steel });
@@ -145,6 +146,8 @@ export class WeaponSystem {
     if (target.kind === 'unit') s.killed++; else s.razed++;
     this.salvage(shooter, target);
     if (shooter.kind !== 'unit' || !shooter.alive) return;
+    const { trophy } = shooter.player.mods;
+    if (trophy && shooter.def.momentum && shooter.hp < shooter.maxHp) { shooter.hp = Math.min(shooter.maxHp, shooter.hp + shooter.maxHp * trophy); this.world.events.emit('mended', { unit: shooter, by: shooter }); }
     shooter.kills += target.kind === 'unit' ? 1 : 2;
     const rank = RANKS.kills.filter((k) => shooter.kills >= k).length;
     if (rank > shooter.rank) { shooter.rank = rank; this.world.events.emit('promoted', { unit: shooter }); }
