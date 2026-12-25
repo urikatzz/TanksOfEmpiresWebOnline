@@ -94,7 +94,7 @@ export class WeaponSystem {
       if (p.kind === 'shell' && t) { p.tx = t.x; p.tz = t.z; }
       if (p.t < p.time) continue;
       p.dead = true;
-      w.events.emit('impact', { x: p.tx, z: p.tz, kind: p.kind, splash: p.def.splash, target: t });
+      w.events.emit('impact', { x: p.tx, z: p.tz, kind: p.kind, splash: p.def.splash, target: t, shooter: p.shooter });
       if (p.kind === 'shell') { if (t) this.strike(p, t); if (p.def.splash) this.splash(p.tx, p.tz, p.def.splash, p.def, p.shooter, t); }
       else this.splash(p.tx, p.tz, p.def.splash, p.def, p.shooter, null);
     }

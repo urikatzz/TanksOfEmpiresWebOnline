@@ -14,6 +14,7 @@ const list = (rows) => `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`)
 const BASICS = [
   ['Dozers and Scrappers', 'Harvest timber and ore, build and repair. Right-click trees, ore, a seep, a site or a damaged tank.'],
   ['Oil', 'Comes from Derricks built on black seeps. It never runs out.'],
+  ['Sheep', 'Run one over, or blow it up, for 1 oil.'],
   ['Tank limit', 'Supply Depots raise it, up to 200 each. Big tanks count for more than one. To free up room, select some of your own and use Destroy.'],
   ['Ages', 'Advance at the HQ. New tanks and buildings unlock, and all tanks get tougher.'],
   ['Counters', 'Hunters beat Heavies. Scouts and Flames beat Hunters and Artillery. Artillery and Flames beat buildings.'],

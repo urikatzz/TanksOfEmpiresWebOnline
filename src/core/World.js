@@ -1,6 +1,7 @@
 import { POP_LIMIT, START, TICK } from './config.js';
 import { Commands } from './Commands.js';
 import { Building, ResourceNode, Unit } from './Entities.js';
+import { Herd } from './Herd.js';
 import { generateMap, ROCK, WATER } from './MapGenerator.js';
 import { EventBus, Rng } from './math.js';
 import { NavGrid } from './NavGrid.js';
@@ -8,6 +9,7 @@ import { AttackMoveOrder, AttackOrder } from './orders/orders.js';
 import { Player } from './Player.js';
 import { EconomySystem, VictorySystem } from './systems/EconomySystem.js';
 import { FireSystem } from './systems/FireSystem.js';
+import { HerdSystem } from './systems/HerdSystem.js';
 import { MovementSystem } from './systems/MovementSystem.js';
 import { VisionSystem } from './systems/VisionSystem.js';
 import { WeaponSystem } from './systems/WeaponSystem.js';
@@ -41,6 +43,8 @@ export class World {
 
     for (const r of this.map.resources) this.addNode(r);
     this.map.bases.forEach((b, i) => this.settle(this.players[i], b));
+    this.herd = new Herd(this.map, (x, z) => this.nav.freeAt(x, z)); // after the bases, so no sheep stands inside one
+    this.herding = new HerdSystem(this);
     this.economy.update(0);
     this.vision.refresh();
   }
@@ -120,6 +124,7 @@ export class World {
     this.time += TICK;
     for (const u of this.units) this.runOrders(u, TICK);
     this.movement.update(TICK);
+    this.herding.update(TICK);
     this.weapons.update(TICK);
     this.fires.update(TICK);
     this.economy.update(TICK);

@@ -9,5 +9,6 @@ export function checksum(world) {
   for (const u of world.units) { add(u.id); add(u.x); add(u.z); add(u.heading); add(u.hp); add(u.cargo.amount); add(u.nitro); }
   for (const b of world.buildings) { add(b.id); add(b.hp); add(b.progress); add(b.queue.length); add(b.queue[0]?.t ?? 0); }
   add(world.fires.patches.length); add(world.nodes.length); for (const n of world.nodes) add(n.amount);
+  add(world.herd.rng.s); for (const s of world.herd.sheep) { add(s.x); add(s.z); }
   return h >>> 0;
 }

@@ -13,6 +13,8 @@ export const WONDER_SECONDS = 240;
 
 /** What the workers and scouts are depends on the race. */
 export const START = { resources: { timber: 260, steel: 260, oil: 140 }, workers: 5, scouts: 1 };
+/** What running over or blowing up a sheep pays. */
+export const SHEEP = { oil: 1 };
 
 export const HARVEST = { capacity: 16, rate: 1.55, reach: 0.95 };
 export const REPAIR = { hpPerSecond: 22, steelPerHp: 0.12 };

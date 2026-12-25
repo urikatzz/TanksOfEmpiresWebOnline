@@ -6,7 +6,6 @@ import { BuildingViews } from './BuildingViews.js';
 import { Effects } from './Effects.js';
 import { FogView } from './FogView.js';
 import { GroundMarks } from './GroundMarks.js';
-import { Herd } from './Herd.js';
 import { HerdView } from './HerdView.js';
 import { Markers } from './Markers.js';
 import { NatureView } from './NatureView.js';
@@ -34,7 +33,7 @@ export class BattleView {
     this.marks = new GroundMarks(stage.renderer, world.map.size); this.terrain = new TerrainView(world.map, biome, this.marks);
     this.nature = new NatureView(world, name, biome); this.fx = new Effects(world.map, this.marks, DUST[name]);
     this.units = new UnitViews(world, this.fx, this.marks, this.army); this.buildings = new BuildingViews(world, this.fx, this.marks, this.army, this.nature); this.markers = new Markers(world.map);
-    this.herd = new Herd(world.map, (x, z) => world.nav.freeAt(x, z)); this.sheep = new HerdView(world, this.herd, this.fx, this.marks, (x, z) => this.visibleAt(x, z), (u) => this.units.model(u).ruts);
+    this.herd = world.herd; this.sheep = new HerdView(world, this.herd, this.fx, this.marks, (x, z) => this.visibleAt(x, z), (u) => this.units.model(u).ruts);
     this.weather = new Weather(biome.weather, this.fx, stage);
     this.fx.inView = (x, y, z) => this.rig.inView(x, y, z, EFFECT_MARGIN);
     this.root.add(this.terrain.group, this.nature.group, this.units.group, this.buildings.group, this.sheep.group, this.fx.group, this.weather.mesh, this.markers.group);
@@ -152,7 +151,7 @@ export class BattleView {
     this.rig.update(dt); this.fog.update(dt); const sees = (e) => this.sees(e), inView = (x, y, z, r) => this.rig.inView(x, y, z, r);
     this.units.detail = this.buildings.detail = this.rig.d < this.stage.detailRange; this.units.update(alpha, dt, simDt, sees, inView); this.buildings.update(alpha, dt, simDt, sees); if (simDt > 0) { this.work(simDt); this.fires(simDt); }
     this.fx.density = this.stage.effects; this.weather.update(this.storm ?? stormAt(this.world.map.seed, this.world.time), this.rig, simDt);
-    this.projectiles(alpha); this.cables(); this.nature.update(simDt); this.sheep.update(simDt, inView); this.fx.update(simDt || 0.0001); this.marks.flush(); this.markers.update(dt);
+    this.projectiles(alpha); this.cables(); this.nature.update(simDt); this.sheep.update(alpha, simDt, inView); this.fx.update(simDt || 0.0001); this.marks.flush(); this.markers.update(dt);
     const a = this.stage.camera.aspect, up = this.rig.d * 0.12; this.stage.aimSun(this.rig.x - up, this.rig.z - up, this.rig.d * (0.42 + 0.3 * Math.max(1, a * 0.75)));
     this.stage.render(this.hurt);
   }

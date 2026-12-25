@@ -3,19 +3,21 @@ import test from 'node:test';
 import { Bot } from '../src/ai/Bot.js';
 import { checksum } from '../src/core/checksum.js';
 import { MAPS, WATER_LEVEL } from '../src/core/MapGenerator.js';
-import { RACES, TICK } from '../src/core/config.js';
+import { RACES, SHEEP, TICK } from '../src/core/config.js';
 import { World } from '../src/core/World.js';
-import { Herd } from '../src/render/Herd.js';
+import { Herd } from '../src/core/Herd.js';
 
 const race = Object.keys(RACES)[0], battle = (mapId, seed = 11) => new World({ seed, mapId, players: [{ name: 'A', color: 'blue', race }, { name: 'B', color: 'red', race }] });
 const herdOf = (world) => new Herd(world.map, (x, z) => world.nav.freeAt(x, z));
+/** Hands the herd a fixed list of machines, the way the battle hands it those nearby. */
+const among = (...units) => (x, z, fn) => units.filter((u) => !u.def.fly).forEach(fn);
 const machine = (x, z, heading, more = {}) => ({ x, z, heading, radius: 0.58, pace: 1, mover: { speed: 2.7 }, def: {}, ...more });
 /** Drives a machine straight over a sheep and returns how many events of a kind there were. */
-const driveOver = (more) => { const world = battle('valley'), herd = herdOf(world), s = herd.sheep[0]; let crushed = 0; herd.events.on('crushed', () => crushed++); herd.step(0.05, [machine(s.x, s.z, 0, more)]); return { crushed, herd, s }; };
+const driveOver = (more) => { const world = battle('valley'), herd = herdOf(world), s = herd.sheep[0]; let crushed = 0; herd.events.on('crushed', () => crushed++); herd.update(0.05, among(machine(s.x, s.z, 0, more))); return { crushed, herd, s }; };
 
 test('every map has flocks near each base, all on dry open ground', () => {
   for (const id of Object.keys(MAPS)) for (const seed of [3, 11, 99]) {
-    const world = battle(id, seed), herd = herdOf(world); assert.ok(herd.sheep.length > 40 && herd.sheep.length < 150, `${id}: ${herd.sheep.length}`);
+    const world = battle(id, seed), herd = herdOf(world); assert.ok(herd.sheep.length > 150 && herd.sheep.length < 330, `${id}: ${herd.sheep.length}`);
     for (const s of herd.sheep) { assert.ok(world.nav.freeAt(s.x, s.z)); assert.ok(world.map.heightAt(s.x, s.z) > WATER_LEVEL); }
     for (const b of world.map.bases) assert.ok(herd.flocks.some((f) => Math.hypot(f.x - b.x, f.z - b.z) < 17), `${id}/${seed}: no sheep near a base`);
   }
@@ -30,25 +32,44 @@ test('sheep run from a vehicle that comes close, but not all of them get away', 
   let ran = 0, crushed = 0, all = 0;
   for (let seed = 1; seed < 25; seed++) {
     const world = battle('valley', seed), herd = herdOf(world), f = herd.flocks[0], tank = machine(f.x, f.z - 6, 0), own = herd.sheep.filter((s) => s.flock === f); all += own.length; herd.events.on('crushed', () => crushed++); const scared = new Set();
-    for (let t = 0; t < 5; t += TICK) { tank.z += 2.7 * TICK; herd.update(TICK, [tank]); for (const s of own) if (s.mood === 'run') scared.add(s); } ran += scared.size;
+    for (let t = 0; t < 5; t += TICK) { tank.z += 2.7 * TICK; herd.update(TICK, among(tank)); for (const s of own) if (s.mood === 'run') scared.add(s); } ran += scared.size;
   }
   assert.ok(ran > all * 0.4, `${ran} of ${all} ran`); assert.ok(crushed > all * 0.05 && crushed < all * 0.7, `${crushed} of ${all} crushed`);
 });
 
 test('sheep stay off water, rocks, trees and buildings, and blasts kill only those close by', () => {
   const world = battle('frost'), herd = herdOf(world);
-  for (let i = 0; i < 1200; i++) { if (i % 60 === 0) for (const f of herd.flocks) herd.bang(f.x, f.z, 0, 6); herd.update(0.1, []); }
+  for (let i = 0; i < 1200; i++) { if (i % 60 === 0) for (const f of herd.flocks) herd.bang(f.x, f.z, 0, 6); herd.update(0.1, among()); }
   for (const s of herd.sheep) assert.ok(herd.open(s.x, s.z));
   const s = herd.sheep[0], before = herd.sheep.length; herd.bang(s.x, s.z, 0.3, 4); assert.ok(s.dead); assert.ok(herd.dead.length < before / 3);
 });
 
 test('a flock that is gone comes back, but only where nobody looks', () => {
-  const herd = herdOf(battle('valley')), f = herd.flocks[0], own = () => herd.sheep.filter((s) => s.flock === f); for (const s of own()) herd.kill(s); herd.step(0.05, []); assert.equal(own().length, 0);
-  for (let t = 0; t < 120; t++) herd.update(1, [], () => false); assert.equal(own().length, 0);
-  for (let t = 0; t < 30; t++) herd.update(1, [], (x) => x < 50); assert.ok(own().length > 0); assert.ok(f.x < 50);
+  const herd = herdOf(battle('valley')), f = herd.flocks[0], own = () => herd.sheep.filter((s) => s.flock === f); for (const s of own()) herd.kill(s); herd.update(0.05, among()); assert.equal(own().length, 0);
+  for (let t = 0; t < 120; t++) herd.update(1, among(), () => false); assert.equal(own().length, 0);
+  for (let t = 0; t < 30; t++) herd.update(1, among(), (x) => x < 50); assert.ok(own().length > 0); assert.ok(f.x < 50);
 });
 
-test('sheep never change the battle', () => {
-  const run = (withSheep) => { const world = battle('mesa'), bots = [new Bot(world, 0, 'hard'), new Bot(world, 1, 'hard')], herd = withSheep ? herdOf(world) : null; while (world.time < 150) { world.step(); for (const b of bots) b.update(TICK); herd?.update(TICK, world.units); } return checksum(world); };
-  assert.equal(run(true), run(false));
+test('both sides find the same number of sheep in the same places', () => {
+  for (const id of Object.keys(MAPS)) {
+    const world = battle(id), herd = herdOf(world), S = world.map.size, near = (x, z) => herd.sheep.some((s) => Math.hypot(s.x - x, s.z - z) < 1e-6);
+    for (const s of herd.sheep) assert.ok(near(S - s.x, S - s.z), id);
+  }
+});
+
+test('whoever runs a sheep over gets the oil', () => {
+  const world = battle('valley'), [a, b] = world.players, s = world.herd.sheep[0], u = world.addUnit('scout', 1, s.x, s.z), before = [a.res.oil, b.res.oil]; let killed = 0; world.herd.events.on('killed', () => killed++);
+  u.mover.speed = 2; world.movement.hash.rebuild(world.units); world.herding.update(TICK);
+  assert.ok(killed >= 1); assert.equal(a.res.oil, before[0]); assert.equal(b.res.oil, before[1] + killed * SHEEP.oil);
+});
+
+test('a shell that lands on sheep pays the one who fired it, demolishing your own building pays nobody', () => {
+  const world = battle('valley'), [a] = world.players, oil = a.res.oil; let killed = 0; world.herd.events.on('killed', () => killed++);
+  const at = world.herd.sheep[0]; world.events.emit('impact', { x: at.x, z: at.z, kind: 'arc', splash: 1, target: null, shooter: { player: a } }); assert.ok(killed >= 1); assert.equal(a.res.oil, oil + killed);
+  const next = world.herd.sheep.find((s) => !s.dead), paid = a.res.oil, count = killed; world.events.emit('destroyed', { entity: { x: next.x, z: next.z, radius: 1, def: {} }, attacker: null }); assert.ok(killed > count); assert.equal(a.res.oil, paid);
+});
+
+test('two copies of a battle agree on every sheep', () => {
+  const run = () => { const world = battle('mesa'), bots = [new Bot(world, 0, 'hard'), new Bot(world, 1, 'hard')]; while (world.time < 150) { world.step(); for (const b of bots) b.update(TICK); } return [checksum(world), world.herd.sheep.length, world.herd.sheep.map((s) => s.x + s.z).join()]; };
+  assert.deepEqual(run(), run());
 });

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { lerp } from '../core/math.js';
 import { natureMaterial } from './NatureView.js';
 import { NECK, sheepModel } from './models/sheep.js';
 
-const MAX = 260, SMEAR = 9;
+const MAX = 600, SMEAR = 9;
 const _m = new THREE.Matrix4(), _n = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3();
 const FLEECE = new THREE.Color(1, 1, 1), BLACK = new THREE.Color(0.13, 0.12, 0.12), BLOODY = new THREE.Color(0.24, 0.045, 0.04);
 
@@ -18,24 +19,21 @@ export class HerdView {
     this.body = part(model.body); this.head = part(model.head);
     herd.events.on('crushed', ({ sheep: s, unit: u, side }) => { this.die(s, u.heading, u.mover.speed, side); this.bloody.set(u.id, { u, side, left: SMEAR, x: u.x, z: u.z }); });
     herd.events.on('blasted', ({ sheep: s }) => this.die(s, Math.random() * 6.28, 2));
-    const { events } = world;
-    events.on('fire', ({ shooter: s }) => herd.bang(s.x, s.z, 0, 3.5));
-    events.on('impact', ({ x, z, splash }) => herd.bang(x, z, splash > 0.6 ? splash * 0.7 : 0, 4));
-    events.on('destroyed', ({ entity: e }) => herd.bang(e.x, e.z, e.def?.fly ? 0 : e.radius * 1.2, 7));
   }
 
   die(s, heading, speed, side = 0) { if (this.visible(s.x, s.z)) this.fx.gore(s.x, s.z, heading, speed, side, s.size); this.stains.push({ x: s.x, z: s.z, r: 0.68 * s.size, heading }); }
 
-  update(dt, inView) {
-    if (dt > 0) { this.herd.update(dt, this.world.units, (x, z) => !this.visible(x, z) || !inView(x, 0, z, 6)); this.stain(); this.smear(); }
-    let n = 0; const add = (s) => { if (n < MAX && this.visible(s.x, s.z) && inView(s.x, 0, s.z, 1.5)) this.pose(n++, s); };
+  /** `alpha` is how far the moment drawn lies between the last two ticks. */
+  update(alpha, dt, inView) {
+    if (dt > 0) { this.stain(); this.smear(); }
+    let n = 0; const add = (s) => { if (n < MAX && this.visible(s.x, s.z) && inView(s.x, 0, s.z, 1.5)) this.pose(n++, s, alpha); };
     this.herd.dead.forEach(add); this.herd.sheep.forEach(add);
     for (const m of [this.body, this.head]) { m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
   }
 
-  pose(i, s) {
-    const y = this.world.map.heightAt(s.x, s.z), k = s.size, run = Math.min(1, s.speed / 1.4), hop = Math.abs(Math.sin(s.stride * 7)), flat = s.dead;
-    _p.set(s.x, y + (flat ? 0.012 : hop * 0.07 * run), s.z); _q.setFromEuler(_e.set(flat ? 0 : Math.cos(s.stride * 14) * 0.16 * run, s.h, flat ? 0 : Math.sin(s.stride * 16) * 0.05 * (1 - run) * Math.min(1, s.speed * 4))); if (flat) _s.set(1.5 * k, 0.17 * k, 1.25 * k); else _s.setScalar(k);
+  pose(i, s, alpha) {
+    const x = lerp(s.px, s.x, alpha), z = lerp(s.pz, s.z, alpha), stride = lerp(s.paced, s.stride, alpha), y = this.world.map.heightAt(x, z), k = s.size, run = Math.min(1, s.speed / 1.4), hop = Math.abs(Math.sin(stride * 7)), flat = s.dead;
+    _p.set(x, y + (flat ? 0.012 : hop * 0.07 * run), z); _q.setFromEuler(_e.set(flat ? 0 : Math.cos(stride * 14) * 0.16 * run, s.h, flat ? 0 : Math.sin(stride * 16) * 0.05 * (1 - run) * Math.min(1, s.speed * 4))); if (flat) _s.set(1.5 * k, 0.17 * k, 1.25 * k); else _s.setScalar(k);
     this.body.setMatrixAt(i, _m.compose(_p, _q, _s));
     // Grazing: the head goes down to the grass and nods while it chews.
     const down = flat ? 0.3 : s.head; _q.setFromEuler(_e.set(down * (1.05 + 0.08 * Math.sin(this.world.time * 5 + s.x * 9)), flat ? s.x * 9 % 1.2 : 0, 0));
