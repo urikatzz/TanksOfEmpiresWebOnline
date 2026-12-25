@@ -6,6 +6,7 @@ import { closeDialog, HELP, openDialog, reportHtml } from '../ui/dialogs.js';
 import { Hud } from '../ui/Hud.js';
 import { icon } from '../ui/icons.js';
 import { Minimap } from '../ui/Minimap.js';
+import { volumeHtml, wireVolume } from '../ui/volume.js';
 import { Input } from './Input.js';
 import { Selection } from './Selection.js';
 
@@ -68,8 +69,9 @@ export class Game {
   pauseMenu() {
     // Small screens have no room for these two in the top bar.
     const again = (run) => () => { run(); this.pauseMenu(); }, sound = [`Sound: ${this.sound.muted ? 'off' : 'on'}`, again(() => this.toggleMute())];
-    if (this.match.online) { this.dialog('<h2>Battle menu</h2><p class="lead">The battle goes on while this is open.</p>', [['Back to the war', () => this.closeDialog(), true], ['How to play', () => this.help()], sound, ['Surrender', () => { this.closeDialog(); this.commands.surrender(); }], ...(this.match.team && !this.match.isHost ? [['Leave to a bot', () => this.onExit(false)]] : [])], 'menu'); return; }
-    this.dialog('<h2>War paused</h2><p class="lead">The front line will wait.</p>', [['Resume', () => this.closeDialog(), true], ['How to play', () => this.help()], sound, [`Game speed: ${this.speed}×`, again(() => this.setSpeed(0))], ['Restart', () => this.onExit(true)], ['Quit to menu', () => this.onExit(false)]], 'menu');
+    const open = (head, buttons) => { this.dialog(head + volumeHtml(this.sound.volumes), buttons, 'menu'); wireVolume(this.sound, () => this.toggleMute(), () => this.pauseMenu()); };
+    if (this.match.online) { open('<h2>Battle menu</h2><p class="lead">The battle goes on while this is open.</p>', [['Back to the war', () => this.closeDialog(), true], ['How to play', () => this.help()], sound, ['Surrender', () => { this.closeDialog(); this.commands.surrender(); }], ...(this.match.team && !this.match.isHost ? [['Leave to a bot', () => this.onExit(false)]] : [])]); return; }
+    open('<h2>War paused</h2><p class="lead">The front line will wait.</p>', [['Resume', () => this.closeDialog(), true], ['How to play', () => this.help()], sound, [`Game speed: ${this.speed}×`, again(() => this.setSpeed(0))], ['Restart', () => this.onExit(true)], ['Quit to menu', () => this.onExit(false)]]);
   }
   /** winner is null when the connection, not the battle, decided. */
   finish(winner, reason) {

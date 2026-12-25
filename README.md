@@ -107,6 +107,7 @@ src/app/     wiring: game loop, input, selection
 - Panels are redrawn about eight times a second through `patch` in `ui/dom.js`, which changes only what differs. Replacing a button while it is being pressed would lose the click.
 - The metal frames are small SVGs in `assets/ui/`, stretched with `border-image`.
 - **Music follows the fighting.** `Soundtrack` tracks how many shots are being fired. `Score` crossfades two loops by it, `assets/music/calm.mp3` and `battle.mp3`. While they load, or if either is missing, `March` generates music in code instead. A new recording also needs its exact length in `LOOPS` and must repeat its first half second at the end.
+- Effects and music have their own volume, set in the battle menu or under Sound on the title screen, and kept in the browser by `Volumes`.
 - Graphics quality drops automatically when the frame rate does.
 - One pixel whose colour is not a number turns the whole screen black, because bloom spreads it. Phones produce them now and then, so `SmoothScenePass` replaces such pixels before bloom sees them. In shaders, never `normalize` something that may be zero.
 - In big fights the graphics card is the limit, not the simulation. Tanks and effects outside the picture are not drawn, smoke reads its noise from a small texture, and only the scene itself is multisampled (`render/passes.js`), never the full-screen steps after it.

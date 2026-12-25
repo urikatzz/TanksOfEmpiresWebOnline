@@ -8,6 +8,7 @@ import { closeDialog, HELP, openDialog } from '../ui/dialogs.js';
 import { LobbyScreen } from '../ui/LobbyScreen.js';
 import { Menu } from '../ui/Menu.js';
 import { Overlay } from '../ui/Overlay.js';
+import { volumeHtml, wireVolume } from '../ui/volume.js';
 import { Attract } from './Attract.js';
 import { Game } from './Game.js';
 import { BotMatch, OnlineMatch } from './matches.js';
@@ -42,7 +43,8 @@ function boot() {
   };
   addEventListener('pagehide', () => lobby.close());
 
-  const menu = new Menu(play, () => openDialog(HELP, [['Got it', closeDialog, true]]), online, pictures);
+  const volume = () => { sound.unlock(); openDialog(`<h2>Sound</h2>${volumeHtml(sound.volumes)}`, [['Done', closeDialog, true]], 'menu'); wireVolume(sound); };
+  const menu = new Menu(play, () => openDialog(HELP, [['Got it', closeDialog, true]]), volume, online, pictures);
   /** An invite link opens the lobby and knocks straight away. */
   const invited = () => { const code = /^#join-/i.test(location.hash) && parseCode(location.hash); if (!code || scene instanceof Game) return; history.replaceState(null, '', location.pathname + location.search); lobby.leave(); online(); lobby.join(code); };
   addEventListener('hashchange', invited);

@@ -10,12 +10,12 @@ const KEY = 'tanks-of-empires/setup', FACE = { legion: 'heavy', reapers: 'sideca
 /** The title screen and the match setup behind it. Remembers the last choices in this browser. */
 export class Menu {
   /** `pictures` gives the portrait maker on demand: it needs the graphics card, so nobody waits for it on the title screen. */
-  constructor(onStart, onHelp, onOnline, pictures) {
+  constructor(onStart, onHelp, onSound, onOnline, pictures) {
     this.root = document.getElementById('menu'); this.form = document.getElementById('setup'); this.pictures = pictures; let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* storage is optional */ }
     const pick = { level: DIFFICULTY[saved.level] ? saved.level : 'easy', map: MAPS[saved.map] ? saved.map : 'valley', color: TEAMS[saved.color] && !TEAMS[saved.color].enemy ? saved.color : 'blue', size: saved.size === '4' ? '4' : '2', race: isRace(saved.race) ? saved.race : DEFAULT_RACE, foe: isRace(saved.foe) ? saved.foe : 'any' };
     const radio = (name, v, label, cls = '', extra = '') => `<input type="radio" name="${name}" id="${name}-${v}" value="${v}" ${pick[name] === v ? 'checked' : ''}><label class="${cls}" for="${name}-${v}" ${extra}>${label}</label>`;
     const races = Object.entries(RACES), army = (name, side) => races.map(([k, r]) => radio(name, k, `<img alt="" data-face="${side}:${k}"><span>${r.name}</span>`, 'army')).join('');
-    document.getElementById('home').innerHTML = `<button class="big" id="go-battle">${icon('army')}Battle</button><button class="flat" id="go-online">${icon('online')}Play online</button><button class="flat" id="go-help">${icon('book')}How to play</button>`;
+    document.getElementById('home').innerHTML = `<button class="big" id="go-battle">${icon('army')}Battle</button><button class="flat" id="go-online">${icon('online')}Play online</button><button class="flat" id="go-help">${icon('book')}How to play</button><button class="flat" id="go-sound">${icon('sound')}Sound</button>`;
     this.form.innerHTML = `<header class="sheet-head"><button type="button" class="key" id="go-back" aria-label="Back" title="Back">${icon('back')}</button><h2>Battle setup</h2><div class="opts size">${radio('size', '2', '1 v 1', '', 'aria-label="1 against 1"')}${radio('size', '4', '2 v 2', '', 'aria-label="2 against 2"')}</div></header>
       <div class="scroll"><div class="sides"><fieldset><legend>Your army</legend><div class="opts">${army('race', 'mine')}</div></fieldset>
       <fieldset><legend>Enemy army</legend><div class="opts">${army('foe', 'foe')}${radio('foe', 'any', '<b>?</b><span>Any</span>', 'army')}</div></fieldset></div><p class="note"></p>
@@ -25,7 +25,7 @@ export class Menu {
       <footer class="go"><p id="summary"></p><button class="big">Roll out</button></footer>`;
     this.notes = this.form.querySelectorAll('.note'); this.form.onchange = () => this.describe(); this.describe();
     this.form.onsubmit = (e) => { e.preventDefault(); const v = this.read(); try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* fine */ } onStart(v); };
-    const on = (id, f) => { document.getElementById(id).onclick = f; }; on('go-battle', () => this.open('setup')); on('go-back', () => this.open('home')); on('go-help', onHelp); on('go-online', onOnline);
+    const on = (id, f) => { document.getElementById(id).onclick = f; }; on('go-battle', () => this.open('setup')); on('go-back', () => this.open('home')); on('go-help', onHelp); on('go-sound', onSound); on('go-online', onOnline);
   }
   read() { return Object.fromEntries(new FormData(this.form)); }
   get race() { return this.read().race ?? DEFAULT_RACE; }

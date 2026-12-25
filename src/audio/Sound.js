@@ -2,10 +2,11 @@ import { clamp } from '../core/math.js';
 import { March } from './March.js';
 import { Score } from './Score.js';
 import { Soundtrack } from './Soundtrack.js';
+import { Volumes } from './Volumes.js';
 
 /** Synthesised sound: every shot, blast and fanfare is built from noise and oscillators. Only the music may be recorded. */
 export class Sound {
-  constructor() { this.ctx = null; this.muted = false; this.last = {}; this.ear = () => ({ gain: 1, pan: 0 }); }
+  constructor(volumes = new Volumes()) { this.volumes = volumes; this.ctx = null; this.muted = false; this.last = {}; this.ear = () => ({ gain: 1, pan: 0 }); }
 
   /** Browsers only allow audio after a click, so this is called from the first one. */
   unlock() {
@@ -14,13 +15,17 @@ export class Sound {
     const c = this.ctx = new C(); this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.6;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 6; this.master.connect(comp).connect(c.destination);
     const n = c.sampleRate * 2, b = this.noise = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-    this.music = new Soundtrack(new March(this, 2), Score.load(c, this.master)); // the delay lets a quick download skip the march
+    const bus = (kind) => { const g = c.createGain(); g.gain.value = this.volumes.gain(kind); g.connect(this.master); return g; }; this.buses = { effects: bus('effects'), music: bus('music') };
+    this.music = new Soundtrack(new March(this, 2), Score.load(c, this.buses.music)); // the delay lets a quick download skip the march
   }
   setMuted(m) { this.muted = m; if (this.ctx) this.master.gain.linearRampToValueAtTime(m ? 0 : 0.6, this.ctx.currentTime + 0.1); }
 
+  /** `kind` is 'effects' or 'music', `v` runs from 0 to 1. */
+  setVolume(kind, v) { this.volumes.set(kind, v); if (this.ctx) this.buses[kind].gain.setTargetAtTime(this.volumes.gain(kind), this.ctx.currentTime, 0.03); }
+
   /** True when `key` has not sounded within `gap` seconds; stops big fights turning to mush. */
   free(key, gap) { const t = this.ctx.currentTime; if (t - (this.last[key] ?? -9) < gap) return false; this.last[key] = t; return true; }
-  out(gain, pan) { const g = this.ctx.createGain(); g.gain.value = gain; if (this.ctx.createStereoPanner) { const p = this.ctx.createStereoPanner(); p.pan.value = clamp(pan, -0.8, 0.8); g.connect(p).connect(this.master); } else g.connect(this.master); return g; }
+  out(gain, pan) { const g = this.ctx.createGain(); g.gain.value = gain; if (this.ctx.createStereoPanner) { const p = this.ctx.createStereoPanner(); p.pan.value = clamp(pan, -0.8, 0.8); g.connect(p).connect(this.buses.effects); } else g.connect(this.buses.effects); return g; }
   hiss(dest, { t = 0, dur, from, to, q = 0.8, vol = 1, type = 'lowpass', attack = 0.002 }) {
     const c = this.ctx, at = c.currentTime + t, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(from, at); f.frequency.exponentialRampToValueAtTime(Math.max(20, to), at + dur);
     g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(vol, at + attack); g.gain.exponentialRampToValueAtTime(0.0008, at + dur); s.connect(f).connect(g).connect(dest); s.start(at, Math.random() * 1.2); s.stop(at + dur + 0.02);
