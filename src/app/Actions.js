@@ -18,14 +18,14 @@ export function actionsFor(game) {
     const shortest = () => twins.reduce((a, x) => (cmd.queued(x) < cmd.queued(a) ? x : a), twins[0]);
     if (b.complete) {
       for (const t of b.def.trains ?? []) out.push({ id: `train:${t}`, img: ['unit', t], title: UNITS[t].name, text: UNITS[t].role, cost: UNITS[t].cost, stats: UNITS[t], locked: Rules.unit(p, t), badge: twins.reduce((n, x) => n + x.queue.filter((j) => j.id === t).length, 0) || '', run: (ev) => { let r; for (let i = 0; i < (ev?.shiftKey ? 5 : 1); i++) { const q = cmd.train(shortest(), t); r = r?.ok ? r : q; if (!q.ok) break; } return r; } });
-      if (b.type === 'hq' && p.age < MAX_AGE) { const a = AGES[p.age + 1]; out.push({ id: 'age', icon: 'age', cls: 'age', title: `Advance to ${a.name}`, text: `Unlocks ${p.race.unlocks[p.age + 1]}. All tanks get tougher.`, cost: a.cost, time: a.time, locked: Rules.age(world, p), run: () => cmd.advanceAge(b) }); }
+      if (b.type === 'hq' && p.age < MAX_AGE) { const a = AGES[p.age + 1]; out.push({ id: 'age', icon: 'age', cls: 'age', title: `Advance to ${a.name}`, short: a.name, text: `Unlocks ${p.race.unlocks[p.age + 1]}. All tanks get tougher.`, cost: a.cost, time: a.time, locked: Rules.age(world, p), run: () => cmd.advanceAge(b) }); }
       for (const id of b.def.techs ?? []) {
         const t = TECHS[id]; if (p.techs.has(id) || (t.needs && !p.techs.has(t.needs))) continue;
         out.push({ id: `tech:${id}`, icon: t.icon, title: t.name, text: p.race.inOwnWords(t.desc), cost: t.cost, time: t.time, locked: Rules.tech(p, id), run: () => cmd.research(twins.find((x) => !x.queue.length) ?? b, id) });
       }
     }
-    if (b.complete && b.def.trains) out.push({ id: 'rally', icon: 'rally', title: 'Gathering point', text: p.race.inOwnWords('Choose where new tanks go. Pick trees or ore to put new Dozers straight to work.'), on: game.input?.mode === 'rally', slot: 10, run: () => { game.input.arm('rally'); return { ok: true }; } });
-    out.push({ id: 'scrap', icon: 'scrap', title: b.complete ? 'Demolish' : 'Cancel construction', text: b.complete ? 'Blows it up. No refund.' : 'Returns most of the cost.', slot: 11, run: () => game.confirmScrap(b) });
+    if (b.complete && b.def.trains) out.push({ id: 'rally', icon: 'rally', title: 'Gathering point', short: 'Gather at', text: p.race.inOwnWords('Choose where new tanks go. Pick trees or ore to put new Dozers straight to work.'), on: game.input?.mode === 'rally', slot: 10, run: () => { game.input.arm('rally'); return { ok: true }; } });
+    out.push({ id: 'scrap', icon: 'scrap', title: b.complete ? 'Demolish' : 'Cancel construction', short: b.complete ? 'Demolish' : 'Cancel', text: b.complete ? 'Blows it up. No refund.' : 'Returns most of the cost.', slot: 11, run: () => game.confirmScrap(b) });
     return out;
   }
   if (!sel.units.length) return out;
@@ -35,9 +35,9 @@ export function actionsFor(game) {
     return out;
   }
   const mode = game.input?.mode;
-  out.push({ id: 'attackMove', icon: 'attack', title: 'Attack-move', text: 'Advance to a point and destroy anything on the way. Then click the ground.', on: mode === 'attackMove', run: () => { game.input.arm('attackMove'); return { ok: true }; } });
+  out.push({ id: 'attackMove', icon: 'attack', title: 'Attack-move', short: 'Attack', text: 'Advance to a point and destroy anything on the way. Then click the ground.', on: mode === 'attackMove', run: () => { game.input.arm('attackMove'); return { ok: true }; } });
   out.push({ id: 'patrol', icon: 'patrol', title: 'Patrol', text: 'Drive back and forth between here and a point.', on: mode === 'patrol', run: () => { game.input.arm('patrol'); return { ok: true }; } });
-  out.push({ id: 'hold', icon: 'hold', title: 'Hold position', text: 'Fire at what comes in range but never chase.', on: sel.army.length > 0 && sel.army.every((u) => u.order?.name === 'hold'), run: () => cmd.hold(sel.units) });
+  out.push({ id: 'hold', icon: 'hold', title: 'Hold position', short: 'Hold', text: 'Fire at what comes in range but never chase.', on: sel.army.length > 0 && sel.army.every((u) => u.order?.name === 'hold'), run: () => cmd.hold(sel.units) });
   out.push({ id: 'stop', icon: 'stop', title: 'Stop', text: 'Cancel orders and stand guard.', run: () => cmd.stop(sel.units) });
   const bikes = sel.units.filter((u) => world.commands.hasNitro(u));
   if (bikes.length) {

@@ -1,4 +1,4 @@
-import { TOUCH } from './dom.js';
+import { COMPACT, TOUCH } from './dom.js';
 import { icon } from './icons.js';
 
 const own = (g, type) => g.world.buildings.filter((b) => b.owner === g.me && b.type === type && b.complete).length;
@@ -22,7 +22,10 @@ const STEPS = [
 const wording = (t) => (TOUCH ? t.replace('Drag a box over them, right-click', 'Tap the box button, drag over them, then tap').replace('Right-click', 'Tap').replace(/, then press Q| and press Q| with Q/, ', then use the buttons') : t);
 
 export class Briefing {
-  constructor(game) { this.game = game; this.done = new Set(); this.timer = 0; this.el = document.getElementById('briefing'); this.el.hidden = false; this.draw(); }
+  constructor(game) {
+    this.game = game; this.done = new Set(); this.timer = 0; const el = this.el = document.getElementById('briefing'); el.hidden = false; el.classList.toggle('open', !COMPACT.matches);
+    el.onclick = (e) => { if (e.target.closest('button')) { el.classList.toggle('open'); this.draw(); } }; this.draw();
+  }
   update(dt) {
     if ((this.timer -= dt) > 0) return;
     this.timer = 0.5;
@@ -31,10 +34,9 @@ export class Briefing {
     if (this.done.size > before) { this.game.sound.ui('ready'); this.draw(); }
   }
   text(t) { return typeof t === 'function' ? t(this.game) : this.game.player.race.inOwnWords(t); }
-  /** Shows the latest success and the next few things to do. */
+  /** Open: the latest success and the next few things to do. Closed: one line with the next step. */
   draw() {
-    const todo = STEPS.map((_, i) => i).filter((i) => !this.done.has(i)).slice(0, 3), rows = this.latest === undefined ? todo : [this.latest, ...todo];
-    this.el.innerHTML = `<h2>Field orders <button aria-label="Hide field orders" title="Hide">${icon('cancel')}</button></h2><ol>${rows.map((n) => `<li class="${this.done.has(n) ? 'done' : n === todo[0] ? 'now' : ''}">${this.text(STEPS[n][0])}${n === todo[0] ? `<small>${wording(this.text(STEPS[n][1]))}</small>` : ''}</li>`).join('')}</ol>`;
-    this.el.querySelector('button').onclick = () => { this.el.hidden = true; };
+    const todo = STEPS.map((_, i) => i).filter((i) => !this.done.has(i)).slice(0, 3), rows = this.latest === undefined ? todo : [this.latest, ...todo], open = this.el.classList.contains('open');
+    this.el.innerHTML = `<button class="head" aria-expanded="${open}"><b>${open ? 'Field orders' : this.text(STEPS[todo[0]][0])}</b><span>${this.done.size}/${STEPS.length}</span>${icon('chevron')}</button><ol>${rows.map((n) => `<li class="${this.done.has(n) ? 'done' : n === todo[0] ? 'now' : ''}">${this.text(STEPS[n][0])}${n === todo[0] ? `<small>${wording(this.text(STEPS[n][1]))}</small>` : ''}</li>`).join('')}</ol>`;
   }
 }

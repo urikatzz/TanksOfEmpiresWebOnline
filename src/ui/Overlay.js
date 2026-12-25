@@ -6,7 +6,9 @@ export class Overlay {
   resize() { this.k = Math.min(2, devicePixelRatio || 1); this.canvas.width = innerWidth * this.k; this.canvas.height = innerHeight * this.k; }
   clear() { this.g.setTransform(1, 0, 0, 1, 0, 0); this.g.clearRect(0, 0, this.canvas.width, this.canvas.height); }
 
-  bar(x, y, w, f, color, h = 4) { const g = this.g; g.fillStyle = '#10150cd9'; g.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2); g.fillStyle = color; g.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, f)), h); }
+  bar(x, y, w, f, color, h = 4) { const g = this.g; g.fillStyle = '#10150cd9'; g.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2); g.fillStyle = color; g.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, f)), h);
+    if (h < 4) return; g.fillStyle = '#ffffff4d'; g.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, f)), 1.2); if (w > 30) { g.fillStyle = '#10150cb0'; for (let i = 1; i < 4; i++) g.fillRect(x - w / 2 + (w * i) / 4 - 0.5, y, 1, h); }
+  }
   hp(e) { const f = e.hp / e.maxHp; return f > 0.6 ? '#8fcf6a' : f > 0.3 ? '#e8b549' : '#e8553a'; }
 
   draw(game) {

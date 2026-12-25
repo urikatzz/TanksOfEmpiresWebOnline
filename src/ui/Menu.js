@@ -2,28 +2,45 @@ import { DIFFICULTY, RACES } from '../core/config.js';
 import { DEFAULT_RACE, isRace } from '../core/Race.js';
 import { MAPS } from '../core/MapGenerator.js';
 import { TEAMS } from '../render/palette.js';
+import { icon } from './icons.js';
+import { mapStyle } from './mapPictures.js';
 
-export const SCENES = { valley: 'linear-gradient(100deg,#64843a 0 38%,#c2aa72 38% 42%,#2f7480 42% 58%,#c2aa72 58% 62%,#8a9a4a 62%)', mesa: 'linear-gradient(100deg,#e0b87a 0 36%,#b4603c 36% 46%,#7e3c28 46% 58%,#d09a5e 58%)', frost: 'radial-gradient(ellipse 34% 75% at 50% 55%,#2f6780 0 72%,#cfe4ec 73% 90%,#f0f4f7 91%)' };
-const KEY = 'tanks-of-empires/setup';
+const KEY = 'tanks-of-empires/setup', FACE = { legion: 'heavy', reapers: 'sidecar' }, FACE_AGE = 3;
 
-/** Match setup. Remembers the last choices in this browser. */
+/** The title screen and the match setup behind it. Remembers the last choices in this browser. */
 export class Menu {
-  constructor(onStart, onHelp, onOnline) {
-    this.root = document.getElementById('menu'); this.form = document.getElementById('setup'); let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* storage is optional */ }
+  /** `pictures` gives the portrait maker on demand: it needs the graphics card, so nobody waits for it on the title screen. */
+  constructor(onStart, onHelp, onOnline, pictures) {
+    this.root = document.getElementById('menu'); this.form = document.getElementById('setup'); this.pictures = pictures; let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* storage is optional */ }
     const pick = { level: DIFFICULTY[saved.level] ? saved.level : 'easy', map: MAPS[saved.map] ? saved.map : 'valley', color: TEAMS[saved.color] && !TEAMS[saved.color].enemy ? saved.color : 'blue', size: saved.size === '4' ? '4' : '2', race: isRace(saved.race) ? saved.race : DEFAULT_RACE, foe: isRace(saved.foe) ? saved.foe : 'any' };
-    const radio = (name, v, label, cls = '', style = '') => `<input type="radio" name="${name}" id="${name}-${v}" value="${v}" ${pick[name] === v ? 'checked' : ''}><label class="${cls}" for="${name}-${v}" ${style}>${label}</label>`;
-    const races = Object.entries(RACES);
-    this.form.innerHTML = `<fieldset><legend>Battle</legend><div class="opts">${radio('size', '2', '1 against 1')}${radio('size', '4', '2 against 2')}</div></fieldset>
-      <div class="pair"><fieldset><legend>Your army</legend><div class="opts">${races.map(([k, r]) => radio('race', k, r.name)).join('')}</div></fieldset>
-      <fieldset><legend>Enemy army</legend><div class="opts">${races.map(([k, r]) => radio('foe', k, r.name)).join('')}${radio('foe', 'any', 'Any')}</div></fieldset><p class="note"></p></div>
-      <fieldset><legend>Enemy commander</legend><div class="opts">${Object.entries(DIFFICULTY).map(([k, d]) => radio('level', k, d.name)).join('')}</div><p class="note"></p></fieldset>
-      <fieldset><legend>Battlefield</legend><div class="opts">${Object.entries(MAPS).map(([k, m]) => radio('map', k, `<i style="background:${SCENES[k]}"></i><span>${m.name}</span>`, 'map')).join('')}</div><p class="note"></p></fieldset>
-      <fieldset><legend>Your colour</legend><div class="opts">${Object.entries(TEAMS).filter(([, t]) => !t.enemy).map(([k, t]) => radio('color', k, '', 'dot', `style="background:${t.css}" aria-label="${t.name}" title="${t.name}"`)).join('')}</div></fieldset>
-      <div class="go"><button class="big">Roll out</button><button type="button" class="flat" id="go-online">Play online</button><button type="button" class="flat" id="go-help">How to play</button></div>`;
-    const read = () => Object.fromEntries(new FormData(this.form)), notes = this.form.querySelectorAll('.note'), show = () => { const v = read(); notes[0].textContent = `${RACES[v.race].name}: ${RACES[v.race].blurb.toLowerCase()}`; notes[1].textContent = v.size === '4' ? `${DIFFICULTY[v.level].blurb}. Your ally is a ${DIFFICULTY[v.level].name} too` : DIFFICULTY[v.level].blurb; notes[2].textContent = MAPS[v.map].blurb; }; show(); this.form.onchange = show;
-    this.form.onsubmit = (e) => { e.preventDefault(); const v = read(); try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* fine */ } onStart(v); }; document.getElementById('go-help').onclick = onHelp; document.getElementById('go-online').onclick = onOnline;
+    const radio = (name, v, label, cls = '', extra = '') => `<input type="radio" name="${name}" id="${name}-${v}" value="${v}" ${pick[name] === v ? 'checked' : ''}><label class="${cls}" for="${name}-${v}" ${extra}>${label}</label>`;
+    const races = Object.entries(RACES), army = (name, side) => races.map(([k, r]) => radio(name, k, `<img alt="" data-face="${side}:${k}"><span>${r.name}</span>`, 'army')).join('');
+    document.getElementById('home').innerHTML = `<button class="big" id="go-battle">${icon('army')}Battle</button><button class="flat" id="go-online">${icon('online')}Play online</button><button class="flat" id="go-help">${icon('book')}How to play</button>`;
+    this.form.innerHTML = `<header class="sheet-head"><button type="button" class="key" id="go-back" aria-label="Back" title="Back">${icon('back')}</button><h2>Battle setup</h2><div class="opts size">${radio('size', '2', '1 v 1', '', 'aria-label="1 against 1"')}${radio('size', '4', '2 v 2', '', 'aria-label="2 against 2"')}</div></header>
+      <div class="scroll"><div class="sides"><fieldset><legend>Your army</legend><div class="opts">${army('race', 'mine')}</div></fieldset>
+      <fieldset><legend>Enemy army</legend><div class="opts">${army('foe', 'foe')}${radio('foe', 'any', '<b>?</b><span>Any</span>', 'army')}</div></fieldset></div><p class="note"></p>
+      <fieldset class="paint"><legend>Your colour</legend><div class="opts">${Object.entries(TEAMS).filter(([, t]) => !t.enemy).map(([k, t]) => radio('color', k, '', 'dot', `style="--team:${t.css}" aria-label="${t.name}" title="${t.name}"`)).join('')}</div></fieldset>
+      <fieldset class="levels"><legend>Enemy commander</legend><div class="opts">${Object.entries(DIFFICULTY).map(([k, d], i) => radio('level', k, `<i>${icon('rank').repeat(i + 1)}</i><span>${d.name}</span>`, 'level')).join('')}</div><p class="note"></p></fieldset>
+      <fieldset class="maps"><legend>Battlefield</legend><div class="opts">${Object.entries(MAPS).map(([k, m]) => radio('map', k, `<i data-map="${k}"></i><span>${m.name}</span>`, 'map')).join('')}</div><p class="note"></p></fieldset></div>
+      <footer class="go"><p id="summary"></p><button class="big">Roll out</button></footer>`;
+    this.notes = this.form.querySelectorAll('.note'); this.form.onchange = () => this.describe(); this.describe();
+    this.form.onsubmit = (e) => { e.preventDefault(); const v = this.read(); try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* fine */ } onStart(v); };
+    const on = (id, f) => { document.getElementById(id).onclick = f; }; on('go-battle', () => this.open('setup')); on('go-back', () => this.open('home')); on('go-help', onHelp); on('go-online', onOnline);
   }
-  get race() { return new FormData(this.form).get('race') ?? DEFAULT_RACE; }
-  get color() { return new FormData(this.form).get('color') ?? 'blue'; }
+  read() { return Object.fromEntries(new FormData(this.form)); }
+  get race() { return this.read().race ?? DEFAULT_RACE; }
+  get color() { return this.read().color ?? 'blue'; }
   show() { this.root.hidden = false; this.root.classList.add('ready'); } hide() { this.root.hidden = true; }
+
+  /** 'home', 'setup' or 'online'. */
+  open(page) {
+    this.root.dataset.page = page; this.root.scrollTop = 0; this.form.hidden = page !== 'setup'; document.getElementById('home').hidden = page !== 'home';
+    if (page === 'setup') setTimeout(() => this.illustrate(), 30); // the page shows first, its pictures follow
+  }
+  describe() {
+    const v = this.read(), team = v.size === '4', { name, blurb } = DIFFICULTY[v.level]; this.notes[0].textContent = `${RACES[v.race].name}: ${RACES[v.race].blurb[0].toLowerCase()}${RACES[v.race].blurb.slice(1)}`; this.notes[1].textContent = team ? `${blurb}. Your ally is a ${name} too` : blurb; this.notes[2].textContent = MAPS[v.map].blurb;
+    document.getElementById('summary').textContent = `${team ? '2 against 2' : '1 against 1'} on ${MAPS[v.map].name}, ${name}`; if (this.illustrated) this.faces();
+  }
+  illustrate() { if (this.form.hidden) return; this.illustrated = true; this.faces(); this.form.querySelectorAll('[data-map]').forEach((i) => { if (!i.style.backgroundImage) i.style.cssText = mapStyle(i.dataset.map); }); }
+  faces() { const { color } = this; this.form.querySelectorAll('[data-face]').forEach((img) => { const [side, race] = img.dataset.face.split(':'); img.src = this.pictures().get('unit', FACE[race], side === 'mine' ? color : 'red', FACE_AGE, race); }); }
 }

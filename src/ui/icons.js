@@ -34,6 +34,13 @@ const P = {
   bell: '<path d="M12 2a6 6 0 0 1 6 6v6l2.500 3.500h-17L6 14V8a6 6 0 0 1 6-6zM9.500 19h5a2.500 2.500 0 0 1-5 0z" fill="currentColor"/>',
   pause: '<path d="M6 4h4.500v16H6zM13.500 4H18v16h-4.500z" fill="currentColor"/>',
   sound: '<path d="M3 9h4l6-5v16l-6-5H3zM16 8c2 2 2 6 0 8l1.400 1.400c3-3 3-7.800 0-10.800z" fill="currentColor"/>',
+  menu: '<path d="M3 5h18v3H3zM3 10.500h18v3H3zM3 16h18v3H3z" fill="currentColor"/>',
+  plus: '<path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z" fill="currentColor"/>',
+  back: '<path d="M15.500 3l2.500 2.500L11.500 12l6.500 6.500-2.500 2.500-9-9z" fill="currentColor"/>',
+  chevron: '<path d="M3 8.500L5.500 6 12 12.500 18.500 6 21 8.500l-9 9z" fill="currentColor"/>',
+  online: '<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 2.600V11H7.600c.2-3 1.500-5.400 3.400-6.400zM13 4.600c1.900 1 3.200 3.400 3.400 6.400H13zM5.600 11H4.100a8 8 0 0 1 3.200-5.400C6.300 7 5.700 8.900 5.600 11zm0 2c.1 2.100.7 4 1.700 5.400A8 8 0 0 1 4.100 13zm2 0H11v6.400c-1.900-1-3.200-3.400-3.400-6.400zm5.400 6.400V13h3.400c-.2 3-1.500 5.400-3.400 6.400zm3.700-1c1-1.400 1.600-3.300 1.700-5.400h1.500a8 8 0 0 1-3.200 5.400zm1.700-7.400c-.1-2.100-.7-4-1.700-5.400a8 8 0 0 1 3.200 5.400z" fill="currentColor"/>',
+  book: '<path d="M3 4c3-1 6-.700 8 1v15c-2-1.500-5-1.800-8-1zM21 4c-3-1-6-.700-8 1v15c2-1.500 5-1.800 8-1z" fill="currentColor"/>',
+  rank: '<path d="M12 5l8 6v4l-8-6-8 6v-4z" fill="currentColor"/>',
   mute: '<path d="M3 9h4l6-5v16l-6-5H3zM16 9.400L17.400 8l2.100 2.100L21.600 8 23 9.400 20.900 11.500 23 13.600 21.600 15l-2.100-2.100L17.400 15 16 13.600l2.100-2.100z" fill="currentColor"/>',
 };
 export const icon = (name, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] ?? ''}</svg>`;

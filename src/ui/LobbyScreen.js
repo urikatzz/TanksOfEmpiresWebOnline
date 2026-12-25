@@ -1,8 +1,8 @@
 import { DIFFICULTY, RACES } from '../core/config.js';
 import { MAPS } from '../core/MapGenerator.js';
 import { randomName } from '../net/protocol.js';
-import { SCENES } from './Menu.js';
 import { h } from './dom.js';
+import { mapStyle } from './mapPictures.js';
 
 const KEY = 'tanks-of-empires/name', NOTICE_MS = 6000;
 const inviteLink = (code) => `${location.origin}${location.pathname}#join-${code}`;
@@ -14,8 +14,8 @@ export class LobbyScreen {
     lobby.onChange = () => this.render(); lobby.onNotice = (t) => this.notice(t);
   }
   static savedName() { try { return localStorage.getItem(KEY) || randomName(); } catch { return randomName(); } }
-  show() { this.root.hidden = false; document.getElementById('menu').classList.add('online'); this.view = null; this.lobby.open(); this.render(); }
-  hide() { this.root.hidden = true; document.getElementById('menu').classList.remove('online'); }
+  show() { this.root.hidden = false; this.view = null; this.lobby.open(); this.render(); }
+  hide() { this.root.hidden = true; }
   /** Stays up for a few seconds even if the screen is redrawn, but not after moving to another one. */
   notice(text) { this.note = text; this.noteUntil = performance.now() + NOTICE_MS; if (this.noteEl) this.noteEl.textContent = text; }
 
@@ -27,7 +27,7 @@ export class LobbyScreen {
   paint(...children) { this.noteEl = h('p', { class: 'notice', role: 'status' }, (performance.now() < this.noteUntil && this.note) || ''); this.root.replaceChildren(...children.filter(Boolean), this.noteEl); }
 
   mapPicker(selected, onPick, disabled = false) {
-    return h('div', { class: 'opts' }, Object.entries(MAPS).map(([k, m]) => [h('input', { type: 'radio', name: 'online-map', id: `online-${k}`, value: k, checked: k === selected, disabled, onchange: () => onPick(k) }), h('label', { class: 'map', for: `online-${k}` }, h('i', { style: `background:${SCENES[k]}` }), h('span', {}, m.name))]));
+    return h('div', { class: 'opts' }, Object.entries(MAPS).map(([k, m]) => [h('input', { type: 'radio', name: 'online-map', id: `online-${k}`, value: k, checked: k === selected, disabled, onchange: () => onPick(k) }), h('label', { class: 'map', for: `online-${k}` }, h('i', { style: mapStyle(k) }), h('span', {}, m.name))]));
   }
 
   sizePicker(selected, onPick, disabled = false) {
@@ -48,12 +48,12 @@ export class LobbyScreen {
       h('div', { class: 'split wrap' }, h('label', { class: 'inline', for: 'player-name' }, 'Your name', name), h('form', { class: 'inline', onsubmit: (e) => { e.preventDefault(); lobby.join(code.value); } }, code, h('button', { class: 'flat' }, 'Join by code'))),
       h('fieldset', {}, h('legend', {}, 'Open battles'), this.list),
       h('fieldset', {}, h('legend', {}, 'Or host your own'), this.sizePicker(this.size, (n) => { this.size = n; }), this.mapPicker(this.map, (m) => { this.map = m; }), h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'room-public', checked: this.isPublic, onchange: (e) => { this.isPublic = e.target.checked; } }), 'Show it in the list, so anyone can join')),
-      h('div', { class: 'go' }, h('button', { class: 'big', id: 'room-host', onclick: () => { this.sound.unlock(); lobby.host(this.map, this.size, this.isPublic); } }, 'Host a battle'), h('button', { class: 'flat', onclick: () => { lobby.close(); this.onBack(); } }, 'Back')),
+      h('div', { class: 'go' }, h('button', { class: 'big', id: 'room-host', onclick: () => { this.sound.unlock(); lobby.host(this.map, this.size, this.isPublic); } }, 'Host a battle'), h('button', { class: 'flat back', onclick: () => { lobby.close(); this.onBack(); } }, 'Back')),
       h('p', { class: 'fine' }, 'In 2 against 2, bots take the seats nobody wants. Browsers connect directly to the host, so host and guests can see each other’s IP address.'));
   }
   refreshList() {
     const { lobby } = this; this.status.textContent = lobby.online ? 'Lobby connected' : 'Connecting to the lobby…'; this.status.className = lobby.online ? 'live' : '';
-    const rows = lobby.listings.map((r) => h('li', {}, h('i', { style: `background:${SCENES[r.map]}` }), h('b', {}, r.name), h('span', {}, `${r.size === 4 ? `2 against 2, ${r.free} free` : '1 against 1'}, ${MAPS[r.map].name}`), h('button', { class: 'flat', 'aria-label': `Join ${r.name}`, onclick: () => { this.sound.unlock(); lobby.join(r.code); } }, 'Join')));
+    const rows = lobby.listings.map((r) => h('li', {}, h('i', { style: mapStyle(r.map) }), h('b', {}, r.name), h('span', {}, `${r.size === 4 ? `2 against 2, ${r.free} free` : '1 against 1'}, ${MAPS[r.map].name}`), h('button', { class: 'flat', 'aria-label': `Join ${r.name}`, onclick: () => { this.sound.unlock(); lobby.join(r.code); } }, 'Join')));
     this.list.replaceChildren(...(rows.length ? rows : [h('li', { class: 'none' }, lobby.online ? 'Nobody is waiting right now. Host a battle and it shows up here.' : 'Looking for battles…')]));
   }
   joining() {

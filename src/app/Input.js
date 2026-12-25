@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BUILDINGS } from '../core/config.js';
-import { actionsFor, HOTKEYS } from './Actions.js';
+import { HOTKEYS } from './Actions.js';
 
 const EDGE = 6, CURSORS = {
   normal: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cpath d='M3 2l19 9-8 3-3 9z' fill='%23f1e7c9' stroke='%231e251a' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E\") 3 2, default",
@@ -139,14 +139,17 @@ export class Input {
   key(e) {
     const g = this.game, k = e.key.toLowerCase(); if (e.metaKey || e.altKey || g.modal) { if (k === 'escape' && g.modal) g.closeDialog(); return; }
     this.keys.add(k); g.sound.unlock();
-    if (/^[0-9]$/.test(e.key) || /^Digit\d$/.test(e.code)) { const n = +e.code.slice(-1); e.preventDefault(); if (e.shiftKey || e.ctrlKey) { this.sel.save(n); g.hud.toast(`Group ${n} set`); } else { const l = this.sel.recall(n); if (l.length && this.lastGroup === n && performance.now() - this.groupAt < 350) this.view.rig.glide(l[0].x, l[0].z); this.lastGroup = n; this.groupAt = performance.now(); } return; }
+    if (/^[0-9]$/.test(e.key) || /^Digit\d$/.test(e.code)) { const n = +e.code.slice(-1); e.preventDefault(); if (e.shiftKey || e.ctrlKey) { this.sel.save(n); g.hud.toast(`Group ${n} set`); } else this.recall(n); return; }
     if (e.ctrlKey || e.repeat) return;
     // The delete key on a Mac keyboard reports itself as Backspace.
     const scrap = () => g.confirmScrap(...this.sel.items.filter((x) => x.owner === g.me));
     const quick = { escape: () => { if (!this.cancel()) { if (this.sel.items.length) this.sel.clear(); else g.pauseMenu(); } }, p: () => g.togglePause(), h: () => g.goHome(), ' ': () => g.goAlert(), '.': () => g.nextIdle(), tab: () => g.nextIdle(), u: () => g.selectArmy(), m: () => g.toggleMute(), delete: scrap, backspace: scrap, '+': () => g.setSpeed(1), '=': () => g.setSpeed(1), '-': () => g.setSpeed(-1), f1: () => g.help() };
     if (quick[k]) { e.preventDefault(); quick[k](); return; }
-    const i = HOTKEYS.indexOf(k); if (i >= 0) { const a = g.hud.slots(actionsFor(g))[i]; if (a) g.hud.trigger(a, e); }
+    const i = HOTKEYS.indexOf(k); if (i >= 0) g.hud.hotkey(i, e);
   }
+
+  /** Selects a saved group. Asking twice in a row also moves the camera there. */
+  recall(n) { const l = this.sel.recall(n), now = performance.now(); if (l.length && this.lastGroup === n && now - this.groupAt < 450) this.view.rig.glide(l[0].x, l[0].z); this.lastGroup = n; this.groupAt = now; }
 
   update(dt) {
     const { view, mouse, keys } = this, rig = view.rig, v = rig.gd * 0.95 * dt; let r = 0, u = 0; const on = (...k) => k.some((q) => keys.has(q));

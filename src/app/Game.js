@@ -43,11 +43,11 @@ export class Game {
   }
   alarm(t) {
     const { world } = this; if (world.time - this.lastAlert < 14) return; const r = this.view.rig, near = Math.hypot(t.x - r.x, t.z - r.z) < r.d * 0.42; this.alertAt = { x: t.x, z: t.z }; if (near && t.kind === 'unit') return;
-    this.lastAlert = world.time; this.minimap.ping(t.x, t.z); this.hud.toast(t.kind === 'building' ? 'Our base is under attack' : t.def.worker ? this.player.race.inOwnWords('Dozers under attack') : 'Our tanks are under attack', true); this.sound.ui('alarm');
+    this.lastAlert = world.time; this.minimap.ping(t.x, t.z); this.hud.alert(); this.hud.toast(t.kind === 'building' ? 'Our base is under attack' : t.def.worker ? this.player.race.inOwnWords('Dozers under attack') : 'Our tanks are under attack', true); this.sound.ui('alarm');
   }
 
   /** An ally's base is in trouble: say so, but less often than for our own. */
-  allyAlarm(t) { const { world } = this; if (world.time - (this.lastAllyAlert ?? -99) < 25) return; this.lastAllyAlert = world.time; this.alertAt = { x: t.x, z: t.z }; this.minimap.ping(t.x, t.z, '#7fc8ff'); this.hud.toast(`${t.player.name} is under attack`, true); }
+  allyAlarm(t) { const { world } = this; if (world.time - (this.lastAllyAlert ?? -99) < 25) return; this.lastAllyAlert = world.time; this.alertAt = { x: t.x, z: t.z }; this.minimap.ping(t.x, t.z, '#7fc8ff'); this.hud.alert(); this.hud.toast(`${t.player.name} is under attack`, true); }
 
   /* ---- actions shared by buttons and keys ---- */
   setSpeed(d) { if (this.match.online) return; let i = SPEEDS.indexOf(this.speed); i = d === 0 ? (i + 1) % SPEEDS.length : clamp(i + d, 0, SPEEDS.length - 1); this.speed = SPEEDS[i]; document.getElementById('t-speed').textContent = `${this.speed}×`; }
@@ -62,12 +62,14 @@ export class Game {
     if (!list.length) return { ok: true }; const live = list.filter((e) => e.kind === 'building' && !e.complete); if (live.length === list.length) { for (const e of list) this.commands.scrap(e); return { ok: true }; }
     this.dialog(`<h2>Destroy ${list.length > 1 ? `${list.length} ${list[0].kind === 'building' ? 'buildings' : 'tanks'}` : `this ${list[0].def.name}`}?</h2><p class="lead">There is no refund and no undo.</p>`, [['Keep', () => this.closeDialog()], ['Destroy', () => { for (const e of list) if (e.alive) this.commands.scrap(e); this.closeDialog(); }]]); return { ok: true };
   }
-  dialog(html, buttons) { this.modal = true; this.hud.hideTip(); openDialog(html, buttons); }
+  dialog(html, buttons, cls) { this.modal = true; this.hud.hideTip(); openDialog(html, buttons, cls); }
   closeDialog() { if (this.over) return; this.modal = false; closeDialog(); }
   help() { this.dialog(HELP, [['Back to the war', () => this.closeDialog(), true]]); }
   pauseMenu() {
-    if (this.match.online) { this.dialog('<h2>Battle menu</h2><p class="lead">The battle goes on while this is open.</p>', [['Back to the war', () => this.closeDialog(), true], ['How to play', () => this.help()], ['Surrender', () => { this.closeDialog(); this.commands.surrender(); }], ...(this.match.team && !this.match.isHost ? [['Leave to a bot', () => this.onExit(false)]] : [])]); return; }
-    this.dialog('<h2>War paused</h2><p class="lead">The front line will wait.</p>', [['Resume', () => this.closeDialog(), true], ['How to play', () => this.help()], ['Restart', () => this.onExit(true)], ['Quit to menu', () => this.onExit(false)]]);
+    // Small screens have no room for these two in the top bar.
+    const again = (run) => () => { run(); this.pauseMenu(); }, sound = [`Sound: ${this.sound.muted ? 'off' : 'on'}`, again(() => this.toggleMute())];
+    if (this.match.online) { this.dialog('<h2>Battle menu</h2><p class="lead">The battle goes on while this is open.</p>', [['Back to the war', () => this.closeDialog(), true], ['How to play', () => this.help()], sound, ['Surrender', () => { this.closeDialog(); this.commands.surrender(); }], ...(this.match.team && !this.match.isHost ? [['Leave to a bot', () => this.onExit(false)]] : [])], 'menu'); return; }
+    this.dialog('<h2>War paused</h2><p class="lead">The front line will wait.</p>', [['Resume', () => this.closeDialog(), true], ['How to play', () => this.help()], sound, [`Game speed: ${this.speed}×`, again(() => this.setSpeed(0))], ['Restart', () => this.onExit(true)], ['Quit to menu', () => this.onExit(false)]], 'menu');
   }
   /** winner is null when the connection, not the battle, decided. */
   finish(winner, reason) {

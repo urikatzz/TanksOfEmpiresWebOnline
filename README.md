@@ -23,10 +23,10 @@ Node 18 or later. There is nothing to install or build: Three.js 0.187 is in `ve
 | Right-click (Shift queues) | Move, attack, harvest, repair, set rally point |
 | WASD, arrows, screen edge, wheel | Move the camera, zoom |
 | Letters shown on buttons | Trigger that button. Q is attack-move for tanks |
-| Shift+1–9, then 1–9 | Save, recall a group |
+| Shift+1–9, then 1–9 | Save, recall a group. Groups also show as tabs above the unit panel |
 | `.` `U` `H` `Space` | Idle Dozer, whole army, HQ, last alert |
 | `P` `+` `-` `M` `Esc` | Pause, speed, sound, cancel or menu |
-| Touch | Tap to select and order, drag to pan, pinch to zoom. The box button lets you drag over a group, the flag button sets where new tanks gather |
+| Touch | Tap to select and order, drag to pan, pinch to zoom. Swipe the row of commands, hold one to read about it. The box button lets you drag over a group, × deselects, + saves a group, the flag sets where new tanks gather |
 
 ## Playing online
 
@@ -88,7 +88,7 @@ src/core/    the game itself: no DOM, no Three.js, runs in Node
 src/ai/      the bot: economy, base planning, army
 src/render/  Three.js views that read the world and never change it
 src/net/     online play: lobby, direct connection, lockstep
-src/ui/      HUD, minimap, menus
+src/ui/      HUD, minimap, menus, and their styles in css/
 src/audio/   synthesized sound and music
 src/app/     wiring: game loop, input, selection
 ```
@@ -103,6 +103,9 @@ src/app/     wiring: game loop, input, selection
 - A race is an entry in `RACES` in `config.js`: its worker and scout, what its buildings are called, train and research, what it cannot build, and what a kill pays. `Building.def` is already the race's own version, so nothing else asks which race a player has. How a unit fights once in range (stand, circle, raid) is a class in `core/orders/tactics.js`, chosen by its `tactic`.
 - Balance numbers are all in `core/config.js`. A weapon's `bonus` table also decides what it can aim at: without an `air` entry it cannot hit flying tanks. `fly: true` makes a unit skip pathfinding and ignore everything on the ground. Altitude exists only in the views.
 - Pathfinding requests are queued. Unreachable goals are detected from connected-region labels, so a sealed-off target does not trigger a full search.
+- **One HUD, two layouts.** `Hud` runs the top bar and messages and hands the rest to `CommandCard`, `InfoPanel` and `QuickBar`. The markup is the same everywhere; `ui/css/hud.css` turns it into a console with a fixed 5 by 3 grid on PCs, and into a swipeable row of labelled buttons on phones, upright or sideways.
+- Panels are redrawn about eight times a second through `patch` in `ui/dom.js`, which changes only what differs. Replacing a button while it is being pressed would lose the click.
+- The metal frames are small SVGs in `assets/ui/`, stretched with `border-image`.
 - Graphics quality drops automatically when the frame rate does.
 - In big fights the graphics card is the limit, not the simulation. Tanks and effects outside the picture are not drawn, smoke reads its noise from a small texture, and only the scene itself is multisampled (`render/passes.js`), never the full-screen steps after it.
 - **Models stay procedural; textures give them their surface.** `GeoKit` marks each part with a surface (painted steel, concrete, planks, corrugated iron, rough) and with its bare edges, and `createArmyMaterial` lays the texture on along the model's own axes, then adds rust, chipped paint, dust and mud. Models need no texture coordinates.
@@ -130,4 +133,4 @@ GitHub Pages serves the `main` branch as it is, so a push to `main` updates the 
 | --- | --- |
 | ![A Blitz Age base in Green Valley](docs/media/base.jpg)<br>Blitz Age base, Green Valley | ![Two tank armies fighting in Red Mesa](docs/media/fight.jpg)<br>Tank battle, Red Mesa |
 | ![Fusion Age tanks and artillery fighting beside a frozen lake](docs/media/fusion.jpg)<br>Fusion Age battle, Frostline | ![A Fusion Age base with the golden Colossus and its countdown](docs/media/wonder.jpg)<br>Holding the Colossus to win |
-| ![Motorcycles and sidecars fighting a column of tanks](docs/media/reapers.jpg)<br>Road Reapers against the Iron Legion, Red Mesa | |
+| ![Motorcycles and sidecars fighting a column of tanks](docs/media/reapers.jpg)<br>Road Reapers against the Iron Legion, Red Mesa | ![The game on a phone held sideways, with labelled building buttons along the bottom](docs/media/phone.jpg)<br>On a phone |

@@ -1,9 +1,9 @@
 import { WONDER_SECONDS } from '../core/config.js';
 import { TEAMS } from '../render/palette.js';
-import { h } from './dom.js';
+import { clock as minutes, h } from './dom.js';
 
 const URGENT = 30; // seconds
-const clock = (t) => { const s = Math.max(0, Math.ceil(t)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const clock = (t) => minutes(Math.ceil(t));
 
 /** Countdown of every standing Colossus at the side of the screen, so it can be followed from anywhere on the map. */
 export class WonderClock {
@@ -12,7 +12,7 @@ export class WonderClock {
 
   owner(b) { const { me, team, world } = this.game; return b.owner === me ? 'Your' : b.team !== team && world.players.length < 3 ? 'Enemy' : `${b.player.name}'s`; }
   add(b) {
-    const time = h('b'), bar = h('span'), button = h('button', { class: `plate${b.team === this.game.team ? '' : ' foe'}`, title: 'Show the Colossus', style: `--team:${TEAMS[b.player.color].css}`, onclick: () => { this.game.view.rig.glide(b.x, b.z); button.blur(); } }, h('small', {}, `${this.owner(b)} Colossus`), time, h('i', {}, bar));
+    const time = h('b'), bar = h('span'), button = h('button', { class: `plate${b.team === this.game.team ? '' : ' foe'}`, title: 'Show the Colossus', style: `--team:${TEAMS[b.player.color].css}`, onclick: () => { this.game.view.rig.glide(b.x, b.z); button.blur(); } }, h('small', {}, `${this.owner(b)} Colossus`), time, h('span', { class: 'bar' }, bar));
     const row = { button, time, bar }; this.rows.set(b.id, row); this.box.append(button); return row;
   }
 

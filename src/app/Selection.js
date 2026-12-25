@@ -16,5 +16,7 @@ export class Selection {
   get buildings() { return this.items.filter((e) => e.kind === 'building' && e.owner === this.me); }
   save(n) { this.groups.set(n, this.items.filter((e) => e.owner === this.me)); }
   recall(n) { const g = (this.groups.get(n) ?? []).filter((e) => e.alive); this.groups.set(n, g); if (g.length) this.set(g); return g; }
+  /** Numbered groups that still have someone alive, as [number, members]. */
+  saved() { return [...this.groups].map(([n, g]) => [n, g.filter((e) => e.alive)]).filter(([, g]) => g.length).sort((a, b) => (a[0] || 10) - (b[0] || 10)); }
   groupOf(e) { for (const [n, g] of this.groups) if (g.includes(e)) return n; return null; }
 }

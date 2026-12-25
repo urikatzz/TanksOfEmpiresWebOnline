@@ -25,23 +25,24 @@ class QualityGovernor {
 function boot() {
   const canvas = document.getElementById('gl'), stage = new Stage(canvas), overlay = new Overlay(document.getElementById('overlay')), sound = new Sound(), governor = new QualityGovernor(stage); let portraits = null, scene = null, beat = null;
   const fit = () => { stage.resize(innerWidth, innerHeight); overlay.resize(); }; fit(); addEventListener('resize', fit);
+  const pictures = () => (portraits ??= new Portraits());
   const swap = (make) => { scene?.dispose(); scene = null; beat?.stop(); beat = null; scene = make(); governor.reset(); };
-  const show = (match, onExit) => { sound.unlock(); menu.hide(); closeDialog(); portraits ??= new Portraits(); swap(() => new Game({ stage, overlay, sound, portraits, canvas, onExit }, match)); window.game = scene; };
+  const show = (match, onExit) => { sound.unlock(); menu.hide(); closeDialog(); swap(() => new Game({ stage, overlay, sound, portraits: pictures(), canvas, onExit }, match)); window.game = scene; };
   const home = () => { closeDialog(); swap(() => new Attract(stage)); menu.show(); };
 
   const play = (setup) => show(new BotMatch(setup), (again) => (again ? play(setup) : home()));
 
   const lobby = new Lobby(LobbyScreen.savedName());
-  const front = () => { lobbyScreen.hide(); menu.form.hidden = false; }, online = () => { menu.form.hidden = true; lobby.race = menu.race; lobbyScreen.show(); };
+  const front = () => { lobbyScreen.hide(); menu.open('home'); }, online = () => { lobby.race = menu.race; lobbyScreen.show(); menu.open('online'); };
   const lobbyScreen = new LobbyScreen(lobby, sound, front);
   lobby.onStart = (session) => {
-    show(new OnlineMatch(session, menu.color), (again) => { if (again) { home(); lobby.returned(); lobbyScreen.show(); } else { lobby.close(); front(); home(); } });
+    show(new OnlineMatch(session, menu.color), (again) => { if (again) { home(); lobby.returned(); lobbyScreen.show(); menu.open('online'); } else { lobby.close(); front(); home(); } });
     // Keep the battle moving in a background tab, where the browser stops drawing frames.
     beat = new Heartbeat(100, () => { if (document.hidden) advance(performance.now()); });
   };
   addEventListener('pagehide', () => lobby.close());
 
-  const menu = new Menu(play, () => openDialog(HELP, [['Got it', closeDialog, true]]), online);
+  const menu = new Menu(play, () => openDialog(HELP, [['Got it', closeDialog, true]]), online, pictures);
   /** An invite link opens the lobby and knocks straight away. */
   const invited = () => { const code = /^#join-/i.test(location.hash) && parseCode(location.hash); if (!code || scene instanceof Game) return; history.replaceState(null, '', location.pathname + location.search); lobby.leave(); online(); lobby.join(code); };
   addEventListener('hashchange', invited);

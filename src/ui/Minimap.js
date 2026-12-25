@@ -1,7 +1,5 @@
-import * as THREE from 'three';
-import { ROCK, SHALLOW, WATER } from '../core/MapGenerator.js';
-import { BIOMES } from '../render/biomes.js';
 import { TEAMS } from '../render/palette.js';
+import { paintMap } from './mapPictures.js';
 
 const RC = Math.SQRT1_2;
 
@@ -10,18 +8,12 @@ export class Minimap {
   constructor(canvas, game) {
     this.canvas = canvas; this.game = game; this.S = game.world.map.size; this.pings = []; this.t = 0;
     const css = canvas.clientWidth || 218, k = Math.min(2, devicePixelRatio || 1); canvas.width = canvas.height = Math.round(css * k); this.scale = canvas.width / (this.S * Math.SQRT2);
-    this.paintTerrain(); this.fog = document.createElement('canvas'); this.fog.width = this.fog.height = this.S; this.fogData = new ImageData(this.S, this.S); this.fogVersion = -1;
+    this.base = paintMap(game.world.map); this.fog = document.createElement('canvas'); this.fog.width = this.fog.height = this.S; this.fogData = new ImageData(this.S, this.S); this.fogVersion = -1;
     const go = (e) => { const r = canvas.getBoundingClientRect(), p = this.toWorld(((e.clientX - r.left) / r.width) * canvas.width, ((e.clientY - r.top) / r.height) * canvas.height); if (e.button === 2 || e.ctrlKey) game.input.command(0, 0, e.shiftKey, p); else { game.view.rig.cut(p.x, p.z); this.t = 0; } };
     canvas.onpointerdown = (e) => { this.held = e.button !== 2 && !e.ctrlKey; canvas.setPointerCapture(e.pointerId); go(e); }; canvas.onpointermove = (e) => { if (this.held) go(e); }; canvas.onpointerup = () => { this.held = false; };
   }
   toWorld(px, py) { const h = this.canvas.width / 2, a = (px - h) / this.scale, b = (py - h) / this.scale; return { x: Math.min(this.S - 1, Math.max(1, (a + b) * RC + this.S / 2)), z: Math.min(this.S - 1, Math.max(1, (b - a) * RC + this.S / 2)) }; }
 
-  paintTerrain() {
-    const { S } = this, { map, nodes } = this.game.world, b = BIOMES[map.def.biome], c = this.base = document.createElement('canvas'), img = new ImageData(S, S); c.width = c.height = S;
-    const col = (h) => { const k = new THREE.Color(h).getHex(); return [k >> 16, (k >> 8) & 255, k & 255]; }, ground = col(b.groundA), alt = col(b.groundB), rock = col(b.rockB), water = col(b.waterDeep), ford = col(b.waterShallow);
-    for (let z = 0; z < S; z++) for (let x = 0; x < S; x++) { const t = map.cell(x, z), h = map.heightAt(x + 0.5, z + 0.5), k = t === WATER ? water : t === ROCK ? rock : t === SHALLOW ? ford : h > 0.7 ? alt : ground, i = (z * S + x) * 4, l = t ? 1 : 0.86 + h * 0.12; for (let j = 0; j < 3; j++) img.data[i + j] = k[j] * l; img.data[i + 3] = 255; }
-    c.getContext('2d').putImageData(img, 0, 0); this.nodeCount = nodes.length;
-  }
   ping(x, z, color = '#ff5a40') { this.pings.push({ x, z, color, t: 0 }); }
 
   update(dt) {
