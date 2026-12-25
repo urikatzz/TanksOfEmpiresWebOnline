@@ -61,7 +61,7 @@ export class World {
     for (let i = 0; i < START.scouts; i++) spawn(player.race.scout, START.workers + i, START.workers + START.scouts);
   }
 
-  get(id) { const e = this.byId.get(id); return e?.alive ? e : null; }
+  get(id) { const e = id < 0 ? this.herd.get(id) : this.byId.get(id); return e?.alive ? e : null; }
 
   addNode(r) {
     const n = new ResourceNode(this.nextId++, r);
@@ -93,6 +93,7 @@ export class World {
 
   damage(t, amount, attacker) {
     if (!t.alive) return;
+    if (t.kind === 'sheep') { this.herd.shoot(t, attacker); return; }
     if (t.kind === 'unit') amount *= t.exposure;
     t.hp -= amount; t.lastHit = this.time;
     this.events.emit('damaged', { target: t, amount, attacker });

@@ -2,8 +2,11 @@ import { NITRO, NODES, RANKS, UNITS } from './config.js';
 import { hypot } from './dmath.js';
 import { clamp } from './math.js';
 
+/** Units and sheep are round and move about, everything else is square and stays put. */
+export const roams = (e) => e.kind === 'unit' || e.kind === 'sheep';
+
 /** Which entry of a weapon's `bonus` table applies to this target. */
-export const armorClass = (e) => (e.kind === 'unit' ? e.def.armor : 'structure');
+export const armorClass = (e) => (roams(e) ? e.def.armor : 'structure');
 
 /** A gun: tracks aim, reload and who it is shooting at. Owned by units and buildings alike. */
 export class Weapon {
@@ -100,7 +103,7 @@ export class ResourceNode {
 
 /** Distance from a point to the nearest edge of an entity. */
 export function edgeDistance(x, z, e) {
-  if (e.kind === 'unit') return Math.max(0, hypot(e.x - x, e.z - z) - e.radius);
+  if (roams(e)) return Math.max(0, hypot(e.x - x, e.z - z) - e.radius);
   const dx = Math.max(e.cx - x, 0, x - e.cx - e.size), dz = Math.max(e.cz - z, 0, z - e.cz - e.size);
   return hypot(dx, dz);
 }

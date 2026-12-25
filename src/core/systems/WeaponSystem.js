@@ -46,6 +46,7 @@ export class WeaponSystem {
     if (!id) return null;
     const t = this.world.get(id);
     if (!t || t.team === e.team || !e.weapon.canHit(t) || !this.world.vision.canSee(e.owner, t)) return null;
+    if (t.kind === 'sheep' && id !== e.weapon.forcedId) return null; // only while ordered to
     const d = edgeDistance(e.x, e.z, t) - (e.kind === 'building' ? e.radius * 0.5 : 0);
     return d <= e.range && d >= e.weapon.def.minRange ? t : null;
   }

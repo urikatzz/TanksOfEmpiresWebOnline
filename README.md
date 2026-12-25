@@ -73,7 +73,7 @@ Scouts, Flame Tanks and towers stop bikes. Harpoon Trikes stop heavy tanks. Tita
 
 ## Rules worth knowing
 
-- **Resources.** Dozers harvest timber and steel. Oil comes from Derricks on black seeps and never runs out. Running over or blowing up a sheep pays 1 oil. Yards also trickle a little steel, so a match cannot deadlock when the ore is gone.
+- **Resources.** Dozers harvest timber and steel. Oil comes from Derricks on black seeps and never runs out. Running over or shooting a sheep pays 1 oil; right-click or tap one with tanks selected to shoot it. Yards also trickle a little steel, so a match cannot deadlock when the ore is gone.
 - **Winning.** Destroy the last enemy HQ, or hold a Colossus (Fusion Age) for 4 minutes.
 - **Teams.** Allies share sight and can repair each other's tanks and buildings. A team is beaten when it has no HQ left, and surrenders once every person on it has. The tank limit is 200 each, in 1 against 1 and in 2 against 2. Allied bots help defend your base and join your attacks.
 - **Counters.** Hunters beat Heavies; Scouts and Flames beat Hunters and Artillery; Artillery and Flames beat buildings.
@@ -118,7 +118,7 @@ src/app/     wiring: game loop, input, selection
 - Blasts light their surroundings through a short list of lights in the shaders (`render/FlashLights.js`). They share one brightness budget, so a big fight stays readable.
 - High and medium quality add ambient occlusion (`render/AmbientOcclusion.js`), haze and sunbeams; low leaves them out.
 - Sunbeams (`render/SunShafts.js`) fall through gaps in the clouds in clear weather and fade as a storm blows in. The camera never sees the sun, so they stand in the world instead of spreading from a point on the screen, and buildings and trees cut into them.
-- **Sheep are part of the battle**, because each one killed pays oil (`SHEEP` in `config.js`). `core/Herd.js` decides what they do, `HerdSystem` lets vehicles and blasts reach them and pays whoever did it, and `render/HerdView.js` draws them, their blood and the wheel tracks through it. Flocks start in mirrored pairs so both sides find the same number, and new ones appear only where no player is looking. Vehicles are not slowed down. Stains made out of the player's sight only appear once they look there, so they do not give an enemy away.
+- **Sheep are part of the battle**, because each one killed pays oil (`SHEEP` in `config.js`). `core/Herd.js` decides what they do, `HerdSystem` lets vehicles and blasts reach them and pays whoever did it, and `render/HerdView.js` draws them, their blood and the wheel tracks through it. Flocks start in mirrored pairs so both sides find the same number, and new ones appear only where no player is looking. Vehicles are not slowed down. A sheep can be the target of an attack order like any tank, with a negative id, but no gun picks one by itself. Stains made out of the player's sight only appear once they look there, so they do not give an enemy away.
 - `tests/scene.html?map=mesa&time=520&at=fight&zoom=26&quality=high` draws the same battle from the same camera every time. Call `measure()` in the console for the cost of a frame in milliseconds.
 - `tests/gallery.html?age=4&color=red` shows every model side by side.
 

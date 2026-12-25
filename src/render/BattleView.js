@@ -45,7 +45,7 @@ export class BattleView {
   visibleAt(x, z) { return !this.fogOn || this.world.vision.isVisible(this.viewer, x, z); }
   /** How much a blast at a point should rattle the camera. */
   rattle(x, z, k) { if (this.visibleAt(x, z)) this.rig.shake = Math.min(1, this.rig.shake + k * clamp(1 - Math.hypot(x - this.rig.x, z - this.rig.z) / 26, 0, 1)); }
-  centre(e) { if (e.kind === 'unit') { const s = this.units.view(e); return [s.x, s.y + 0.45 * e.radius + 0.2, s.z]; } return [e.x, (this.buildings.views.get(e.id)?.y ?? 0) + 1, e.z]; }
+  centre(e) { if (e.kind === 'unit') { const s = this.units.view(e); return [s.x, s.y + 0.45 * e.radius + 0.2, s.z]; } if (e.kind === 'sheep') return [e.x, this.world.map.heightAt(e.x, e.z) + 0.2, e.z]; return [e.x, (this.buildings.views.get(e.id)?.y ?? 0) + 1, e.z]; }
   muzzle(e, side = 0) { return e.kind === 'unit' ? this.units.muzzle(e, side) : this.buildings.muzzle(e, side); }
 
   listen(ev) {

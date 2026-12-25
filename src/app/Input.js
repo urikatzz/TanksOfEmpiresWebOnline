@@ -24,16 +24,23 @@ export class Input {
   ndc(x, y) { return [(x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1]; }
   ground(x, y) { return this.view.pickGround(...this.ndc(x, y)); }
 
-  /** Entity under the pointer: tanks first, then buildings, then resources. */
-  pick(x, y, resources = true) {
+  /** Entity under the pointer: tanks first, then buildings, sheep, resources. Sheep only count for a `hunt`, when someone selected can shoot them. */
+  pick(x, y, { resources = true, hunt = false } = {}) {
     const { view, game } = this, w = game.world, s = {}; let best = null, bd = Infinity; const scale = (innerHeight / view.rig.d) * 0.9;
     for (const u of w.units) { if (!view.sees(u)) continue; const c = view.centre(u); view.project(...c, s); const d = Math.hypot(s.x - x, s.y - y), r = Math.max(16, u.radius * scale * 1.5); if (d < r && d - (u.owner === game.me ? 0 : 4) < bd) { bd = d; best = u; } }
     if (best) return best;
     view.ray.setFromCamera({ x: this.ndc(x, y)[0], y: this.ndc(x, y)[1] }, view.stage.camera); const ray = view.ray.ray, test = (e, h, y0, pad = 0) => { this.box3.min.set(e.cx + pad, y0, e.cz + pad); this.box3.max.set(e.cx + e.size - pad, y0 + h, e.cz + e.size - pad); return ray.intersectBox(this.box3, this.hit) ? this.hit.distanceToSquared(ray.origin) : Infinity; };
     for (const b of w.buildings) { if (!view.sees(b)) continue; const d = test(b, b.size * 0.62 + 0.4, view.buildings.views.get(b.id)?.y ?? 0, 0.15); if (d < bd) { bd = d; best = b; } }
+    if (!best && hunt) best = this.sheepAt(x, y);
     if (best || !resources) return best;
     for (const n of w.nodes) { if (n.derrick || !w.vision.isExplored(game.me, n.x, n.z)) continue; const d = test(n, n.type === 'tree' ? 1.7 : n.type === 'ore' ? 0.8 : 0.25, w.map.heightAt(n.x, n.z)); if (d < bd) { bd = d; best = n; } }
     return best;
+  }
+
+  sheepAt(x, y) {
+    const { view } = this, { army } = this.sel, s = {}; if (!army.length) return null; let best = null, bd = Math.max(14, (innerHeight / view.rig.d) * 0.4);
+    for (const q of this.game.world.herd.sheep) { if (!view.visibleAt(q.x, q.z)) continue; view.project(...view.centre(q), s); const d = Math.hypot(s.x - x, s.y - y); if (d < bd) { bd = d; best = q; } }
+    return best && army.some((u) => u.weapon.canHit(best)) ? best : null;
   }
 
   /* ---- modes ---- */
@@ -110,7 +117,7 @@ export class Input {
   }
   targeted(x, y, append) {
     if (this.mode === 'rally') { this.rally(this.ground(x, y), this.pick(x, y)); this.cancel(); return; }
-    const { sound, view } = this.game, p = this.ground(x, y), units = this.sel.units, t = this.pick(x, y, false);
+    const { sound, view } = this.game, p = this.ground(x, y), units = this.sel.units, t = this.pick(x, y, { resources: false, hunt: this.mode === 'attackMove' });
     if (this.mode === 'attackMove') { if (t && t.kind !== 'node' && t.team !== this.game.team) { const r = this.game.commands.attack(units, t, append); if (!r.ok) { this.game.hud.refuse(r); return; } } else this.game.commands.attackMove(units, p.x, p.z, append); } else this.game.commands.patrol(units, p.x, p.z);
     view.markers.ping(p.x, p.z, 0xff5a40); sound.ui('order'); if (!append) this.cancel();
   }
@@ -123,7 +130,7 @@ export class Input {
 
   /** Right click: the obvious thing for this target. */
   command(x, y, append, at = null) {
-    const { sound, view, hud } = this.game, c = this.game.commands, sel = this.sel, p = at ?? this.ground(x, y), t = at ? null : this.pick(x, y), units = sel.units;
+    const { sound, view, hud } = this.game, c = this.game.commands, sel = this.sel, p = at ?? this.ground(x, y), t = at ? null : this.pick(x, y, { hunt: true }), units = sel.units;
     if (!units.length) { this.rally(p, t); return; }
     const { dozers, army } = sel; let color = 0x8fdf7a;
     if (t && t.kind !== 'node' && t.team !== this.game.team) { const r = c.attack(army, t, append); if (!r.ok) { hud.refuse(r); return; } if (dozers.length) c.move(dozers, p.x, p.z, append); color = 0xff5a40; }
@@ -160,7 +167,7 @@ export class Input {
     this.hoverTimer = (this.hoverTimer ?? 0) - dt; if (this.hoverTimer <= 0) { this.hoverTimer = 0.07; this.hover(); }
   }
   hover() {
-    if (this.touches.size) return; const over = document.elementFromPoint(this.mouse.x, this.mouse.y) === this.el, t = over && !this.placing ? this.pick(this.mouse.x, this.mouse.y) : null; this.hovered = t; let c = 'normal';
+    if (this.touches.size) return; const over = document.elementFromPoint(this.mouse.x, this.mouse.y) === this.el, t = over && !this.placing ? this.pick(this.mouse.x, this.mouse.y, { hunt: true }) : null; this.hovered = t; let c = 'normal';
     if (this.mode) c = this.mode === 'rally' ? 'work' : 'attack'; else if (t && this.sel.units.length) { if (t.kind !== 'node' && t.team !== this.game.team && this.sel.army.some((u) => u.weapon.canHit(t))) c = 'attack'; else if (this.sel.dozers.length && (t.kind === 'node' || (t.team === this.game.team && t.hp < t.maxHp))) c = 'work'; }
     if (c !== this.cursor) { this.cursor = c; this.el.style.cursor = CURSORS[c]; }
   }

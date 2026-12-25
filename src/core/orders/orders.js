@@ -1,5 +1,5 @@
 import { HARVEST, REPAIR } from '../config.js';
-import { edgeDistance } from '../Entities.js';
+import { edgeDistance, roams } from '../Entities.js';
 import { atan2, hypot } from '../dmath.js';
 import { tacticFor } from './tactics.js';
 
@@ -14,13 +14,13 @@ class Order {
 }
 
 const pointGoal = (x, z) => ({ x0: Math.floor(x), z0: Math.floor(z), x1: Math.floor(x), z1: Math.floor(z), px: x, pz: z });
-const entityGoal = (e) => (e.kind === 'unit' ? pointGoal(e.x, e.z) : e.rect());
+const entityGoal = (e) => (roams(e) ? pointGoal(e.x, e.z) : e.rect());
 
 /** Drives until within `range` of a target. Returns true once there. */
 function approach(unit, target, range, world) {
   if (edgeDistance(unit.x, unit.z, target) <= range) { unit.mover.stop(); return true; }
   const m = unit.mover;
-  const moved = target.kind === 'unit' && m.goal && hypot(m.goal.px - target.x, m.goal.pz - target.z) > 1.4;
+  const moved = roams(target) && m.goal && hypot(m.goal.px - target.x, m.goal.pz - target.z) > 1.4;
   if (moved || (!m.busy && world.time >= (unit.retryAt ?? 0))) {
     unit.retryAt = world.time + 0.6; // arriving short of the target should not mean a search every tick
     world.movement.go(unit, entityGoal(target));

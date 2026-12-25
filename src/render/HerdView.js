@@ -32,7 +32,7 @@ export class HerdView {
   }
 
   pose(i, s, alpha) {
-    const x = lerp(s.px, s.x, alpha), z = lerp(s.pz, s.z, alpha), stride = lerp(s.paced, s.stride, alpha), y = this.world.map.heightAt(x, z), k = s.size, run = Math.min(1, s.speed / 1.4), hop = Math.abs(Math.sin(stride * 7)), flat = s.dead;
+    const x = lerp(s.px, s.x, alpha), z = lerp(s.pz, s.z, alpha), stride = lerp(s.paced, s.stride, alpha), y = this.world.map.heightAt(x, z), k = s.size, run = Math.min(1, s.speed / 1.4), hop = Math.abs(Math.sin(stride * 7)), flat = !s.alive;
     _p.set(x, y + (flat ? 0.012 : hop * 0.07 * run), z); _q.setFromEuler(_e.set(flat ? 0 : Math.cos(stride * 14) * 0.16 * run, s.h, flat ? 0 : Math.sin(stride * 16) * 0.05 * (1 - run) * Math.min(1, s.speed * 4))); if (flat) _s.set(1.5 * k, 0.17 * k, 1.25 * k); else _s.setScalar(k);
     this.body.setMatrixAt(i, _m.compose(_p, _q, _s));
     // Grazing: the head goes down to the grass and nods while it chews.
