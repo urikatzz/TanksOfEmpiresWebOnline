@@ -7,29 +7,48 @@ import { Secret } from '../src/net/Secret.js';
 class DeadEnd {
   static last = null;
   constructor() { DeadEnd.last = this; this.connectionState = 'new'; }
-  createDataChannel() { return { readyState: 'connecting' }; }
+  createDataChannel() { return this.channel = { readyState: 'connecting' }; }
   async setRemoteDescription() {}
   async setLocalDescription() { this.localDescription = { type: 'answer', sdp: '' }; queueMicrotask(() => queueMicrotask(() => this.onicecandidate?.({ candidate: null }))); }
   close() {}
   fail() { this.connectionState = 'failed'; this.onconnectionstatechange(); }
 }
 
-/** A guest who has just answered the host's offer. */
-async function introduced(t) {
+const code = 'ABCDEF', tick = () => new Promise((r) => setTimeout(r, 1));
+
+/** A guest at the door of a room, with a host who answers every knock when told to. */
+async function guest(t) {
   const before = globalThis.RTCPeerConnection; globalThis.RTCPeerConnection = DeadEnd; t.after(() => { globalThis.RTCPeerConnection = before; });
-  const code = 'ABCDEF', host = await Secret.create(), secret = await Secret.create(), lobby = new Lobby('Guest'), notices = [], sent = [];
-  lobby.relay = { online: true, on() {}, off() {}, close() {}, send: (_, m) => sent.push(m) }; lobby.onNotice = (n) => notices.push(n);
-  const a = lobby.attempt = { code, guest: 'GUESTGUEST', topic: 't', inbox: 't/g', secret, wait: performance.now() }; lobby.phase = 'joining';
-  await lobby.fromHost({ t: 'offer', key: host.publicKey, box: await (await host.with(secret.publicKey, code)).seal({ type: 'offer', sdp: '' }) }, a);
-  assert.deepEqual(sent.map((m) => m.t), ['answer']); return { lobby, a, notices };
+  const host = await Secret.create(), lobby = new Lobby('Guest'), notices = [], sent = [], inboxes = new Set();
+  lobby.relay = { online: true, on: (topic) => inboxes.add(topic), off: (topic) => inboxes.delete(topic), close() {}, send: (_, m) => sent.push(m) }; lobby.onNotice = (n) => notices.push(n);
+  await lobby.join(code);
+  const introduce = async () => {
+    while (!lobby.attempt.inbox) await tick();
+    const a = lobby.attempt; lobby.knock(performance.now()); const m = sent.at(-1); assert.deepEqual([m.t, m.from], ['knock', a.guest]);
+    await lobby.fromHost({ t: 'offer', key: host.publicKey, box: await (await host.with(m.key, code)).seal({ type: 'offer', sdp: '' }) }, a); assert.equal(sent.at(-1).t, 'answer'); return a;
+  };
+  return { lobby, notices, inboxes, introduce };
 }
 
-test('a guest who cannot get through is told what to check', async (t) => {
-  const { lobby, notices } = await introduced(t); DeadEnd.last.fail();
-  assert.equal(lobby.phase, 'browse'); assert.equal(notices.length, 1); assert.match(notices[0], /Local Network/); assert.match(notices[0], /firewall/); assert.match(notices[0], /hotspot/);
+test('a guest who cannot get through tries again, then is told what to check', async (t) => {
+  const { lobby, notices, inboxes, introduce } = await guest(t), guests = new Set();
+  for (const n of [2, 3]) { guests.add((await introduce()).guest); DeadEnd.last.fail(); assert.equal(lobby.phase, 'joining'); assert.match(notices.at(-1), new RegExp(`${n} of 3`)); }
+  guests.add((await introduce()).guest); assert.equal(guests.size, 3, 'the host sees a new guest each time'); assert.equal(inboxes.size, 1, 'old inboxes are closed');
+  DeadEnd.last.fail(); assert.equal(lobby.phase, 'browse'); assert.equal(notices.length, 3); for (const advice of [/Local Network/, /firewall/, /hotspot/]) assert.match(notices.at(-1), advice);
 });
 
-test('a connection that never decides gives the same advice', async (t) => {
-  const { lobby, a, notices } = await introduced(t); lobby.knock(a.offered + 19000); assert.equal(notices.length, 0, 'still trying');
-  lobby.knock(a.offered + 21000); assert.equal(lobby.phase, 'browse'); assert.equal(notices.length, 1); assert.match(notices[0], /Local Network/);
+test('early tries are cut short, the last one gets more time', async (t) => {
+  const { lobby, notices, introduce } = await guest(t);
+  for (const n of [2, 3]) { const a = await introduce(); lobby.knock(a.offered + 8000); assert.equal(lobby.attempt, a, 'still trying'); lobby.knock(a.offered + 9500); assert.equal(lobby.attempt.n, n); }
+  const a = await introduce(); lobby.knock(a.offered + 19000); assert.equal(lobby.phase, 'joining'); lobby.knock(a.offered + 21000); assert.equal(lobby.phase, 'browse'); assert.match(notices.at(-1), /Local Network/);
+});
+
+test('cancelling between tries stops them', async (t) => {
+  const { lobby, notices, introduce } = await guest(t); await introduce(); DeadEnd.last.fail(); lobby.leave(); lobby.browse(); await tick(); await tick();
+  assert.equal(lobby.phase, 'browse'); assert.equal(lobby.attempt, null); assert.equal(notices.length, 1);
+});
+
+test('a link that opens late is kept while the host shows the room', async (t) => {
+  const { lobby, introduce } = await guest(t), a = await introduce(); a.peer.channel.onopen(); t.after(() => a.peer.close());
+  lobby.knock(a.offered + 9500); assert.equal(lobby.attempt, a);
 });

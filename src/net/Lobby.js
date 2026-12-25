@@ -7,11 +7,13 @@ import { roomTopic, Secret } from './Secret.js';
 import { BUILD, cleanName, parseCode, randomCode } from './protocol.js';
 
 const BASE = 'tanks-of-empires/v1', LOBBY = `${BASE}/lobby`;
-const ANNOUNCE_MS = 2000, LISTING_MS = 7000, KNOCK_MS = 2000, NO_ANSWER_MS = 10000, CONNECT_MS = 20000, MAX_PENDING = 4, MAX_LISTED = 40;
+const ANNOUNCE_MS = 2000, LISTING_MS = 7000, KNOCK_MS = 2000, NO_ANSWER_MS = 10000, CONNECT_MS = 20000, MAX_PENDING = 8, MAX_LISTED = 40;
+/** A link that works is normally up within seconds, so early tries are cut short unless they got through. The last one gets the full time, for slow networks. */
+const TRIES = 3, TRY_MS = 9000;
 const GUEST_ID = /^[A-Z2-9]{10}$/;
 const FULL = 'That room is already full.';
 /** The introduction worked but the browsers cannot reach each other. On one Wi-Fi, a privacy setting or firewall can hide them from each other; then only some routers help out, and not every time. */
-const NO_ROUTE = 'You two found each other, but could not connect directly. Try again. If it keeps failing on the same Wi-Fi, allow your browser to use the local network on both computers: on a Mac in System Settings, Privacy & Security, Local Network; on Windows in the firewall. Then restart the browser. On different networks, try another one, such as a phone hotspot.';
+const NO_ROUTE = 'You two found each other, but could not connect directly. On the same Wi-Fi, allow your browser to use the local network on both computers: on a Mac in System Settings, Privacy & Security, Local Network; on Windows in the firewall. Then restart the browser. On different networks, try another one, such as a phone hotspot.';
 const REFUSED = { version: 'You two have different versions of the game. Reload the page on both sides.', full: FULL, removed: 'The host removed you from the room.' };
 
 /**
@@ -96,14 +98,19 @@ export class Lobby {
   /* ---- joining ---- */
   async join(text) {
     const code = parseCode(text); if (!code) { this.onNotice('A room code has six letters and digits'); return; }
-    this.connectRelay(); const a = this.attempt = { code, guest: randomCode(10) }; this.phase = 'joining'; this.changed();
+    this.connectRelay(); await this.approach(code, 1);
+  }
+  /** One try at reaching the host. Each comes as a new guest, so the host answers with a fresh connection. */
+  async approach(code, n) {
+    const a = this.attempt = { code, n, guest: randomCode(10) }; this.phase = 'joining'; this.changed();
     [a.topic, a.secret] = await Promise.all([roomTopic(BASE, code), Secret.create()]); if (this.attempt !== a) return;
     a.inbox = `${a.topic}/${a.guest}`; a.wait = performance.now(); this.relay.on(a.inbox, (m) => this.fromHost(m, a).catch(() => { /* garbled or hostile: ignore */ }));
   }
   knock(now) {
     const a = this.attempt; if (!a?.inbox) return;
-    if (a.offered ? now - a.offered > CONNECT_MS : now - a.wait > NO_ANSWER_MS) { this.giveUp(a.offered ? NO_ROUTE : this.online ? 'Nobody answered. The room may be full or closed.' : 'The lobby cannot be reached. Check your connection.'); return; }
-    if (!a.offered && this.online && now >= (a.knockAt ?? 0)) { a.knockAt = now + KNOCK_MS; this.relay.send(a.topic, { t: 'knock', from: a.guest, key: a.secret.publicKey, v: BUILD }); }
+    if (a.offered) { if (now - a.offered > (a.n < TRIES && !a.room ? TRY_MS : CONNECT_MS)) this.unreachable(a); return; }
+    if (now - a.wait > NO_ANSWER_MS) { this.giveUp(this.online ? 'Nobody answered. The room may be full or closed.' : 'The lobby cannot be reached. Check your connection.'); return; }
+    if (this.online && now >= (a.knockAt ?? 0)) { a.knockAt = now + KNOCK_MS; this.relay.send(a.topic, { t: 'knock', from: a.guest, key: a.secret.publicKey, v: BUILD }); }
   }
   async fromHost(m, a) {
     if (this.attempt !== a) return;
@@ -112,13 +119,19 @@ export class Lobby {
     const box = await a.secret.with(m.key, a.code), d = await box.open(m.box); if (d?.type !== 'offer' || a.offered) return;
     a.offered = performance.now(); const peer = a.peer = new Peer();
     peer.onOpen = () => { if (this.attempt === a) this.enter(peer, a); else peer.close(); };
-    peer.onClose = () => { if (this.attempt === a) this.giveUp(NO_ROUTE); };
+    peer.onClose = () => { if (this.attempt === a) this.unreachable(a); };
     await peer.accept(d); this.relay?.send(a.topic, { t: 'answer', from: a.guest, box: await box.seal(await peer.describe()) });
   }
   /** Connected. We are in once the host has shown us the room. */
   enter(peer, a) {
     const room = a.room = new GuestRoom({ code: a.code, name: this.name, race: this.race, peer, onStart: (s) => this.onStart(s), onClosed: (why) => (this.attempt === a ? this.giveUp(Object.hasOwn(REFUSED, why) ? REFUSED[why] : 'The connection failed. Try again.') : this.expelled(room, why)),
       onChange: () => { if (this.attempt === a) { this.attempt = null; this.room = room; this.phase = 'room'; this.dropRelay(); } this.changed(); } });
+  }
+  /** Introduced, but no way through. That can be bad luck, so knock again before bothering the player. */
+  unreachable(a) {
+    if (a.n >= TRIES) { this.giveUp(NO_ROUTE); return; }
+    this.attempt = null; a.peer?.close(); this.relay?.off(a.inbox);
+    this.approach(a.code, a.n + 1); this.onNotice(`No connection yet. Trying again (${a.n + 1} of ${TRIES}).`);
   }
   giveUp(why) { const a = this.attempt; this.attempt = null; a?.peer?.close(); if (a?.inbox) this.relay?.off(a.inbox); this.browse(); this.onNotice(why); }
 
