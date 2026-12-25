@@ -6,8 +6,8 @@
 /** Light by hour, as changes to a biome from biomes.js. The sun stays high enough for units to stand out. */
 const HOURS = {
   day: () => ({}),
-  dawn: (b) => ({ sunDir: [-0.55, 0.5, 0.62], sun: 0xffcfa8, sunPower: b.sunPower * 0.88, sky: 0xbcc4e4, fill: b.fill * 1.25, ambient: b.ambient * 0.86, haze: 0xd3b9b4, tint: [1.03, 0.985, 1.0], lamps: 1.5 }),
-  dusk: (b) => ({ sunDir: [0.72, 0.46, -0.1], sun: 0xffb680, sunPower: b.sunPower * 0.8, sky: 0x9fa9d6, fill: b.fill * 1.3, ambient: b.ambient * 0.74, haze: 0xbf9a94, tint: [1.0, 0.975, 1.02], lamps: 2.1 }),
+  dawn: (b) => ({ sunDir: [-0.55, 0.5, 0.62], sun: 0xffcfa8, sunPower: b.sunPower * 0.88, sky: 0xbcc4e4, fill: b.fill * 1.25, ambient: b.ambient * 0.86, haze: 0xd3b9b4, tint: [1.03, 0.985, 1.0], rays: b.rays * 0.75, lamps: 1.5 }),
+  dusk: (b) => ({ sunDir: [0.72, 0.46, -0.1], sun: 0xffb680, sunPower: b.sunPower * 0.8, sky: 0x9fa9d6, fill: b.fill * 1.3, ambient: b.ambient * 0.74, haze: 0xbf9a94, tint: [1.0, 0.975, 1.02], rays: b.rays * 0.75, lamps: 2.1 }),
 };
 const ORDER = ['day', 'dawn', 'day', 'dusk'];
 

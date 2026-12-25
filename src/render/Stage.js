@@ -12,9 +12,9 @@ import { BIOMES } from './biomes.js';
 
 /** `detail` is how far away the camera may be before small parts of models are left out, `effects` the share of smoke, sparks and rain that is drawn. */
 const QUALITY = {
-  high: { ratio: 2, shadow: 3072, bloom: true, samples: 4, occlusion: true, detail: 44, effects: 1 },
-  medium: { ratio: 1.25, shadow: 2048, bloom: true, samples: 2, occlusion: true, detail: 30, effects: 0.75 },
-  low: { ratio: 1, shadow: 1024, bloom: false, samples: 0, occlusion: false, detail: 0, effects: 0.5 },
+  high: { ratio: 2, shadow: 3072, bloom: true, samples: 4, occlusion: true, shafts: 20, detail: 44, effects: 1 },
+  medium: { ratio: 1.25, shadow: 2048, bloom: true, samples: 2, occlusion: true, shafts: 12, detail: 30, effects: 0.75 },
+  low: { ratio: 1, shadow: 1024, bloom: false, samples: 0, occlusion: false, shafts: 0, detail: 0, effects: 0.5 },
 };
 
 /** Final colour grade: gentle contrast, warm highlights, soft vignette. */
@@ -72,9 +72,11 @@ export class Stage {
   /** Bad weather: `light` is the share of the sun that still gets through, `amount` how far the air has turned to `haze`. */
   overcast(light, haze, amount, thick) {
     this.sun.intensity = this.mood.sunPower * light; const c = this.sun.color, k = light * 1.05; shared.uSunTint.value.set(c.r * k, c.g * k, c.b * k);
-    this.haze.copy(this.clearHaze).lerp(haze, amount); this.thick = 1 + amount * thick; this.fogScene();
+    this.haze.copy(this.clearHaze).lerp(haze, amount); this.thick = 1 + amount * thick;
+    this.rays = (this.mood.rays ?? 0) * Math.max(0, 1 - amount * 1.6); this.fogScene(); // sunbeams belong to fair weather
   }
-  fogScene() { if (!this.scenePass || !this.haze) return; this.scenePass.haze.copy(this.haze); this.scenePass.thick.value = this.thick ?? 1; }
+  /** Hands haze and sunbeams to the pass that draws them. */
+  fogScene() { if (!this.scenePass || !this.haze) return; this.scenePass.haze.copy(this.haze); this.scenePass.thick.value = this.thick ?? 1; const s = this.scenePass.shafts; if (s) { s.power = this.rays ?? 0; s.color.set(this.sun.color.r, this.sun.color.g, this.sun.color.b); } }
 
   setQuality(name) {
     this.quality = name; const q = QUALITY[name]; this.detailRange = q.detail; this.effects = q.effects;
@@ -83,14 +85,14 @@ export class Stage {
     for (const p of this.composer?.passes ?? []) p.dispose(); this.composer?.dispose();
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: !q.samples }); // SmoothScenePass brings its own depth
     this.composer = new EffectComposer(this.renderer, rt); this.composer.setPixelRatio(this.renderer.getPixelRatio());
-    this.scenePass = q.samples ? new SmoothScenePass(this.scene, this.camera, q.samples, q) : null; this.fogScene();
+    this.scenePass = q.samples ? new SmoothScenePass(this.scene, this.camera, q.samples, { ...q, sun: this.sun }) : null; this.fogScene();
     this.composer.addPass(this.scenePass ?? new RenderPass(this.scene, this.camera));
     if (q.bloom) { this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.34, 0.5, 1.0); this.composer.addPass(this.bloom); }
     this.composer.addPass(new OutputPass()); this.grade = new ShaderPass(Grade); if (this.tint) this.grade.uniforms.uTint.value.copy(this.tint); this.composer.addPass(this.grade);
     if (this.w) this.resize(this.w, this.h);
   }
 
-  resize(w, h) { this.w = w; this.h = h; this.renderer.setSize(w, h, false); this.composer.setSize(w, h); this.scenePass?.setOcclusionSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  resize(w, h) { this.w = w; this.h = h; this.renderer.setSize(w, h, false); this.composer.setSize(w, h); this.scenePass?.setSoftSize(w, h); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   /** Keeps the shadow frustum tight around what the camera can see, snapped to whole texels. */
   aimSun(x, z, reach) {

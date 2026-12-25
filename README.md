@@ -113,7 +113,8 @@ src/app/     wiring: game loop, input, selection
 - Models are built in code from `render/GeoKit.js`; `render/models/fittings.js` holds the small parts they share, such as hatches, tools, railings and pipes. Small parts are left out of shadows and of distant views.
 - Weather and time of day only change the picture. Both follow from the map's seed and the battle's clock (`render/climate.js`), so everyone in an online battle sees the same sky and nothing has to be sent.
 - Blasts light their surroundings through a short list of lights in the shaders (`render/FlashLights.js`). They share one brightness budget, so a big fight stays readable.
-- High and medium quality add ambient occlusion (`render/AmbientOcclusion.js`) and haze; low leaves both out.
+- High and medium quality add ambient occlusion (`render/AmbientOcclusion.js`), haze and sunbeams; low leaves them out.
+- Sunbeams (`render/SunShafts.js`) fall through gaps in the clouds in clear weather and fade as a storm blows in. The camera never sees the sun, so they stand in the world instead of spreading from a point on the screen, and buildings and trees cut into them.
 - `tests/scene.html?map=mesa&time=520&at=fight&zoom=26&quality=high` draws the same battle from the same camera every time. Call `measure()` in the console for the cost of a frame in milliseconds.
 - `tests/gallery.html?age=4&color=red` shows every model side by side.
 
