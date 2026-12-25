@@ -41,11 +41,13 @@ export class SunShafts {
           vec4 e=uUnproject*vec4(vec3(vUv,texture2D(tDepth,vUv).r)*2.-1.,1.); vec3 end=e.xyz/e.w, ray=end-uEye; float far=length(ray); ray/=far;
           float from=max(0.,(uEye.y-TOP)/max(-ray.y,.05)), len=max(0.,far-from), lit=0.;
           float jump=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-          for(int i=0;i<STEPS;i++){ vec3 w=uEye+ray*(from+len*(float(i)+jump)/float(STEPS)); float b=beam(w); if(b>.01) lit+=b*sunAt(w)*smoothstep(TOP,TOP*.5,w.y)*smoothstep(-2.,6.,w.y); }
+          // Air right in front of the camera is left out: zoomed in, the camera may stand inside a beam.
+          for(int i=0;i<STEPS;i++){ float t=from+len*(float(i)+jump)/float(STEPS); vec3 w=uEye+ray*t; float b=beam(w); if(b>.01) lit+=b*sunAt(w)*smoothstep(TOP,TOP*.5,w.y)*smoothstep(-2.,6.,w.y)*smoothstep(3.,13.,t); }
+          lit*=len/(TOP*float(STEPS)); lit/=1.+max(0.,lit-.07)*9.;
           // Nothing shines out of land nobody has seen.
           float seen=mix(1.,smoothstep(.3,.9,texture2D(uFog,end.xz/uMap).r),uFogOn);
           float pool=beam(end); if(pool>.01) pool*=sunAt(end+uSunDir*.25);
-          gl_FragColor=vec4(lit/float(STEPS)*len/TOP*seen,pool*seen,0.,1.); }` });
+          gl_FragColor=vec4(lit*seen,pool*seen,0.,1.); }` });
     bindShared(m); this.quad = new FullScreenQuad(m);
   }
   get texture() { return this.target.texture; }

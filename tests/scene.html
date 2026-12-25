@@ -4,7 +4,7 @@
 <canvas id="gl"></canvas>
 <script type="module">
 // Dev page: the same battle and camera every time, for comparing pictures and frame cost, e.g.
-// scene.html?map=mesa&time=420&at=fight&zoom=30&quality=high&races=legion,reapers&hour=dusk&storm=0.8
+// scene.html?map=mesa&time=420&at=fight&zoom=30&quality=high&races=legion,reapers&hour=dusk&storm=0.8  (at=sheep&drive=3 sends three tanks through a flock)
 import { Bot } from '../src/ai/Bot.js';
 import { RACES, TICK } from '../src/core/config.js';
 import { World } from '../src/core/World.js';
@@ -22,10 +22,12 @@ const [x, z] = at === 'base' ? [base.x, base.z] : at === 'fight' ? [hot?.x ?? ba
 view.rig.cut(x, z); view.rig.d = view.rig.gd = +get('zoom', 30);
 const frame = () => { tick(); view.rig.shake = 0; view.update(1, TICK, TICK); };
 await stage.ready?.(world.map.def.biome); // pictures need the textures, the game does not wait for them
+// at=sheep looks at a flock, and drive=1 sends the nearest tanks through it.
+if (at === 'sheep') { const f = view.herd.flocks[+get('flock', 0)]; view.rig.cut(f.x, f.z); if (get('drive')) for (const u of world.units.filter((q) => q.weapon && !q.def.fly).sort((a, b) => Math.hypot(a.x - f.x, a.z - f.z) - Math.hypot(b.x - f.x, b.z - f.z)).slice(0, +get('drive'))) { const k = Math.hypot(f.x - u.x, f.z - u.z) || 1; world.commands.move([u], f.x + ((f.x - u.x) / k) * 4, f.z + ((f.z - u.z) / k) * 4); } }
 for (let i = 0; i < +get('frames', 40); i++) frame();
 const gl = stage.renderer.getContext(), px = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
 /** Milliseconds for drawing one still picture, with the graphics card made to finish each time. */
 window.measure = (n = 80) => { const t = []; for (let i = 0; i < n; i++) { sync(); const a = performance.now(); stage.render(0); sync(); t.push(performance.now() - a); } t.sort((a, b) => a - b); return +t[n >> 1].toFixed(2); };
 window.info = () => ({ units: world.units.length, calls: stage.renderer.info.render.calls, error: gl.getError() });
-window.view = view; window.stage = stage; window.world = world; document.title = 'ready';
+window.frame = frame; window.view = view; window.stage = stage; window.world = world; document.title = 'ready';
 </script>

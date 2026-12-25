@@ -38,6 +38,9 @@ export class Sound {
     else if (name === 'hit' && this.free(name, 0.06)) { const o = this.out(0.14 * e.gain, e.pan); this.hiss(o, { dur: 0.12, from: 1500, to: 300 }); this.tone(o, { dur: 0.12, from: 820 * big, to: 400, type: 'triangle', vol: 0.35 }); }
     else if (name === 'boom' && this.free(name, 0.09)) { const o = this.out(0.7 * e.gain, e.pan); this.hiss(o, { dur: 1.1, from: 1300 * big, to: 45 }); this.tone(o, { dur: 0.8, from: 85, to: 24, vol: 1 }); this.hiss(o, { t: 0.12, dur: 0.9, from: 3000, to: 400, vol: 0.16, type: 'highpass' }); }
     else if (name === 'nitro' && this.free(name, 0.12)) { const o = this.out(0.3 * e.gain, e.pan); this.hiss(o, { dur: 0.7, from: 700, to: 3800, q: 0.7, type: 'bandpass', attack: 0.05, vol: 1.3 }); this.tone(o, { dur: 0.6, from: 70 * big, to: 190, type: 'sawtooth', vol: 0.4 }); }
+    else if (name === 'squash' && this.free(name, 0.07)) { const o = this.out(0.5 * e.gain, e.pan); this.hiss(o, { dur: 0.2, from: 1100 * big, to: 130, q: 1.6, vol: 1.2 }); this.tone(o, { dur: 0.14, from: 120, to: 42, vol: 0.8 }); for (let i = 0; i < 3; i++) this.hiss(o, { t: 0.05 + i * 0.05, dur: 0.05, from: 1700 * big, to: 600, q: 4, type: 'bandpass', vol: 1.4 }); }
+    // A bleat is one shaky note: short pieces of it, alternately higher and lower.
+    else if (name === 'bleat' && this.free(name, 0.9)) { const o = this.out(0.27 * e.gain, e.pan), f = 330 + Math.random() * 190; for (let i = 0; i < 9; i++) this.tone(o, { t: i * 0.055, dur: 0.085, from: f * (i % 2 ? 1.09 : 1) * (1 - i * 0.012), vol: 0.45 - i * 0.025, type: 'sawtooth', attack: 0.012 }); }
     else if (name === 'chop' && this.free(name, 0.24)) { const o = this.out(0.07 * e.gain, e.pan); this.hiss(o, { dur: 0.08, from: 1300, to: 260 }); this.tone(o, { dur: 0.06, from: 210, to: 120, vol: 0.6 }); }
     else if (name === 'clank' && this.free(name, 0.24)) { const o = this.out(0.06 * e.gain, e.pan); for (const f of [1240, 1870]) this.tone(o, { dur: 0.14, from: f * big, vol: 0.4, type: 'triangle' }); }
   }
@@ -66,6 +69,8 @@ export class Sound {
     events.on('impact', ({ x, z, kind }) => { if (view.visibleAt(x, z)) this.at(kind === 'arc' ? 'boom' : 'hit', x, z); });
     events.on('nitro', ({ unit: u }) => { if (view.sees(u)) this.at('nitro', u.x, u.z); });
     events.on('destroyed', ({ entity: e }) => { if (view.visibleAt(e.x, e.z)) this.at('boom', e.x, e.z); });
+    const herd = view.herd.events, heard = (name) => ({ sheep: s }) => { if (view.visibleAt(s.x, s.z)) this.at(name, s.x, s.z); };
+    herd.on('crushed', heard('squash')); herd.on('blasted', heard('squash')); herd.on('bleat', heard('bleat'));
     events.on('deposit', ({ unit: u, resource }) => { if (u.owner === me) this.at(resource === 'timber' ? 'chop' : 'clank', u.x, u.z); });
   }
 }

@@ -115,6 +115,7 @@ src/app/     wiring: game loop, input, selection
 - Blasts light their surroundings through a short list of lights in the shaders (`render/FlashLights.js`). They share one brightness budget, so a big fight stays readable.
 - High and medium quality add ambient occlusion (`render/AmbientOcclusion.js`), haze and sunbeams; low leaves them out.
 - Sunbeams (`render/SunShafts.js`) fall through gaps in the clouds in clear weather and fade as a storm blows in. The camera never sees the sun, so they stand in the world instead of spreading from a point on the screen, and buildings and trees cut into them.
+- **Sheep are scenery.** `render/Herd.js` decides what they do and `render/HerdView.js` draws them, their blood and the wheel tracks through it. They read the battle but never change it, so vehicles are not slowed down, nothing is sent online, and two players may see the same flock stand in slightly different places. Stains made out of the player's sight only appear once they look there, so they do not give an enemy away.
 - `tests/scene.html?map=mesa&time=520&at=fight&zoom=26&quality=high` draws the same battle from the same camera every time. Call `measure()` in the console for the cost of a frame in milliseconds.
 - `tests/gallery.html?age=4&color=red` shows every model side by side.
 

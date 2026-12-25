@@ -93,7 +93,7 @@ export class TerrainView {
         g=mix(g,g*mix(vec3(.62,.66,.5),vec3(.8,.84,.9),uSnow),vInfo.y*(.6+.5*fine));
         float blades=vnoise(vec2(p.x*21.+p.y*6.,p.y*21.-p.x*6.)); g*=.76+.2*fine+.16*grit+.15*blades;
         g=mix(g,g*vec3(1.12,1.06,.86),smoothstep(.55,.8,vnoise(p*.9+40.))*.5);
-        bool inside=p.x>0.&&p.y>0.&&p.x<uMap&&p.y<uMap; vec3 mk=inside?texture2D(uMarks,p/uMap).rgb:vec3(0.);
+        bool inside=p.x>0.&&p.y>0.&&p.x<uMap&&p.y<uMap; vec4 mk=inside?texture2D(uMarks,p/uMap):vec4(0.);
         // Craters and ruts are dents: their slope comes from how the mark deepens to either side.
         vec2 dent=vec2(0.); if(inside){ float e=.09; dent=vec2(texture2D(uMarks,(p+vec2(e,0.))/uMap).b-texture2D(uMarks,(p-vec2(e,0.))/uMap).b,texture2D(uMarks,(p+vec2(0.,e))/uMap).b-texture2D(uMarks,(p-vec2(0.,e))/uMap).b)/(2.*e); }
         g=mix(g,uDirt*(.72+.35*grit),mk.g*(.55+.6*mid));
@@ -120,6 +120,8 @@ export class TerrainView {
         g*=1.-mk.r*mix(.62,.5,uSnow);
         wet_=smoothstep(uWater+.16,uWater+.02,vW.y);
         g*=1.-.3*wet_;
+        // Blood: noise frays the edges, thick stains are darker and shine a little.
+        if(mk.a>.02){ float gore=smoothstep(.22,.6,mk.a+(grit-.5)*.35+(blades-.5)*.15); g=mix(g,mix(vec3(.2,.004,.005),vec3(.085,.002,.003),smoothstep(.5,1.,mk.a)),gore*.93); rough_=mix(rough_,.34,gore); bump_*=1.-.5*gore; }
         if(uGrid.w>0.){ vec2 q=abs(fract(p)-.5); float ln=smoothstep(.455,.49,max(q.x,q.y)); float fall=smoothstep(uGrid.z,uGrid.z*.3,distance(p,uGrid.xy)); g=mix(g,vec3(1.,.97,.86),ln*fall*uGrid.w*.55); }
         diffuseColor.rgb=g;`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(rough_,.35,wet_*.8);')

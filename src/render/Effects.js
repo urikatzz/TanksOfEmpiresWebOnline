@@ -137,6 +137,17 @@ export class Effects {
   sparks(x, y, z, n, c = HOT, speed = 5) { for (let i = 0; i < this.n(n); i++) { const a = Math.random() * 6.28, s = R(0.3, 1) * speed; this.puff(this.fire, x, y, z, { life: R(0.2, 0.5), s0: R(0.03, 0.07), s1: 0.01, c0: c, vx: Math.cos(a) * s, vy: R(0.5, 1) * speed * 0.7, vz: Math.sin(a) * s, g: -12 }); } }
   chunks(x, y, z, n, c = [0.05, 0.048, 0.045], speed = 5) { const floor = this.map.heightAt(x, z) + 0.04; for (let i = 0; i < this.n(n); i++) { const a = Math.random() * 6.28, s = R(0.2, 1) * speed; this.puff(this.smoke, x, y, z, { life: R(0.8, 1.7), s0: R(0.05, 0.14), s1: 0.04, c0: c, vx: Math.cos(a) * s, vy: R(0.5, 1.2) * speed, vz: Math.sin(a) * s, g: -14, floor, shape: -1, spin: R(-14, 14), fade: 0.25 }); } }
 
+  /** What is left of a sheep, thrown the way `h` that hit it was going: a red burst, bits that bounce, and tufts of wool.
+   * `side` is which side of the vehicle it was on, so that it sprays out from under there. */
+  gore(x, z, h, speed = 2, side = 0, k = 1) {
+    const y = this.map.heightAt(x, z), floor = y + 0.03, red = [0.34, 0.006, 0.008], dark = [0.15, 0.003, 0.004], out = Math.sign(side) * 1.7, dx = Math.sin(h) * speed * 0.6 + Math.cos(h) * out, dz = Math.cos(h) * speed * 0.6 - Math.sin(h) * out;
+    const fling = (s) => { const a = Math.random() * 6.28, v = R(0.2, 1) * s; return { vx: Math.cos(a) * v + dx, vz: Math.sin(a) * v + dz }; };
+    for (let i = 0; i < this.n(12); i++) this.puff(this.smoke, x, y + 0.16, z, { life: R(0.4, 0.95), s0: 0.1 * k, s1: 0.42 * k, c0: red, c1: dark, a: 0.85, ...fling(1.3), vy: R(1, 3.4), g: -5, drag: 1.2 });
+    for (let i = 0; i < this.n(30); i++) this.puff(this.smoke, x, y + 0.15, z, { life: R(0.7, 1.4), s0: R(0.03, 0.07) * k, s1: 0.025, c0: i % 3 ? red : dark, ...fling(2.8), vy: R(1.8, 5.4), g: -11, floor, shape: -1, spin: R(-9, 9), fade: 0.3 });
+    for (let i = 0; i < this.n(4); i++) this.puff(this.smoke, x, y + 0.15, z, { life: R(1.5, 2.6), s0: R(0.06, 0.09) * k, s1: 0.05, c0: [0.34, 0.03, 0.025], ...fling(1.6), vy: R(1.5, 3.2), g: -11, floor, shape: -1, spin: R(-7, 7), fade: 0.2 });
+    for (let i = 0; i < this.n(7); i++) this.puff(this.smoke, x, y + 0.2, z, { life: R(1, 2.2), s0: 0.05 * k, s1: 0.1 * k, c0: [0.85, 0.8, 0.72], a: 0.9, ...fling(1.8), vy: R(0.8, 2.2), g: -1.6, drag: 1.8, floor });
+  }
+
   /** Earth thrown up by a shell: a dirty fountain, clods that fall back, and a low cloud that hangs. Over water, spray. */
   dirt(x, z, k = 1) {
     const y = this.map.heightAt(x, z); if (this.wet(x, z)) { this.spray(x, z, k); return; }

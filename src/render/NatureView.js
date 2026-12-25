@@ -10,7 +10,7 @@ import { groundTextures } from './TextureLibrary.js';
  * Material for plants and rocks: vertex colours, optional wind, fog of war. `leaves` cuts cards out
  * of the leaf picture, `stone` lays the biome's own rock texture (a set from groundTextures) over the model.
  */
-function natureMaterial({ sway = 0, stone = null, leaves = false, snow = 0 } = {}) {
+export function natureMaterial({ sway = 0, stone = null, leaves = false, snow = 0 } = {}) {
   const grass = sway > 1, m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: grass || leaves ? THREE.DoubleSide : THREE.FrontSide, ...(leaves ? { map: leafTexture(), alphaTest: 0.42 } : {}) });
   m.onBeforeCompile = (s) => {
     bindShared(s, stone ? { uGround: { value: stone.color.texture }, uShape: { value: stone.shape.texture }, uGroundOn: { get value() { return stone.color.ready.value * stone.shape.ready.value; } } } : {});
