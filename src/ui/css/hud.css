@@ -32,6 +32,8 @@
 .wonders { display: grid; gap: 6px; } .wonders button { min-width: 158px; padding: 9px 16px 11px; text-align: right; } .wonders small { display: block; font-size: 14px; color: var(--dim); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wonders b { display: block; font: 400 32px/1.1 var(--stencil); color: var(--brass); font-variant-numeric: tabular-nums; } .wonders .foe b { color: #ff8a6e; } .wonders .bar { margin-top: 5px; } .wonders .bar > span { background: var(--team); } .wonders .urgent b { animation: tick 1s infinite; } @keyframes tick { 50% { opacity: .45; } }
 
+.calls button.ready { cursor: pointer; } .calls .ready b { color: #a8df8d; animation: call 2s infinite; } .calls .ready .bar > span { background: #a8df8d; } .calls .aiming { filter: brightness(1.35); }
+
 /* ---- announcements ---- */
 #banner { position: absolute; top: 20%; left: 0; right: 0; padding: 18px 16px 20px; text-align: center; opacity: 0; transform: scaleY(.7); transition: opacity .3s, transform .3s; background: linear-gradient(90deg, #0b0e0c00, #0b0e0cc4 28% 72%, #0b0e0c00); }
 #banner::before, #banner::after { content: ''; position: absolute; left: 22%; right: 22%; height: 2px; background: linear-gradient(90deg, #f0b43c00, var(--brass) 30% 70%, #f0b43c00); } #banner::before { top: 0; } #banner::after { bottom: 0; }
@@ -67,12 +69,12 @@
 @media (hover: hover) { .many .well:hover { filter: brightness(1.5); } }
 
 .card { flex: none; margin: 0 -8px -8px 0; padding: 13px 21px 21px 13px; display: grid; grid-template: repeat(3, var(--cell)) / repeat(5, var(--cell)); gap: 5px; animation: rise .16s; }
-.card .key { grid-area: var(--area); width: auto; height: auto; overflow: hidden; } .card .void { grid-area: var(--area); border: 1px solid transparent; border-image: url(../../../assets/ui/well.svg) 12 fill / 8px; opacity: .55; }
+.card.wide { grid-template-columns: repeat(6, var(--cell)); } .card .key { grid-area: var(--area); width: auto; height: auto; overflow: hidden; } .card .void { grid-area: var(--area); border: 1px solid transparent; border-image: url(../../../assets/ui/well.svg) 12 fill / 8px; opacity: .55; }
 .card img { height: calc(var(--cell) + 2px); max-width: 100%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 3px 3px #0008); } .card .ico { width: 32px; height: 32px; pointer-events: none; filter: drop-shadow(0 2px 1px #0008); }
 .card kbd { position: absolute; left: 6px; top: 4px; text-shadow: 0 1px 2px #000, 0 0 3px #000; } .card sup { position: absolute; right: 5px; bottom: 4px; min-width: 18px; padding: 0 3px; background: #0b0e0cd9; color: var(--brass); font: 700 13px/17px var(--ui); text-align: center; }
 .card .name, .card .cost { display: none; } .card .locked { border-image-source: url(../../../assets/ui/key-off.svg); } .card .locked img, .card .locked .ico { filter: grayscale(1) brightness(.55); opacity: .6; } .card .poor img, .card .poor .ico { opacity: .5; } .card .poor::after { content: ''; position: absolute; inset: auto 4px 3px; height: 3px; background: var(--red); } .card .lack { color: #ff8d76; }
-.card [data-id=attackMove] .ico { color: #ff9478; } .card [data-id=hold] .ico { color: #a9cdf2; } .card [data-id=patrol] .ico { color: #a8df8d; } .card [data-id=nitro] .ico, .card .age .ico { color: var(--brass); } .card [data-id=scrap] .ico { color: #c3b7a1; width: 26px; height: 26px; }
-.card .age:not(.poor):not(.locked) { animation: call 2s infinite; } @keyframes call { 50% { filter: brightness(1.45); } }
+.card [data-id=attackMove] .ico { color: #ff9478; } .card [data-id=hold] .ico { color: #a9cdf2; } .card [data-id=patrol] .ico { color: #a8df8d; } .card [data-id=nitro] .ico, .card .call .ico, .card .age .ico { color: var(--brass); } .card [data-id=scrap] .ico { color: #c3b7a1; width: 26px; height: 26px; }
+.card .age:not(.poor):not(.locked), .card .call:not(.poor):not(.locked) { animation: call 2s infinite; } @keyframes call { 50% { filter: brightness(1.45); } }
 
 #tip { position: absolute; width: 286px; padding: 13px 16px 14px; font-size: 14px; z-index: 3; pointer-events: none; } #tip h3 { font: 700 18px/1.2 var(--ui); } #tip p { margin: 4px 0 0; color: #c8cbb4; line-height: 1.3; } #tip .cost { display: flex; gap: 12px; margin-top: 8px; font-weight: 700; flex-wrap: wrap; } #tip .cost span { display: flex; gap: 4px; align-items: center; } #tip .cost .ico { width: 18px; height: 18px; } #tip .lack { color: #ff8d76; } #tip .why { color: #ff9a80; font-weight: 600; } #tip .facts { gap: 4px; } #tip .facts span:not(:has(> b:only-child)) { min-width: 0; }
 

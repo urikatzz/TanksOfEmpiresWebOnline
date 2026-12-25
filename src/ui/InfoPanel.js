@@ -1,7 +1,7 @@
-import { NODES, TECHS } from '../core/config.js';
+import { CALLS, NODES, TECHS } from '../core/config.js';
 import { TEAMS } from '../render/palette.js';
 import { targets } from './CommandCard.js';
-import { escapeHtml, patch, TOUCH } from './dom.js';
+import { clock, escapeHtml, patch, TOUCH } from './dom.js';
 import { icon } from './icons.js';
 
 const THEN_CLICK = TOUCH ? ', then tap here' : ' and right-click here';
@@ -53,6 +53,7 @@ export class InfoPanel {
   /** What our own building is busy with. */
   work(e) {
     if (!e.complete) return `<p>Under construction: ${Math.round(e.progress * 100)}%</p><span class="bar" style="margin-top:8px"><span style="width:${e.progress * 100}%"></span></span>`;
+    if (e.def.call) { const { name, charge } = CALLS[e.def.call], f = e.charge / charge; return `<p>${f < 1 ? `Filling up: ${Math.floor(f * 100)}%, ${clock(Math.ceil(charge - e.charge))} left` : `${name} ready. Press the button and pick a target`}</p><span class="bar" style="margin-top:8px"><span style="width:${(f * 100).toFixed(1)}%"></span></span>`; }
     if (!e.queue.length) return e.def.trains ? `<p>${TOUCH ? 'Tap the flag button, then the ground,' : 'Right-click the ground'} to set where new tanks gather.</p>` : '';
     const item = (q, i) => `<button class="key" data-q="${i}" title="Cancel and refund" aria-label="Cancel">${q.type === 'unit' ? `<img alt="" src="${this.hud.pic('unit', q.id)}">` : icon(q.type === 'age' ? 'age' : TECHS[q.id].icon)}${i ? '' : `<kbd>${Math.ceil(q.total - q.t)}</kbd><span class="bar"><span style="width:${((q.t / q.total) * 100).toFixed(1)}%"></span></span>`}</button>`;
     return `<div class="queue">${e.queue.map(item).join('')}${e.stalled ? '<p>Tank limit: build Depots</p>' : ''}</div>`;

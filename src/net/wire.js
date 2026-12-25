@@ -33,7 +33,7 @@ export const COMMANDS = {
   move: ['units', 'coord', 'coord', 'flag'], attackMove: ['units', 'coord', 'coord', 'flag'], patrol: ['units', 'coord', 'coord'],
   attack: ['units', 'enemy', 'flag'], hold: ['units'], stop: ['units'], nitro: ['units'], gather: ['units', 'node', 'flag'], service: ['units', 'friend', 'flag'],
   build: ['units', 'buildingType', 'int', 'int', 'flag'], train: ['ownBuilding', 'unitType'], research: ['ownBuilding', 'tech'], advanceAge: ['ownBuilding'],
-  cancel: ['ownBuilding', 'int'], setRally: ['ownBuilding', 'coord', 'coord', 'nodeOrNone'], scrap: ['ownEntity'], surrender: [],
+  cancel: ['ownBuilding', 'int'], setRally: ['ownBuilding', 'coord', 'coord', 'nodeOrNone'], callIn: ['ownBuilding', 'coord', 'coord'], scrap: ['ownEntity'], surrender: [],
 };
 
 export const encode = (name, args) => [name, ...COMMANDS[name].map((type, i) => ARG[type].pack(args[i]))];

@@ -179,6 +179,13 @@ export class Effects {
     this.fragments(x, y, z, k); this.sparks(x, y, z, 16 * k, HOT, 6.5); this.chunks(x, y, z, 9 * k); this.dirt(x, z, 0.9 * k);
     if (!wet) { this.marks.scorch(x, z, 1.15 * k); this.marks.crater(x, z, 0.8 * k); }
   }
+  /** A heavy bomb: a blast with a wall of dust racing outwards and a tall dark column that hangs over the field. */
+  bomb(x, z) {
+    const y = Math.max(this.map.heightAt(x, z), SEA), wet = this.wet(x, z); this.explosion(x, z, 1.55, 0.5); this.light(x, y + 2, z, 26, 0.5);
+    this.puff(this.fire, x, y + 0.15, z, { life: 0.34, s0: 0.6, s1: 5, c0: [1.1, 0.85, 0.55], a: 0.3, shape: 99, spin: 0 });
+    if (!wet) for (let i = 0; i < this.n(9); i++) { const a = Math.random() * 6.28, v = R(5, 8.5); this.puff(this.smoke, x, y + 0.2, z, { life: R(0.9, 1.7), s0: 0.35, s1: R(1.1, 1.8), c0: this.dustTone, a: 0.42, vx: Math.cos(a) * v, vy: R(0.2, 0.8), vz: Math.sin(a) * v, drag: 3, fadeIn: 0.08 }); }
+    for (let i = 0; i < this.n(6); i++) this.puff(this.smoke, x + R(-0.4, 0.4), y + R(0.4, 1.6), z + R(-0.4, 0.4), { delay: R(0.1, 0.5), life: R(4, 6.5), s0: 0.7, s1: R(2, 2.9), c0: SMOKE, c1: [0.2, 0.19, 0.18], a: 0.55, vx: R(0.2, 0.6), vy: R(1, 2.1), vz: R(-0.2, 0.2), drag: 0.25, fadeIn: 0.12 });
+  }
   /** Burning pieces that drag smoke behind them. The whole flight is known at the start, so each puff just waits its turn. */
   fragments(x, y, z, k) {
     for (let i = 0; i < this.n(3 + k); i++) {

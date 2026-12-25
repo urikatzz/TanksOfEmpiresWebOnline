@@ -10,7 +10,7 @@ const TECH_ORDER = {
 
 /** Decides what to construct, where, when to age up and what to research. */
 export class BasePlanner {
-  constructor(bot) { this.bot = bot; this.savingForAge = false; this.failedUntil = {}; }
+  constructor(bot) { this.bot = bot; this.savingForAge = false; this.failedUntil = {}; const { race } = bot.me; this.caller = race.buildMenu.find((t) => race.building(t).call); }
 
   think() {
     const { bot } = this;
@@ -65,6 +65,7 @@ export class BasePlanner {
     if (me.age >= 3 && c('arctower') < me.age - 2) plan.push('arctower');
     if (me.age >= 3 && level.airfields && !c('airfield')) plan.push('airfield');
     if (me.age >= 4 && !c('lab')) plan.push('lab');
+    if (level.airfields && !c(this.caller)) plan.push(this.caller);
     const rich = me.res.timber > 350 && me.res.steel > 380;
     if (rich && !this.savingForAge) {
       if (c('factory') < level.factories) plan.push('factory');
@@ -85,8 +86,8 @@ export class BasePlanner {
     return null;
   }
 
-  /** None until the first enemy aircraft is seen, then more the more of them there are. */
-  wantFlak() { return Math.min(4, Math.ceil(this.bot.army.memory.air / 5)); }
+  /** None until the first enemy aircraft is seen or the first planes have come for us, then more the more there are. */
+  wantFlak() { return Math.min(4, Math.max(Math.ceil(this.bot.army.memory.air / 5), Math.min(3, this.bot.support.raids.size))); }
 
   /** A new yard is worth it once Dozers are hauling from far away. */
   wantYard() {

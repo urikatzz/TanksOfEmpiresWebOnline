@@ -13,6 +13,9 @@ const traits = (d, m) => [
   d.trail && `<span>Fire trail<b>${Math.round(d.trail.dps * (1 + m.burnHeat))}/s</b></span>`, d.mends && `<span>Repairs friends<b>${d.mends.hps * (1 + m.mend)}/s</b></span>`,
 ].filter(Boolean).join('');
 
+/** Slots on the PC without the last column. */
+const USUAL = 15;
+
 /** The buttons for the current selection, and the card that explains one of them. */
 export class CommandCard {
   constructor(hud) {
@@ -35,13 +38,14 @@ export class CommandCard {
   update() {
     const { game, el } = this, p = game.player; this.actions = actionsFor(game); const slots = this.slots(this.actions), sig = `${slots.map((a) => (a ? `${a.id}${a.locked ? 'L' : a.cost ? RESOURCES.map((r) => +(p.res[r] < (a.cost[r] ?? 0))).join('') : ''}${a.on ? 'O' : ''}${a.badge ?? ''}` : '-')).join('|')}${p.age}`;
     if (sig === this.sig) return; this.sig = sig; el.hidden = !this.actions.length;
-    patch(el, slots.map((a, i) => this.button(a, i, p)).join(''));
+    const wide = slots.slice(USUAL).some(Boolean); el.classList.toggle('wide', wide);
+    patch(el, (wide ? slots : slots.slice(0, USUAL)).map((a, i) => this.button(a, i, p)).join(''));
     const ids = this.actions.map((a) => a.id).join(); if (ids !== this.ids) { this.ids = ids; el.scrollLeft = 0; }
     if (this.tipFor) { const b = el.querySelector(`[data-id="${this.tipFor}"]`); if (b) this.explain(this.actions.find((a) => a.id === this.tipFor), b); else this.hideTip(); }
   }
   /** On the PC every slot keeps its place, so a button never moves under the mouse. */
   button(a, i, p) {
-    const area = i < 12 ? `${Math.floor(i / 4) + 1}/${(i % 4) + 1}` : `${i - 11}/5`; if (!a) return `<i class="void" data-id="void${i}" style="--area:${area}"></i>`;
+    const area = i < 12 ? `${Math.floor(i / 4) + 1}/${(i % 4) + 1}` : `${(i % 3) + 1}/${Math.floor(i / 3) + 1}`; if (!a) return `<i class="void" data-id="void${i}" style="--area:${area}"></i>`;
     const cls = ['key', a.locked ? 'locked' : a.cost && !p.canAfford(a.cost) ? 'poor' : '', a.on ? 'on' : '', a.cls ?? '', a.slot === undefined ? '' : 'pinned'].filter(Boolean).join(' ');
     return `<button data-id="${a.id}" aria-label="${a.title}" class="${cls}" style="--area:${area}">${a.img ? `<img alt="" src="${this.hud.pic(...a.img)}">` : icon(a.icon)}<span class="name">${a.short ?? a.title}</span><span class="cost">${a.cost ? this.price(a, p) : ''}</span><kbd>${HOTKEYS[i].toUpperCase()}</kbd>${a.badge ? `<sup>${a.badge}</sup>` : ''}</button>`;
   }

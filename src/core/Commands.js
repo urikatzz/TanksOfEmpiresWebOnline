@@ -1,4 +1,4 @@
-import { AGES, BUILDINGS, NITRO, TECHS, UNITS } from './config.js';
+import { AGES, BUILDINGS, CALLS, NITRO, TECHS, UNITS } from './config.js';
 import { AttackMoveOrder, AttackOrder, GatherOrder, HoldOrder, MoveOrder, PatrolOrder, ServiceOrder } from './orders/orders.js';
 import { Rules } from './systems/EconomySystem.js';
 import { atan2, cos, sin } from './dmath.js';
@@ -97,6 +97,23 @@ export class Commands {
   /* The check* methods answer "would this work right now?" without doing anything. */
   checkAttack(units, target) { return !units.length || units.some((u) => u.weapon?.canHit(target)) ? OK : no(target.def.fly ? 'These tanks cannot hit aircraft' : 'These tanks cannot hit that'); }
   checkNitro(units) { const bikes = units.filter((u) => this.hasNitro(u)); return !bikes.length ? no('Nobody here has nitro') : bikes.some((u) => u.nitro <= 0) ? OK : no('The bottles are still filling up'); }
+  /** Is the call of this building full, and would there be anybody to send? */
+  checkCharge(building) {
+    const call = CALLS[building.def.call];
+    if (!call) return no('Nothing to call in from here');
+    if (!building.complete) return no('Still under construction');
+    if (building.charge < call.charge) return no(`${call.name} ready in ${Math.ceil(call.charge - building.charge)}s`);
+    return call.unit && !this.world.calls.room(building.player, call) ? no('Tank limit reached: nobody can jump', 'pop') : OK;
+  }
+  /** Can it go right now? Only the target is still open. */
+  checkSend(building) { const check = this.checkCharge(building); return check.ok ? this.checkCost(building.player, CALLS[building.def.call].cost) : check; }
+  checkCallIn(building, x, z) {
+    const check = this.checkSend(building), w = this.world, S = w.map.size;
+    if (!check.ok) return check;
+    if (x < 1 || z < 1 || x > S - 1 || z > S - 1) return no('Outside the battlefield');
+    if (!w.vision.isExplored(building.owner, x, z)) return no('Unexplored ground');
+    return CALLS[building.def.call].unit && !w.nav.nearestFree(x, z, 5) ? no('Nobody can land there') : OK;
+  }
   checkCost(p, cost) { return p.canAfford(cost) ? OK : no(`Not enough ${p.shortOf(cost)}`, p.shortOf(cost)); }
   checkQueue(building, cost) {
     if (!building.complete) return no('Still under construction');
@@ -106,7 +123,7 @@ export class Commands {
   checkBuild(dozers, type, cx, cz) {
     const worker = dozers.find((u) => u.def.worker);
     if (!worker) return no('Select a worker first');
-    const locked = Rules.building(worker.player, type) ?? this.placementError(type, worker.owner, cx, cz);
+    const locked = Rules.building(worker.player, type) ?? Rules.limit(this.world, worker.player, type) ?? this.placementError(type, worker.owner, cx, cz);
     return locked ? no(locked) : this.checkCost(worker.player, BUILDINGS[type].cost);
   }
   checkTrain(building, type) {
@@ -132,6 +149,9 @@ export class Commands {
     w.events.emit('placed', { building: b });
     return { ok: true, building: b };
   }
+
+  /** Sends the planes of a full building to a spot. */
+  callIn(building, x, z) { const check = this.checkCallIn(building, x, z); if (check.ok) { building.player.pay(CALLS[building.def.call].cost); this.world.calls.launch(building, x, z); } return check; }
 
   /** Jobs waiting at a building, for spreading work between twins. */
   queued(building) { return building.queue.length; }

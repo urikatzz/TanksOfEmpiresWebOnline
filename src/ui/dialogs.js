@@ -22,8 +22,9 @@ const BASICS = [
   ['Allies', 'You share sight. Your Dozers can repair their tanks and buildings'],
   ['Online', 'Host a battle or join one from Play online. No pausing, same rules'],
 ], ARMIES = [
-  ['Iron Legion', 'Tanks. Thick armour, artillery and the only aircraft.'],
+  ['Iron Legion', 'Tanks. Thick armour, artillery and the only aircraft. In the Atomic Age, Bomber Command calls in air strikes.'],
   ['Road Reapers', 'Bikes. Their Scrappers are faster than Dozers but carry less and break sooner. They circle their target, hit harder and dodge more at speed, and earn steel from every kill. Harpoon Trikes slow heavy tanks, Torch Bikes set the ground on fire, Rocket Quads hit buildings and drive off, War Rigs repair whoever rides beside them. Sidecars shoot at aircraft. Their Armory has its own research: once they have Nitro Bottles, select bikes and press the Nitro button for a burst of speed. Scouts, Flame Tanks and towers stop them.'],
+  ['Air support', 'Bomber Command (Legion) and the Jump Tower (Reapers) fill up on a timer. When one is ready, press its button and pick a spot: bombers flatten a strip of ground, or eight Paratroopers land there. You can own one. Each use costs steel and oil, and then it fills up again. Flak Towers near the target shoot the planes down before they have dropped everything.'],
   ['Flying tanks', 'Hornets and Skybreakers from the Airfield cross any terrain. Only Scouts, Sidecars, Tesla Tanks, HQs and Gun, Arc and Flak Towers can hit them.'],
 ], MOUSE = [
   [keys('Left-click'), 'Select. Drag for a box, double-click for all of that type'], [keys('Right-click'), 'Move, attack, harvest, repair, set the gathering point. Shift queues orders'],

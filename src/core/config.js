@@ -165,6 +165,13 @@ export const UNITS = {
     speed: 2.2, turn: 1.6, radius: 1.0, sight: 9.5, age: 4, from: 'lab', turreted: true, mends: { radius: 5.5, hps: 6 },
     weapon: shell({ damage: 50, reload: 1.7, range: 7, splash: 0.8, barrels: 2, bonus: { light: 1, medium: 1, heavy: 1.05, structure: 0.8 } }),
   },
+  /** On foot: leaves no tracks and runs over no sheep. Only ever arrives by parachute, see CALLS. */
+  trooper: {
+    name: 'Paratrooper', role: 'Jumps in anywhere with a rocket launcher. Dangerous to tanks, but slow and easy to kill',
+    cost: { timber: 0, steel: 40, oil: 10 }, time: 0, pop: 1, hp: 110, armor: 'light',
+    speed: 1.9, turn: 7, radius: 0.26, sight: 8, age: 3, from: 'jumptower', turreted: true, foot: true,
+    weapon: shell({ damage: 22, reload: 1.9, range: 5.8, speed: 20, bonus: { light: 0.8, medium: 1.1, heavy: 1.35, structure: 0.8 } }),
+  },
 };
 
 export const BUILDINGS = {
@@ -186,9 +193,9 @@ export const BUILDINGS = {
     weapon: shell({ damage: 26, reload: 1.05, range: 8.6, speed: 30, bonus: { light: 1.15, medium: 1, heavy: 0.8, structure: 0.5, air: 0.7 } }),
   },
   flak: {
-    name: 'Flak Tower', role: 'Shreds flying tanks. Cannot aim at the ground',
+    name: 'Flak Tower', role: 'Shreds anything that flies, bombers and transports from far off. Cannot aim at the ground',
     size: 2, hp: 1100, cost: { timber: 80, steel: 90, oil: 0 }, time: 18, age: 2, sight: 11,
-    weapon: shell({ damage: 17, reload: 0.8, range: 10, speed: 32, splash: 1.2, barrels: 2, bonus: { air: 1.4 } }),
+    weapon: shell({ damage: 17, reload: 0.8, range: 10, high: 18, speed: 32, splash: 1.2, barrels: 2, bonus: { air: 1.4 } }),
   },
   heavyworks: { name: 'Heavy Works', role: 'Builds Flame Tanks, Hunters, Heavies and Artillery', size: 4, hp: 2300, cost: { timber: 220, steel: 160, oil: 0 }, time: 34, age: 2, sight: 7, trains: ['flame', 'hunter', 'heavy', 'artillery'] },
   airfield: { name: 'Airfield', role: 'Builds flying tanks: Hornets and Skybreakers', size: 4, hp: 1700, cost: { timber: 200, steel: 170, oil: 60 }, time: 32, age: 2, sight: 8, trains: ['hornet', 'skybreaker'] },
@@ -200,9 +207,32 @@ export const BUILDINGS = {
   },
   lab: { name: 'Titan Forge', role: 'Builds Tesla Tanks and Titans', size: 4, hp: 2800, cost: { timber: 280, steel: 450, oil: 200 }, time: 42, age: 4, sight: 8, trains: ['tesla', 'titan'] },
   wonder: { name: 'The Colossus', role: `Hold it for ${WONDER_SECONDS / 60} minutes to win the war`, size: 5, hp: 6500, cost: { timber: 1200, steel: 1500, oil: 1000 }, time: 120, age: 4, sight: 10 },
+  bomber: { name: 'Bomber Command', role: 'Calls in three heavy bombers that flatten a strip of ground. Refills after every strike', size: 4, hp: 1800, cost: { timber: 220, steel: 280, oil: 180 }, time: 38, age: 3, sight: 8, call: 'airstrike', limit: 1 },
+  jumptower: { name: 'Jump Tower', role: 'Drops eight Paratroopers anywhere you have been. Refills after every jump', size: 3, hp: 1500, cost: { timber: 220, steel: 220, oil: 140 }, time: 34, age: 3, sight: 10, call: 'paradrop', limit: 1 },
 };
 
-export const BUILD_MENU = ['depot', 'yard', 'derrick', 'factory', 'tower', 'heavyworks', 'armory', 'arctower', 'lab', 'hq', 'wonder', 'flak', 'airfield'];
+/**
+ * What a building with a `call` can send for, once it has filled up for `charge` seconds. Each of the `planes`
+ * lets go of `each` bombs (`weapon`) or soldiers (`unit`) along `length` tiles. `delay` is how long the first
+ * plane needs to get there, `fall` how long things are in the air, `gap` the room between planes and `lag` how
+ * far the outer ones trail, in seconds. `carry` is how many tiles things still travel forward while they fall.
+ * `hp` is what one plane can take, `sight` what the crews see around the target, and `cost` is paid per call.
+ */
+export const CALLS = {
+  airstrike: {
+    name: 'Air Strike', text: 'Three bombers carpet a strip of ground, flying in from Bomber Command. Friends and aircraft are safe. Anything that can hit aircraft can shoot the bombers down, Flak Towers best of all.', icon: 'bomb', aim: 'where the bombs should fall',
+    cost: { timber: 0, steel: 100, oil: 150 }, plane: 'Bomber', hp: 90, carry: 8,
+    charge: 150, delay: 4.2, speed: 13, planes: 3, each: 8, length: 16, gap: 2.8, lag: 0.3, fall: 1.1, scatter: 0.8, sight: 10,
+    weapon: { kind: 'bomb', damage: 95, splash: 2.3, bonus: { light: 1, medium: 1, heavy: 0.85, structure: 1.35 } },
+  },
+  paradrop: {
+    name: 'Paradrop', text: 'Eight Paratroopers jump over any ground you have explored. They count towards the tank limit. If the plane is shot down, whoever is still on board is lost.', icon: 'chute', aim: 'where they should land',
+    cost: { timber: 0, steel: 120, oil: 40 }, plane: 'Transport', hp: 240, carry: 4.5,
+    charge: 120, delay: 4, speed: 10, planes: 1, each: 8, length: 9, gap: 0, lag: 0, fall: 3.6, scatter: 2.4, sight: 9, unit: 'trooper',
+  },
+};
+
+export const BUILD_MENU = ['depot', 'yard', 'derrick', 'factory', 'tower', 'heavyworks', 'armory', 'arctower', 'lab', 'hq', 'wonder', 'flak', 'airfield', 'bomber', 'jumptower'];
 
 /** A bike's burst of speed, once researched: `boost` is the extra share of its top speed. */
 export const NITRO = { boost: 0.5, time: 4, reload: 20 };
@@ -247,11 +277,11 @@ export const TECHS = {
  */
 export const RACES = {
   legion: {
-    name: 'Iron Legion', blurb: 'Balanced tanks with thick armour, artillery and aircraft', worker: 'dozer', scout: 'scout', salvage: 0, without: [], buildings: {},
-    unlocks: [null, '', 'Heavy Works, Armory, Airfield, Gun Tower, Flak Tower, Flame Tank, Hunter, Hornet', 'Heavy Tank, Artillery, Skybreaker, Arc Tower', 'Titan Forge, Tesla Tank, Titan, The Colossus'],
+    name: 'Iron Legion', blurb: 'Balanced tanks with thick armour, artillery and aircraft', worker: 'dozer', scout: 'scout', salvage: 0, without: ['jumptower'], buildings: {},
+    unlocks: [null, '', 'Heavy Works, Armory, Airfield, Gun Tower, Flak Tower, Flame Tank, Hunter, Hornet', 'Heavy Tank, Artillery, Skybreaker, Arc Tower, Bomber Command', 'Titan Forge, Tesla Tank, Titan, The Colossus'],
   },
   reapers: {
-    name: 'Road Reapers', blurb: 'Fast, fragile bikers. Hit harder at speed and strip steel from every kill', worker: 'scrapper', scout: 'dirtbike', salvage: 0.25, without: ['airfield'], raids: true,
+    name: 'Road Reapers', blurb: 'Fast, fragile bikers. Hit harder at speed and strip steel from every kill', worker: 'scrapper', scout: 'dirtbike', salvage: 0.25, without: ['airfield', 'bomber'], raids: true,
     buildings: {
       hq: { role: 'Trains Scrappers and advances the age. A side with none left loses the war', trains: ['scrapper'] },
       yard: { role: 'Drop-off point for Scrappers. Also recycles a trickle of steel', techs: ['claws1', 'claws2', 'claws3', 'hoppers', 'drills', 'strip1', 'strip2'] },
@@ -260,7 +290,7 @@ export const RACES = {
       heavyworks: { name: 'Burnout Yard', role: 'Builds Torch Bikes, Harpoon Trikes and Rocket Quads', trains: ['torch', 'trike', 'quad'] },
       lab: { name: 'Rig Foundry', role: 'Builds War Rigs', trains: ['warrig'] },
     },
-    unlocks: [null, '', 'Burnout Yard, Armory, Gun Tower, Flak Tower, Torch Bike, Harpoon Trike', 'Rocket Quad, Arc Tower', 'Rig Foundry, War Rig, The Colossus'],
+    unlocks: [null, '', 'Burnout Yard, Armory, Gun Tower, Flak Tower, Torch Bike, Harpoon Trike', 'Rocket Quad, Arc Tower, Jump Tower', 'Rig Foundry, War Rig, The Colossus'],
   },
 };
 

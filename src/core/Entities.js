@@ -2,8 +2,8 @@ import { NITRO, NODES, RANKS, UNITS } from './config.js';
 import { hypot } from './dmath.js';
 import { clamp } from './math.js';
 
-/** Units and sheep are round and move about, everything else is square and stays put. */
-export const roams = (e) => e.kind === 'unit' || e.kind === 'sheep';
+/** Units, planes and sheep are round and move about, everything else is square and stays put. */
+export const roams = (e) => e.kind === 'unit' || e.kind === 'plane' || e.kind === 'sheep';
 
 /** Which entry of a weapon's `bonus` table applies to this target. */
 export const armorClass = (e) => (roams(e) ? e.def.armor : 'structure');
@@ -50,7 +50,7 @@ export class Unit {
   }
   get damageScale() { return this.player.mods.damage * (1 + RANKS.damage * this.rank) * (this.def.momentum ? 1 + (this.def.momentum.damage + this.player.mods.rush) * this.pace : 1); }
   /** Share of a hit that gets through: fast riders are hard to hit squarely. */
-  get exposure() { const { momentum } = this.def, { armor, dodge, cage } = this.player.mods; return (1 - armor) * (1 - (momentum ? (momentum.dodge + dodge) * this.pace : cage)); }
+  get exposure() { const { momentum } = this.def, { armor, dodge, cage } = this.player.mods; return (1 - armor) * (1 - (momentum ? (momentum.dodge + dodge) * this.pace : this.def.foot ? 0 : cage)); }
   /** 0 standing still, 1 at the top speed it would have without a harpoon in it. Nitro does not count for more. */
   get pace() { return clamp(this.mover.speed / this.topSpeed, 0, 1); }
   get range() { return this.weapon ? this.weapon.def.range + this.player.mods.range : 0; }
@@ -77,6 +77,7 @@ export class Building {
     this.helpers = 0; // Dozers that worked on it this tick
     this.weapon = def.weapon ? new Weapon(def.weapon, 0, true) : null;
     this.wonderLeft = null;
+    this.charge = 0; // seconds its call has been filling up, see CallSystem
     this.lastHit = -99; this.alive = true;
     this.seenBy = []; // per player: has their team ever seen it?
   }
@@ -84,6 +85,16 @@ export class Building {
   get range() { return this.weapon ? this.weapon.def.range + this.player.mods.range : 0; }
   get sight() { return this.complete ? this.def.sight : 3; }
   rect() { return { x0: this.cx, z0: this.cz, x1: this.cx + this.size - 1, z1: this.cz + this.size - 1 }; }
+}
+
+/** One of the planes of a call, see CallSystem. It cannot be given orders, only be shot down. */
+export class Plane {
+  constructor(id, call, player, lane) {
+    this.kind = 'plane'; this.id = id; this.player = player; this.owner = player.id; this.team = player.team; this.lane = lane;
+    const share = Object.fromEntries(Object.entries(call.cost).map(([r, n]) => [r, n / call.planes]));
+    this.def = { name: call.plane, armor: 'air', fly: true, cost: share };
+    this.x = this.z = -99; this.radius = 1.2; this.hp = this.maxHp = call.hp; this.lastHit = -99; this.alive = true;
+  }
 }
 
 /** Trees, ore and oil seeps. */

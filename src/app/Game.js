@@ -1,4 +1,4 @@
-import { BUILDINGS } from '../core/config.js';
+import { BUILDINGS, CALLS } from '../core/config.js';
 import { clamp } from '../core/math.js';
 import { BattleView } from '../render/BattleView.js';
 import { Briefing } from '../ui/Briefing.js';
@@ -38,13 +38,23 @@ export class Game {
     ev.on('researched', ({ player, name }) => { if (player.id === me) { sound.ui('tech'); hud.toast(`${name} researched`); hud.refresh(); } });
     ev.on('aged', ({ player, age, name }) => { if (player.id === me) { sound.ui('age'); hud.banner(name, `Unlocked: ${player.race.unlocks[age]}`); hud.refresh(); } else hud.toast(`${ally(player) || this.world.players.length > 2 ? player.name : 'The enemy'} has reached the ${name}`, !ally(player)); });
     ev.on('surrendered', ({ player }) => { if (player.id === me) hud.banner('You offered to surrender', 'The battle ends if your ally does the same'); else if (ally(player)) hud.banner(`${player.name} wants to surrender`, 'Agree from the battle menu, or fight on'); });
-    ev.on('damaged', ({ target: t, attacker }) => { if (!ours(t) || !attacker || ours(attacker)) return; if (mine(t)) this.alarm(t); else if (t.kind === 'building') this.allyAlarm(t); });
-    ev.on('destroyed', ({ entity: e }) => { if (mine(e) && e.kind === 'building') { hud.toast(`${e.def.name} lost`, true); this.view.hurt = 1; } });
+    ev.on('charged', ({ building: b }) => { if (mine(b)) { sound.ui('tech'); hud.toast(`${CALLS[b.def.call].name} ready`); hud.refresh(); } });
+    ev.on('called', ({ flight: f }) => this.incoming(f));
+    ev.on('damaged', ({ target: t, attacker }) => { if (!ours(t) || !attacker || ours(attacker) || t.kind === 'plane') return; if (mine(t)) this.alarm(t); else if (t.kind === 'building') this.allyAlarm(t); });
+    ev.on('destroyed', ({ entity: e }) => { if (e.kind === 'plane' && (mine(e) || !ours(e))) hud.toast(`${mine(e) ? 'Our' : 'Enemy'} ${e.def.name.toLowerCase()} shot down`, mine(e)); if (mine(e) && e.kind === 'building') { hud.toast(`${e.def.name} lost`, true); this.view.hurt = 1; } });
     ev.on('gameOver', ({ winner, reason }) => this.finish(winner, reason));
   }
   alarm(t) {
     const { world } = this; if (world.time - this.lastAlert < 14) return; const r = this.view.rig, near = Math.hypot(t.x - r.x, t.z - r.z) < r.d * 0.42; this.alertAt = { x: t.x, z: t.z }; if (near && t.kind === 'unit') return;
     this.lastAlert = world.time; this.minimap.ping(t.x, t.z); this.hud.alert(); this.hud.toast(t.kind === 'building' ? 'Our base is under attack' : t.def.worker ? this.player.race.inOwnWords('Dozers under attack') : 'Our tanks are under attack', true); this.sound.ui('alarm');
+  }
+
+  /** Planes are on their way. The enemy's are only announced to those they are coming for. */
+  incoming(f) {
+    const { hud, world } = this, strike = !!f.def.weapon, near = (e) => e.team === this.team && Math.hypot(e.x - f.x, e.z - f.z) < f.def.length * 0.5 + 7;
+    if (f.team === this.team) { this.alertAt = { x: f.x, z: f.z }; this.minimap.ping(f.x, f.z, '#f3c65a'); hud.toast(`${f.owner === this.me ? '' : `${f.player.name}: `}${strike ? 'Bombers' : 'Paratroopers'} on the way`); return; }
+    if (![...world.units, ...world.buildings].some(near)) return;
+    this.alertAt = { x: f.x, z: f.z }; this.lastAlert = world.time; this.minimap.ping(f.x, f.z); hud.alert(); this.sound.ui('alarm'); hud.banner(strike ? 'Air strike incoming' : 'Enemy paratroopers', strike ? 'Get everything out from under it' : 'They are landing next to us');
   }
 
   /** An ally's base is in trouble: say so, but less often than for our own. */
@@ -91,6 +101,7 @@ export class Game {
     for (const e of [...this.selection.items, ...(this.input.hovered && !this.selection.has(this.input.hovered) ? [this.input.hovered] : [])]) {
       if (e.kind === 'unit') { const s = units.view(e); m.ring(s.x, s.z, e.radius * 1.3, hue(e), e.def.fly ? s.y : undefined); } else if (e.kind === 'building') { m.square(e, buildings.views.get(e.id)?.y ?? 0, hue(e)); if (e.weapon && this.selection.has(e)) m.range(e.x, e.z, e.range + e.radius * 0.5, 0xf1e7c9); } else m.ring(e.x, e.z, e.size * 0.6, 0xe2ad45);
     }
+    const { mode, caller, mouse } = this.input; if (mode === 'call' && mouse.inside) { const p = this.view.pickGround(...this.input.ndc(mouse.x, mouse.y)), ok = this.world.commands.checkCallIn(caller, p.x, p.z).ok; m.zone(CALLS[caller.def.call], p.x, p.z, Math.atan2(p.x - caller.x, p.z - caller.z), ok ? 0xffc04a : 0xff5a45); }
     const t = this.input.placing; if (t && BUILDINGS[t].weapon && this.view.ghost) { const p = this.view.ghost.g.position; m.range(p.x, p.z, BUILDINGS[t].weapon.range + 1, 0xf1e7c9); }
   }
   dispose() { this.match.dispose(); this.input.dispose(); this.hud.dispose(); this.view.dispose(); this.overlay.clear(); closeDialog(); document.getElementById('briefing').hidden = true; }

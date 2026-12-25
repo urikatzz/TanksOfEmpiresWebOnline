@@ -1,10 +1,16 @@
-import { AGES, MAX_AGE, NITRO, TECHS, UNITS } from '../core/config.js';
+import { AGES, CALLS, MAX_AGE, NITRO, TECHS, UNITS } from '../core/config.js';
 import { Rules } from '../core/systems/EconomySystem.js';
 
-/** The first twelve fill a 4 by 3 grid; the last three are an extra column that only a long list opens. */
-export const HOTKEYS = ['q', 'e', 'r', 't', 'f', 'g', 'z', 'x', 'c', 'v', 'b', 'n', 'y', 'i', 'o'];
+/** The first twelve fill a 4 by 3 grid; the rest are extra columns of three. The last one only opens for a list that needs it. */
+export const HOTKEYS = ['q', 'e', 'r', 't', 'f', 'g', 'z', 'x', 'c', 'v', 'b', 'n', 'y', 'i', 'o', 'j', 'k', 'l'];
 
 const destroyUnits = (game, slot) => ({ id: 'scrap', icon: 'scrap', title: 'Destroy', text: 'Blows up the selected tanks to free up the tank limit. No refund. The Delete key does the same.', slot, run: () => game.confirmScrap(...game.selection.units) });
+
+/** The button of a building that calls something in: counts down while it fills, then asks for a target. */
+const callIn = (game, b) => {
+  const call = CALLS[b.def.call], check = game.world.commands.checkCharge(b), wait = Math.ceil(call.charge - b.charge);
+  return { id: 'call', icon: call.icon, cls: 'call', title: call.name, text: `${call.text} Fills up again after each use.`, cost: call.cost, time: call.charge, badge: wait > 0 ? wait : '', on: game.input?.mode === 'call', locked: check.ok ? null : check.reason, run: () => game.input.armCall(b) };
+};
 
 /**
  * Describes the buttons for the current selection as plain data. The HUD draws them and
@@ -24,13 +30,14 @@ export function actionsFor(game) {
         out.push({ id: `tech:${id}`, icon: t.icon, title: t.name, text: p.race.inOwnWords(t.desc), cost: t.cost, time: t.time, locked: Rules.tech(p, id), run: () => cmd.research(twins.find((x) => !x.queue.length) ?? b, id) });
       }
     }
+    if (b.complete && b.def.call) out.push(callIn(game, b));
     if (b.complete && b.def.trains) out.push({ id: 'rally', icon: 'rally', title: 'Gathering point', short: 'Gather at', text: p.race.inOwnWords('Choose where new tanks go. Pick trees or ore to put new Dozers straight to work.'), on: game.input?.mode === 'rally', slot: 10, run: () => { game.input.arm('rally'); return { ok: true }; } });
     out.push({ id: 'scrap', icon: 'scrap', title: b.complete ? 'Demolish' : 'Cancel construction', short: b.complete ? 'Demolish' : 'Cancel', text: b.complete ? 'Blows it up. No refund.' : 'Returns most of the cost.', slot: 11, run: () => game.confirmScrap(b) });
     return out;
   }
   if (!sel.units.length) return out;
   if (sel.dozers.length && !sel.army.length) {
-    for (const t of p.race.buildMenu) { const d = p.race.building(t); out.push({ id: `build:${t}`, img: ['building', t], title: d.name, text: d.role, cost: d.cost, time: d.time, locked: Rules.building(p, t), on: game.input?.placing === t, run: () => { if (!p.canAfford(d.cost)) return { ok: false, reason: `Not enough ${p.shortOf(d.cost)}`, short: p.shortOf(d.cost) }; game.input.startPlacing(t); return { ok: true }; } }); }
+    for (const t of p.race.buildMenu) { const d = p.race.building(t); out.push({ id: `build:${t}`, img: ['building', t], title: d.name, text: d.role, cost: d.cost, time: d.time, locked: Rules.building(p, t) ?? Rules.limit(world, p, t), on: game.input?.placing === t, run: () => { if (!p.canAfford(d.cost)) return { ok: false, reason: `Not enough ${p.shortOf(d.cost)}`, short: p.shortOf(d.cost) }; game.input.startPlacing(t); return { ok: true }; } }); }
     out.push({ id: 'stop', icon: 'stop', title: 'Stop', text: 'Drop everything and wait.', slot: 11, run: () => cmd.stop(sel.units) }, destroyUnits(game, 14));
     return out;
   }

@@ -206,6 +206,21 @@ export const CAMP = {
     return { smoke, fires: [[1.15, 1.02, 1.1, 0.9]] };
   },
 
+  /** The Jump Tower: a rickety mast to practise from, a parachute drying on its arm, and a windsock. */
+  jumptower(k, s, mv) {
+    ground(k, 3, s); lattice(k, s, -0.35, -0.35, 0.12, 3.6, 0.62, 0.34); k.box(1.35, 0.09, 1.35, -0.35, 3.55, -0.35, s.wall2, { b: 0.02 }); for (const [w, d, x, z] of [[1.35, 0.05, -0.35, -1.0], [0.05, 1.35, -1.0, -0.35], [0.05, 1.35, 0.3, -0.35]]) k.box(w, 0.28, d, x, 3.64, z, s.tin, { b: 0.01 }); ladder(k, s, -0.35, 0.12, 3.6, 0.24, 0, 1);
+    k.box(0.62, 0.05, 0.36, -0.35, 3.58, 0.48, WORK, { b: 0.01 }); spikes(k, -0.95, -1.03, 0.25, -1.03, 3.9, 6, { rx: -0.3, h: 0.22 }); skull(k, -0.35, 3.86, 0.36, 0.13);
+    // The arm with its canopy, swinging in the wind.
+    k.box(0.09, 1.35, 0.09, -0.35, 3.6, -0.75, s.trim, { b: 0.012 }).box(1.9, 0.09, 0.09, 0.45, 4.9, -0.75, s.trim, { b: 0.012 }).rod([-0.35, 4.5, -0.75], [0.5, 4.93, -0.75], 0.03, s.trim).rod([1.3, 4.9, -0.75], [1.3, 4.62, -0.75], 0.012, s.gun);
+    const c = part(mv, 'sway', [1.3, 3.5, -0.75], 0.5); for (let i = 0; i < 8; i++) c.box(0.34, 0.05, 0.42, Math.sin(i * 0.785) * 0.36, 0.72, Math.cos(i * 0.785) * 0.36, i % 2 ? s.team : BONE, { ry: i * 0.785, rx: 0.75, b: 0.01 }).rod([Math.sin(i * 0.785) * 0.5, 0.6, Math.cos(i * 0.785) * 0.5], [0, -0.25, 0], 0.008, BONE, { seg: 4 }); c.dome(0.27, 0, 0.86, 0, s.team, { seg: 12, scale: [1, 0.75, 1] }).box(0.2, 0.3, 0.14, 0, -0.5, 0, 0x2e2723, { b: 0.03 }).sphere(0.09, 0, -0.12, 0, BONE, { seg: 9, seg2: 7 });
+    // Ready room, packed chutes, a landing cross and an old propeller for a sign.
+    container(k, s, { x: 0.72, z: 0.72, len: 1.25, w: 0.95, h: 0.85, color: s.wall }); k.box(0.5, 0.62, 0.05, 0.72, 0.14, 1.22, s.dark).box(0.4, 0.3, 0.05, 0.72, 0.4, 1.235, s.window, { glow: s.lit }); neon(k, s, 1.1, 0.72, 1.02, 1.22); k.box(1.0, 0.05, 0.6, 0.72, 0.97, 0.72, s.tin, { rx: 0.08, b: 0.01 });
+    for (const r of [0.785, -0.785]) k.box(0.16, 0.014, 0.95, -0.85, 0.145, 0.95, BONE, { ry: r, b: 0.003 }); for (let i = 0; i < 3; i++) k.box(0.3, 0.2, 0.24, 1.18, 0.12 + (i > 1 ? 0.2 : 0), -0.2 - (i % 2) * 0.3, i % 2 ? s.team : s.wall2, { ry: i * 0.3, b: 0.04 });
+    const prop = part(mv, 'spin', [0.72, 1.02, 0.6], 1.6); prop.cyl(0.03, 0.04, 0.3, 0, 0, 0, s.dark, { seg: 7 }).box(1.0, 0.03, 0.13, 0, 0.29, 0, s.metal, { metal: 0.6, b: 0.01 }).sphere(0.07, 0, 0.32, 0, s.team, { seg: 9, seg2: 7 });
+    tyres(k, -1.2, 0.2, 3); k.flag(-1.25, 0.12, -1.25, s.team, { h: 2.3, w: 0.8, t: 0.45 }); const fire = brazier(k, 0.05, 1.22); if (s.age >= 4) for (const y of [1.2, 2.3]) k.torus(0.62, 0.025, -0.35, y, -0.35, s.glow, { glow: 1.6, seg: 24 });
+    return { smoke: [], fires: [fire] };
+  },
+
   /** Their Colossus is, of course, a motorcycle. */
   wonder(k, s, mv) {
     ground(k, 5, s); const rust = 0x7d5338, steel = 0x6b6d6c; k.box(4.2, 0.4, 4.2, 0, 0.12, 0, steel, { b: 0.05, metal: 0.3 }).box(3.4, 0.4, 3.4, 0, 0.5, 0, rust, { b: 0.05, metal: 0.3 }).box(2.7, 0.75, 2.9, 0, 0.88, 0, steel, { tx: 0.9, tz: 0.9, b: 0.05, metal: 0.3 }).box(2.55, 0.1, 2.75, 0, 1.62, 0, GOLD, { metal: 1 });

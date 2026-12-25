@@ -45,6 +45,8 @@ export class Input {
 
   /* ---- modes ---- */
   startPlacing(type) { this.placing = type; this.mode = null; this.boxing = false; this.game.hud.refresh(); }
+  /** Asks where a building should send its planes, if they can go. The selection stays as it is. */
+  armCall(building) { const r = this.game.world.commands.checkSend(building); if (r.ok) { this.arm('call'); this.caller = building; } return r; }
   arm(mode) { this.mode = mode; this.placing = null; this.boxing = false; this.game.hud.refresh(); }
   /** Touch only: the next one-finger drag draws a selection box instead of moving the camera. */
   toggleBoxing() { const on = !this.boxing; this.cancel(); this.boxing = on; }
@@ -116,10 +118,16 @@ export class Input {
     if (!r.ok) { hud.refuse(r); return; } sound.ui('place'); if (!again || !world.players[me].canAfford(BUILDINGS[this.placing].cost)) this.cancel();
   }
   targeted(x, y, append) {
+    if (this.mode === 'call') { this.callIn(this.ground(x, y)); return; }
     if (this.mode === 'rally') { this.rally(this.ground(x, y), this.pick(x, y)); this.cancel(); return; }
     const { sound, view } = this.game, p = this.ground(x, y), units = this.sel.units, t = this.pick(x, y, { resources: false, hunt: this.mode === 'attackMove' });
     if (this.mode === 'attackMove') { if (t && t.kind !== 'node' && t.team !== this.game.team) { const r = this.game.commands.attack(units, t, append); if (!r.ok) { this.game.hud.refuse(r); return; } } else this.game.commands.attackMove(units, p.x, p.z, append); } else this.game.commands.patrol(units, p.x, p.z);
     view.markers.ping(p.x, p.z, 0xff5a40); sound.ui('order'); if (!append) this.cancel();
+  }
+
+  callIn(p) {
+    const { hud, sound } = this.game, r = this.game.commands.callIn(this.caller, p.x, p.z); if (!r.ok) { hud.refuse(r); return; }
+    sound.ui('order'); this.cancel();
   }
 
   /** Where tanks from the selected buildings gather. */
@@ -130,6 +138,7 @@ export class Input {
 
   /** Right click: the obvious thing for this target. */
   command(x, y, append, at = null) {
+    if (at && this.mode === 'call') { this.callIn(at); return; }
     const { sound, view, hud } = this.game, c = this.game.commands, sel = this.sel, p = at ?? this.ground(x, y), t = at ? null : this.pick(x, y, { hunt: true }), units = sel.units;
     if (!units.length) { this.rally(p, t); return; }
     const { dozers, army } = sel; let color = 0x8fdf7a;
@@ -163,6 +172,7 @@ export class Input {
     if (on('d', 'arrowright')) r++; if (on('a', 'arrowleft')) r--; if (on('w', 'arrowup')) u++; if (on('s', 'arrowdown')) u--;
     if (mouse.inside && !this.game.modal && !this.box?.live) { if (mouse.x < EDGE) r--; else if (mouse.x > innerWidth - EDGE) r++; if (mouse.y < EDGE) u++; else if (mouse.y > innerHeight - EDGE) u--; }
     if (r || u) { const n = Math.hypot(r, u); rig.pan((r / n) * v, (u / n) * v * 1.2); }
+    if (this.mode === 'call' && !this.caller.alive) this.cancel();
     if (this.placing) { const { cx, cz } = this.siteAt(this.ground(mouse.x, mouse.y)); if (!this.sel.dozers.length) this.cancel(); else view.setGhost(this.placing, cx, cz, !this.game.commands.placementError(this.placing, this.game.me, cx, cz)); }
     this.hoverTimer = (this.hoverTimer ?? 0) - dt; if (this.hoverTimer <= 0) { this.hoverTimer = 0.07; this.hover(); }
   }

@@ -1,6 +1,7 @@
 import { DIFFICULTY } from '../core/config.js';
 import { hypot } from '../core/dmath.js';
 import { Rng } from '../core/math.js';
+import { AirSupport } from './AirSupport.js';
 import { ArmyManager } from './ArmyManager.js';
 import { BasePlanner } from './BasePlanner.js';
 import { EconomyManager } from './EconomyManager.js';
@@ -9,7 +10,7 @@ import { Throttle } from './Throttle.js';
 
 /**
  * A computer commander, for either side. Thinks at a fixed rhythm set by difficulty and splits the job
- * between three managers. Acts only through world.commands, exactly like the human.
+ * between a few managers. Acts only through world.commands, exactly like the human.
  */
 export class Bot {
   constructor(world, playerId, difficulty = 'normal') {
@@ -23,6 +24,7 @@ export class Bot {
     this.planner = new BasePlanner(this);
     this.army = new ArmyManager(this);
     this.raid = this.me.race.raids && !this.level.probes ? new RaidParty(this) : null;
+    this.support = new AirSupport(this);
     this.throttle = new Throttle(this);
   }
 
@@ -34,6 +36,7 @@ export class Bot {
     this.planner.think();
     this.raid?.think();
     this.army.think();
+    this.support.think();
     this.throttle.think();
   }
 
@@ -53,7 +56,7 @@ export class Bot {
     this.buildings = w.buildings.filter((b) => b.owner === this.id);
     this.done = this.buildings.filter((b) => b.complete);
     this.dozers = w.units.filter((u) => u.owner === this.id && u.def.worker);
-    this.tanks = w.units.filter((u) => u.owner === this.id && !u.def.worker && !this.raid?.has(u)); // raiders answer to their own leader
+    this.tanks = w.units.filter((u) => u.owner === this.id && !u.def.worker && !this.raid?.has(u) && !this.support.has(u)); // raiders and jumpers answer to their own leaders
     this.seen = w.units.filter((u) => u.team !== this.team && w.vision.canSee(this.id, u));
     this.targets = w.buildings.filter((b) => b.team !== this.team && b.seenBy[this.id]);
     this.hq = this.done.find((b) => b.type === 'hq') ?? null;

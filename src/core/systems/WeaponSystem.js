@@ -1,5 +1,5 @@
 import { RANKS } from '../config.js';
-import { armorClass, edgeDistance } from '../Entities.js';
+import { armorClass, edgeDistance, roams } from '../Entities.js';
 import { angleDelta, headingTo, turnToward } from '../math.js';
 import { cos, hypot, sin } from '../dmath.js';
 
@@ -23,7 +23,8 @@ export class WeaponSystem {
     let t = this.usable(e, g.forcedId) || this.usable(e, g.targetId);
     if ((g.scan -= dt) <= 0) {
       g.scan = 0.4;
-      if (!t || (!g.forcedId && t.kind === 'building')) t = this.findTarget(e, e.range) ?? t;
+      const plane = t && g.forcedId ? null : this.overhead(e);
+      if (plane) t = plane; else if (!t || (!g.forcedId && t.kind === 'building')) t = this.findTarget(e, e.range) ?? t;
     }
     g.targetId = t ? t.id : 0;
     const fixed = !g.turreted; // casemates have to point the whole hull
@@ -48,7 +49,16 @@ export class WeaponSystem {
     if (!t || t.team === e.team || !e.weapon.canHit(t) || !this.world.vision.canSee(e.owner, t)) return null;
     if (t.kind === 'sheep' && id !== e.weapon.forcedId) return null; // only while ordered to
     const d = edgeDistance(e.x, e.z, t) - (e.kind === 'building' ? e.radius * 0.5 : 0);
-    return d <= e.range && d >= e.weapon.def.minRange ? t : null;
+    return d <= this.reach(e, t) && d >= e.weapon.def.minRange ? t : null;
+  }
+  /** Flak reaches further up to planes that were called in, or they would be past before it has aimed. */
+  reach(e, t) { return e.range + (t.kind === 'plane' ? e.weapon.def.high ?? 0 : 0); }
+
+  /** The nearest enemy plane passing by. It is gone in a moment, so it comes before other targets, but no order ever chases it. */
+  overhead(e) {
+    let best = null, near = Infinity;
+    for (const f of this.world.calls.flights) if (f.team !== e.team) for (const p of f.planes) { const d = hypot(p.x - e.x, p.z - e.z); if (d < near && this.usable(e, p.id)) { near = d; best = p; } }
+    return best;
   }
 
   /** Picks the most sensible enemy within `radius`: close, armed, and weak to this gun. */
@@ -144,7 +154,7 @@ export class WeaponSystem {
 
   credit(shooter, target) {
     const s = shooter.player.stats;
-    if (target.kind === 'unit') s.killed++; else s.razed++;
+    if (roams(target)) s.killed++; else s.razed++;
     this.salvage(shooter, target);
     if (shooter.kind !== 'unit' || !shooter.alive) return;
     const { trophy } = shooter.player.mods;

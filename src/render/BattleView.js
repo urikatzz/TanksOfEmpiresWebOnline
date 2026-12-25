@@ -3,6 +3,7 @@ import { BUILDINGS } from '../core/config.js';
 import { clamp } from '../core/math.js';
 import { BIOMES } from './biomes.js';
 import { BuildingViews } from './BuildingViews.js';
+import { CallView } from './CallView.js';
 import { Effects } from './Effects.js';
 import { FogView } from './FogView.js';
 import { GroundMarks } from './GroundMarks.js';
@@ -34,9 +35,10 @@ export class BattleView {
     this.nature = new NatureView(world, name, biome); this.fx = new Effects(world.map, this.marks, DUST[name]);
     this.units = new UnitViews(world, this.fx, this.marks, this.army); this.buildings = new BuildingViews(world, this.fx, this.marks, this.army, this.nature); this.markers = new Markers(world.map);
     this.herd = world.herd; this.sheep = new HerdView(world, this.herd, this.fx, this.marks, (x, z) => this.visibleAt(x, z), (u) => this.units.model(u).ruts);
+    this.calls = new CallView(world, this.fx, this.markers, this.army, { visible: (x, z) => this.visibleAt(x, z), ours: (f) => !this.fogOn || f.team === world.players[viewerId].team, rattle: (x, z, k) => this.rattle(x, z, k) });
     this.weather = new Weather(biome.weather, this.fx, stage);
     this.fx.inView = (x, y, z) => this.rig.inView(x, y, z, EFFECT_MARGIN);
-    this.root.add(this.terrain.group, this.nature.group, this.units.group, this.buildings.group, this.sheep.group, this.fx.group, this.weather.mesh, this.markers.group);
+    this.root.add(this.terrain.group, this.nature.group, this.units.group, this.buildings.group, this.sheep.group, this.calls.group, this.fx.group, this.weather.mesh, this.markers.group);
     this.rig = new CameraRig(stage.camera, world.map); this.ray = new THREE.Raycaster(); this.hurt = 0; this.workTimer = 0;
     this.listen(world.events);
   }
@@ -45,7 +47,7 @@ export class BattleView {
   visibleAt(x, z) { return !this.fogOn || this.world.vision.isVisible(this.viewer, x, z); }
   /** How much a blast at a point should rattle the camera. */
   rattle(x, z, k) { if (this.visibleAt(x, z)) this.rig.shake = Math.min(1, this.rig.shake + k * clamp(1 - Math.hypot(x - this.rig.x, z - this.rig.z) / 26, 0, 1)); }
-  centre(e) { if (e.kind === 'unit') { const s = this.units.view(e); return [s.x, s.y + 0.45 * e.radius + 0.2, s.z]; } if (e.kind === 'sheep') return [e.x, this.world.map.heightAt(e.x, e.z) + 0.2, e.z]; return [e.x, (this.buildings.views.get(e.id)?.y ?? 0) + 1, e.z]; }
+  centre(e) { if (e.kind === 'plane') return this.calls.centre(e); if (e.kind === 'unit') { const s = this.units.view(e); return [s.x, s.y + 0.45 * e.radius + 0.2, s.z]; } if (e.kind === 'sheep') return [e.x, this.world.map.heightAt(e.x, e.z) + 0.2, e.z]; return [e.x, (this.buildings.views.get(e.id)?.y ?? 0) + 1, e.z]; }
   muzzle(e, side = 0) { return e.kind === 'unit' ? this.units.muzzle(e, side) : this.buildings.muzzle(e, side); }
 
   listen(ev) {
@@ -55,13 +57,13 @@ export class BattleView {
       (s.kind === 'unit' ? this.units : this.buildings).kick(s);
       if (kind === 'flame') { fx.flame(...this.muzzle(s), ...this.centre(t)); return; }
       if (kind === 'tesla') return;
-      const power = { scout: 0.55, titan: 2, artillery: 1.8, heavy: 1.4, hunter: 1.3, hornet: 0.6, skybreaker: 1.4, flak: 0.8, dirtbike: 0.4, sidecar: 0.55, trike: 0.9, quad: 0.8, warrig: 1.5 }[s.type] ?? 1;
+      const power = { scout: 0.55, titan: 2, artillery: 1.8, heavy: 1.4, hunter: 1.3, hornet: 0.6, skybreaker: 1.4, flak: 0.8, dirtbike: 0.4, sidecar: 0.55, trike: 0.9, quad: 0.8, warrig: 1.5, trooper: 0.55 }[s.type] ?? 1;
       for (const side of s.weapon.def.barrels ? [-1, 1] : [0]) fx.muzzle(...this.muzzle(s, side), s.weapon.aim, power);
       if (power > 1.3) { if (!s.def.fly) fx.dust(s.x, s.z, 0.8, 0.4); this.rattle(s.x, s.z, power * 0.09); }
     });
     ev.on('lightning', ({ links }) => { for (const { from, to } of links) if (this.sees(from) || this.sees(to)) fx.bolt(from === links[0].from ? this.muzzle(from) : this.centre(from), this.centre(to)); });
     ev.on('impact', ({ x, z, kind, splash, target }) => {
-      if (!this.visibleAt(x, z)) return;
+      if (!this.visibleAt(x, z) || kind === 'bomb') return; // bombs are up to CallView
       if (kind === 'arc') { const k = Math.min(1, splash / 1.7); fx.explosion(x, z, 0.95 * k); this.rattle(x, z, 0.25 * k * k); return; }
       const c = target ? this.centre(target) : [x, this.world.map.heightAt(x, z) + 0.2, z], j = target?.kind === 'building' ? target.size * 0.3 : 0.15;
       if (target?.def.fly && splash) { fx.flak(c[0] + (Math.random() - 0.5) * 0.9, c[1] + (Math.random() - 0.5) * 0.6, c[2] + (Math.random() - 0.5) * 0.9); return; }
@@ -73,8 +75,9 @@ export class BattleView {
     ev.on('salvaged', ({ player, target: t }) => { if (player.id === this.viewer || !this.fogOn) for (let i = 0; i < 4; i++) fx.salvage(t.x, this.world.map.heightAt(t.x, t.z) + 0.5, t.z, false); });
     ev.on('damaged', ({ target }) => { if (target.kind === 'unit') this.units.hit(target); });
     ev.on('destroyed', ({ entity: e }) => {
+      if (e.kind === 'plane') { this.calls.crash(e); return; }
       if (e.kind === 'building') { this.buildings.collapse(e); if (this.visibleAt(e.x, e.z) || e.owner === this.viewer) { fx.explosion(e.x, e.z, e.size * 0.62, 1); this.rattle(e.x, e.z, 0.7); } return; }
-      this.units.wreck(e);
+      this.units.wreck(e); if (e.def.foot) { if (this.visibleAt(e.x, e.z)) for (let i = 0; i < 5; i++) fx.dust(e.x, e.z, 0.4, 0.45); return; }
       if (this.visibleAt(e.x, e.z)) { if (e.def.fly) fx.airburst(...this.centre(e), 0.4 + e.radius * 0.8); else fx.explosion(e.x, e.z, 0.5 + e.radius); this.rattle(e.x, e.z, 0.16 + e.radius * 0.25); }
     });
     ev.on('built', ({ building: b }) => { if (this.sees(b)) { fx.celebrate(b.x, b.z, b.size * 0.6, [3, 2.4, 1], 26); for (let i = 0; i < 10; i++) fx.dust(b.x + (Math.random() - 0.5) * b.size, b.z + (Math.random() - 0.5) * b.size, 0.8, 0.35); } });
@@ -151,9 +154,9 @@ export class BattleView {
     this.rig.update(dt); this.fog.update(dt); const sees = (e) => this.sees(e), inView = (x, y, z, r) => this.rig.inView(x, y, z, r);
     this.units.detail = this.buildings.detail = this.rig.d < this.stage.detailRange; this.units.update(alpha, dt, simDt, sees, inView); this.buildings.update(alpha, dt, simDt, sees); if (simDt > 0) { this.work(simDt); this.fires(simDt); }
     this.fx.density = this.stage.effects; this.weather.update(this.storm ?? stormAt(this.world.map.seed, this.world.time), this.rig, simDt);
-    this.projectiles(alpha); this.cables(); this.nature.update(simDt); this.sheep.update(alpha, simDt, inView); this.fx.update(simDt || 0.0001); this.marks.flush(); this.markers.update(dt);
+    this.projectiles(alpha); this.cables(); this.nature.update(simDt); this.sheep.update(alpha, simDt, inView); this.calls.update(alpha, simDt, this.rig.d); this.fx.update(simDt || 0.0001); this.marks.flush(); this.markers.update(dt);
     const a = this.stage.camera.aspect, up = this.rig.d * 0.12; this.stage.aimSun(this.rig.x - up, this.rig.z - up, this.rig.d * (0.42 + 0.3 * Math.max(1, a * 0.75)));
     this.stage.render(this.hurt);
   }
-  dispose() { this.stage.scene.remove(this.root); for (const v of [this.terrain, this.nature, this.sheep, this.units, this.buildings, this.weather, this.fx, this.markers, this.marks, this.fog]) v.dispose(); this.army.dispose(); }
+  dispose() { this.stage.scene.remove(this.root); for (const v of [this.terrain, this.nature, this.sheep, this.calls, this.units, this.buildings, this.weather, this.fx, this.markers, this.marks, this.fog]) v.dispose(); this.army.dispose(); }
 }

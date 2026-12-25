@@ -19,6 +19,7 @@ export class VisionSystem {
     for (const v of this.visible) v.fill(0);
     for (const u of w.units) this.stamp(u.owner, u.x, u.z, u.sight);
     for (const b of w.buildings) this.stamp(b.owner, b.x, b.z, b.sight + b.radius * 0.5);
+    for (const f of w.calls.flights) this.stamp(f.owner, f.x, f.z, f.def.sight);
     for (const b of w.buildings) for (const p of w.players) if (!b.seenBy[p.id] && this.canSee(p.id, b)) b.seenBy[p.id] = true;
     this.version++;
   }
@@ -51,6 +52,7 @@ export class VisionSystem {
 
   canSee(p, e) {
     if (e.team === this.world.players[p].team) return true;
+    if (e.kind === 'plane') return e.x >= 0 && e.z >= 0 && e.x < this.size && e.z < this.size; // nobody misses those engines
     if (e.kind !== 'building') return this.isVisible(p, e.x, e.z);
     const r = e.size - 0.5;
     return this.isVisible(p, e.x, e.z) || this.isVisible(p, e.cx + 0.5, e.cz + 0.5) || this.isVisible(p, e.cx + r, e.cz + 0.5)

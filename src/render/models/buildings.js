@@ -189,6 +189,24 @@ const MAKERS = {
     return { smoke: [] };
   },
 
+  /** Bomber Command: a bunker with a map room, a big turning radar, an antenna farm and the next load of bombs outside. */
+  bomber(k, s, mv) {
+    slab(k, 4, s);
+    k.box(2.5, 0.85, 2.0, -0.45, 0.12, -0.65, s.wall, { tx: 0.9, tz: 0.86, b: 0.07 }).box(2.34, 0.12, 1.84, -0.45, 0.94, -0.65, s.trim).box(1.5, 0.62, 1.2, -0.55, 1.04, -0.75, s.wall2, { tx: 0.9, tz: 0.9, b: 0.05 }).box(1.52, 0.1, 1.2, -0.55, 1.64, -0.75, s.roof).box(2.44, 0.1, 1.94, -0.45, 0.62, -0.65, s.team);
+    windows(k, s, { x: -0.55, y: 1.22, z: -0.75, w: 1.42, d: 1.14, n: 3, faces: 'fr' }); door(k, s, -0.9, 0.32, 0.72, 0.6); windows(k, s, { x: 0.25, y: 0.34, z: -0.65, w: 1, d: 1.9, n: 2, faces: 'f' });
+    // Radar tower.
+    k.box(0.86, 2.3, 0.86, 1.35, 0.12, -1.3, s.wall2, { tx: 0.74, tz: 0.74, b: 0.05 }).box(0.92, 0.1, 0.92, 1.35, 2.4, -1.3, s.trim).box(0.76, 0.12, 0.76, 1.35, 1.6, -1.3, s.team); railing(k, s, 2.5, [[0.92, -0.87], [1.78, -0.87], [1.78, -1.73], [0.92, -1.73], [0.92, -0.87]], 0.16); ladder(k, s, 1.35, 0.12, 2.42, -0.9, 0, 1);
+    const dish = part(mv, 'spin', [1.35, 2.5, -1.3], 1.1); dish.cyl(0.07, 0.12, 0.36, 0, 0, 0, s.dark, { seg: 10 }).box(1.5, 0.62, 0.06, 0, 0.34, 0.08, s.metal, { rx: -0.2, metal: 0.4, b: 0.02 }); for (let i = 0; i < 6; i++) dish.box(0.03, 0.62, 0.05, -0.62 + i * 0.25, 0.34, 0.12, s.dark, { rx: -0.2, b: 0.004 }); dish.rod([0, 0.36, 0.1], [0, 0.56, 0.62], 0.025, s.dark).sphere(0.07, 0, 0.58, 0.64, s.team, { seg: 8, seg2: 6 }).box(1.5, 0.05, 0.08, 0, 0.94, 0.02, s.team, { b: 0.01 });
+    // A pit of big bombs on trolleys, noses up, with hazard stripes around it.
+    k.box(1.5, 0.05, 1.3, 1.0, 0.13, 0.95, s.dark, { b: 0.01 }); for (let i = 0; i < 7; i++) k.box(0.2, 0.02, 0.09, 0.36 + i * 0.215, 0.18, 1.6, i % 2 ? 0xe0ac25 : 0x23221f, { b: 0.003 });
+    for (const [x, z] of [[0.55, 0.65], [1.0, 0.65], [1.45, 0.65], [0.78, 1.15], [1.23, 1.15]]) { k.lathe([[0, 0], [0.09, 0.02], [0.16, 0.2], [0.17, 0.5], [0.11, 0.78], [0, 0.9]], x, 0.3, z, 0x4b5140, { seg: 14 }).torus(0.172, 0.016, x, 0.78, z, 0xe0ac25, { seg: 16 }).box(0.42, 0.1, 0.05, x, 0.2, z, s.metal, { metal: 0.5 }).box(0.05, 0.1, 0.42, x, 0.2, z, s.metal, { metal: 0.5 }); }
+    // Signal lights and masts.
+    for (let i = 0; i < 3; i++) k.sphere(0.08, -1.7, 0.3, 0.7 + i * 0.4, [0xff4a3a, 0xffc04a, 0x5dff7a][i], { glow: 1.8, seg: 9, seg2: 6 }).cyl(0.04, 0.06, 0.16, -1.7, 0.12, 0.7 + i * 0.4, s.dark, { seg: 7 });
+    antenna(k, s, -1.4, 1.02, -1.35, 1.7); antenna(k, s, -1.15, 1.02, -1.45, 1.25); cooler(k, s, 0.42, 1.04, -0.95, 0.42); cooler(k, s, 0.42, 1.04, -0.4, 0.36); sandbags(k, -0.9, 1.25, 4); crates(k, -1.35, 1.55, s); light(k, s, 0.1, 0.12, 1.75, 0.8); k.flag(-1.75, 0.12, -1.75, s.team, { h: 2.5, w: 0.85, t: 0.5 });
+    if (s.age >= 4) k.torus(1.0, 0.035, -0.55, 1.72, -0.75, s.glow, { glow: 1.5, scale: [0.72, 1, 0.56], seg: 30 });
+    return { smoke: [] };
+  },
+
   arctower(k, s, mv) {
     slab(k, 2, s);
     k.cyl(0.62, 0.8, 0.5, 0, 0.12, 0, s.wall, { seg: 8 }).box(0.3, 0.4, 0.06, 0, 0.12, 0.72, s.dark, { rx: -0.3 }).torus(0.68, 0.05, 0, 0.52, 0, s.team, { seg: 24 });

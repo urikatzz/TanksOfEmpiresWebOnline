@@ -18,6 +18,7 @@ export class QueuedCommands {
 
   queued(building) { return [...this.inFlight, this.outbox].flat().reduce((n, [name, id]) => n + (name === 'train' && id === building.id ? 1 : 0), building.queue.length); }
   placementError(...a) { return this.world.commands.placementError(...a); }
+  checkSend(...a) { return this.world.commands.checkSend(...a); }
 
   checked(check, name, args) { const r = this.world.commands[check](...args); return r.ok ? this.issue(name, args) : r; }
   attack(...a) { return a[0].length ? this.checked('checkAttack', 'attack', a) : OK; }
@@ -25,6 +26,7 @@ export class QueuedCommands {
   build(...a) { return this.checked('checkBuild', 'build', a); }
   train(...a) { return this.checked('checkTrain', 'train', a); }
   research(...a) { return this.checked('checkResearch', 'research', a); }
+  callIn(...a) { return this.checked('checkCallIn', 'callIn', a); }
   advanceAge(...a) { return this.checked('checkAdvanceAge', 'advanceAge', a); }
 }
 // The rest need no checking first: they are queued as they are.

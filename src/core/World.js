@@ -7,6 +7,7 @@ import { EventBus, Rng } from './math.js';
 import { NavGrid } from './NavGrid.js';
 import { AttackMoveOrder, AttackOrder } from './orders/orders.js';
 import { Player } from './Player.js';
+import { CallSystem } from './systems/CallSystem.js';
 import { EconomySystem, VictorySystem } from './systems/EconomySystem.js';
 import { FireSystem } from './systems/FireSystem.js';
 import { HerdSystem } from './systems/HerdSystem.js';
@@ -37,6 +38,7 @@ export class World {
     this.movement = new MovementSystem(this);
     this.weapons = new WeaponSystem(this);
     this.fires = new FireSystem(this);
+    this.calls = new CallSystem(this);
     this.economy = new EconomySystem(this);
     this.vision = new VisionSystem(this);
     this.victory = new VictorySystem(this);
@@ -103,7 +105,7 @@ export class World {
   }
 
   destroy(e, attacker) {
-    if (e.kind === 'unit') e.player.stats.lost++;
+    if (e.kind === 'unit' || e.kind === 'plane') e.player.stats.lost++;
     this.events.emit('destroyed', { entity: e, attacker });
     this.remove(e);
   }
@@ -111,6 +113,7 @@ export class World {
   remove(e) {
     e.alive = false;
     this.byId.delete(e.id);
+    if (e.kind === 'plane') { this.calls.lost(e); return; }
     if (e.kind === 'unit') { e.order?.end(e, this); this.units = this.units.filter((u) => u !== e); return; }
     if (e.kind === 'node') { this.nav.fill(e.cx, e.cz, e.size, 0); this.nodes = this.nodes.filter((n) => n !== e); this.events.emit('depleted', { node: e }); return; }
     this.nav.fill(e.cx, e.cz, e.size, 0);
@@ -128,6 +131,7 @@ export class World {
     this.herding.update(TICK);
     this.weapons.update(TICK);
     this.fires.update(TICK);
+    this.calls.update(TICK);
     this.economy.update(TICK);
     this.vision.update(TICK);
     this.victory.update(TICK);

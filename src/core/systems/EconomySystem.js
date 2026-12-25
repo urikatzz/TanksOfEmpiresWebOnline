@@ -10,7 +10,7 @@ export class EconomySystem {
 
   update(dt) {
     const w = this.world;
-    for (const p of w.players) { p.pop = 0; p.popCap = 0; }
+    for (const p of w.players) { p.pop = w.calls.airborne(p); p.popCap = 0; }
     for (const u of w.units) u.player.pop += u.def.pop;
     for (const b of w.buildings) {
       b.helpers = 0;
@@ -167,6 +167,8 @@ export class VictorySystem {
 /** Shared rule checks, used by the command API, the UI and the bot alike. */
 export const Rules = {
   building(player, type) { return !player.race.has(type) ? `The ${player.race.name} cannot build this` : player.age < BUILDINGS[type].age ? `Needs ${AGES[BUILDINGS[type].age].name}` : null; },
+  /** Some buildings may only stand once per player. */
+  limit(world, player, type) { const { limit, name } = player.race.building(type); return limit && world.buildings.filter((b) => b.owner === player.id && b.type === type).length >= limit ? `You already have a ${name}` : null; },
   unit(player, type) { return player.age < UNITS[type].age ? `Needs ${AGES[UNITS[type].age].name}` : null; },
   tech(player, id) {
     const t = TECHS[id];

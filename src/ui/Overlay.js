@@ -1,3 +1,4 @@
+import { CALLS } from '../core/config.js';
 import { TEAMS } from '../render/palette.js';
 
 /** Crisp 2D layer over the battlefield: health bars, ranks, progress and the drag box. */
@@ -21,9 +22,9 @@ export class Overlay {
       if (picked) { const n = sel.groupOf(u); if (n !== null) { g.fillStyle = '#f1e7c9'; g.fillText(n, s.x - w / 2 - 9, s.y + 6); } if (u.cargo.amount > 1) this.bar(s.x, s.y + 7, w, u.cargo.amount / (16 * u.player.mods.capacity), u.cargo.resource === 'timber' ? '#c98f4e' : '#a9b7c4', 3); }
     }
     for (const b of world.buildings) {
-      if (!view.sees(b)) continue; const picked = sel.has(b), hot = input.hovered === b, hurt = b.hp < b.maxHp - 1 && world.time - b.lastHit < 9; if (!(picked || hot || hurt || !b.complete || b.queue.length || b.wonderLeft !== null)) continue;
+      if (!view.sees(b)) continue; const picked = sel.has(b), hot = input.hovered === b, hurt = b.hp < b.maxHp - 1 && world.time - b.lastHit < 9, filled = b.owner === me && b.complete && b.def.call ? b.charge / CALLS[b.def.call].charge : 1; if (!(picked || hot || hurt || !b.complete || filled < 1 || b.queue.length || b.wonderLeft !== null)) continue;
       const v = view.buildings.views.get(b.id); if (!v) continue; view.project(b.x, v.y + Math.min(v.model.height, 3.6) + 0.5, b.z, s); if (!s.on) continue; const w = b.size * zoom * 0.62; let y = s.y;
-      if (picked || hot || hurt || !b.complete) { this.bar(s.x, y, w, b.hp / b.maxHp, this.hp(b), 5); y += 8; } if (!b.complete) this.bar(s.x, y, w, b.progress, '#f1e7c9', 4); else if (b.queue.length && b.owner === me) { this.bar(s.x, y, w * 0.7, b.queue[0].t / b.queue[0].total, b.stalled ? '#e8553a' : '#e2ad45', 4); }
+      if (picked || hot || hurt || !b.complete) { this.bar(s.x, y, w, b.hp / b.maxHp, this.hp(b), 5); y += 8; } if (!b.complete) this.bar(s.x, y, w, b.progress, '#f1e7c9', 4); else if (b.queue.length && b.owner === me) { this.bar(s.x, y, w * 0.7, b.queue[0].t / b.queue[0].total, b.stalled ? '#e8553a' : '#e2ad45', 4); } else if (filled < 1) this.bar(s.x, y, w * 0.7, filled, '#e2ad45', 4);
       if (b.wonderLeft !== null) { const t = Math.ceil(b.wonderLeft); g.font = "400 24px 'Saira Stencil One', Impact, sans-serif"; g.lineWidth = 5; g.strokeStyle = '#10150c'; const txt = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; g.strokeText(txt, s.x, s.y - 10); g.fillStyle = '#f3c65a'; g.fillText(txt, s.x, s.y - 10); g.font = "700 13px 'Saira Semi Condensed', sans-serif"; }
     }
     const b = sel.building; if (b?.rally) { const a = {}, r = {}; view.project(b.x, 0.6, b.z, a); view.project(b.rally.x, world.map.heightAt(b.rally.x, b.rally.z), b.rally.z, r); g.setLineDash([7, 6]); g.lineWidth = 2; g.strokeStyle = '#e2ad45'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(r.x, r.y); g.stroke(); g.setLineDash([]); g.beginPath(); g.moveTo(r.x, r.y); g.lineTo(r.x, r.y - 24); g.stroke(); g.fillStyle = TEAMS[b.player.color].css; g.fillRect(r.x, r.y - 24, 15, 10); }
