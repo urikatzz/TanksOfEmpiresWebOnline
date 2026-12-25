@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Opening } from '../src/audio/Opening.js';
 import { Score } from '../src/audio/Score.js';
+import { Sound } from '../src/audio/Sound.js';
 import { Soundtrack } from '../src/audio/Soundtrack.js';
 import { Theme } from '../src/audio/Theme.js';
 
@@ -45,6 +46,22 @@ test('a new match starts the calm music over, even in the middle of a fight', as
 test('a rematch starts the music over, coming back to the menu does not', async () => {
   const score = player();
   await listen(player(), Promise.resolve(score), (s) => { s.enter('battle'); s.stoke(); s.enter('battle'); assert.equal(s.heat, 0); s.enter('menu'); assert.equal(score.begun, 2); }, silent, () => {}, 'menu');
+});
+
+test('one shot by the player at any enemy starts the battle music, which outlasts a reload and then ends', async () => {
+  const score = await Score.load(context(), {}, async (name) => name), fighting = () => score.battle.gain.value > 0;
+  await listen(player(), Promise.resolve(score), (s) => {
+    const wait = (seconds) => { for (let t = 0; t < seconds; t += 0.12) s.update(); };
+    s.stoke(); s.update(); assert.ok(!fighting()); s.engage(); s.update(); assert.ok(fighting()); wait(6); assert.ok(fighting()); wait(4); assert.ok(!fighting());
+  });
+});
+
+test('the player attacking counts for more than others shooting, and sheep do not count', () => {
+  const bus = () => ({ on(name, f) { (this[name] ??= []).push(f); } }), events = bus(), sound = new Sound({}), calls = [];
+  sound.music = { stoke: () => calls.push('stoke'), engage: () => calls.push('engage') };
+  sound.attach(events, 0, { sees: () => false, visibleAt: () => false, calls: { events: bus() }, herd: { events: bus() } });
+  const fire = (owner, kind) => events.fire.forEach((f) => f({ shooter: { owner, x: 0, z: 0 }, target: { kind }, kind: 'shell' }));
+  fire(0, 'sheep'); fire(1, 'sheep'); assert.deepEqual(calls, []); fire(1, 'unit'); fire(0, 'unit'); fire(0, 'building'); assert.deepEqual(calls, ['stoke', 'engage', 'engage']);
 });
 
 test('the recording takes over from the march', async () => {

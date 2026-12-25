@@ -8,7 +8,7 @@ const VOLUME = 0.18;
 /** Battle music starts above RISE and ends below FALL; the gap keeps a lone shot from flipping it back and forth. */
 const RISE = 0.35, FALL = 0.12;
 /** Seconds of easing: into a fight quickly, out of it slowly. */
-const IN = 0.7, OUT = 2;
+const IN = 0.3, OUT = 1.2;
 /** Seconds until a track that is fading out can no longer be heard. */
 const GONE = 5 * OUT;
 
