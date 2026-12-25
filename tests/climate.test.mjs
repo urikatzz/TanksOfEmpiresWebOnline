@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BIOMES } from '../src/render/biomes.js';
-import { atHour, hourOf, stormAt } from '../src/render/climate.js';
+import { atHour, fallAt, hourOf, stormAt } from '../src/render/climate.js';
 
 const SEEDS = Array.from({ length: 300 }, (_, i) => i * 7919 + 13);
 
@@ -15,9 +15,14 @@ test('storms stay between nothing and full strength, blow in gently and leave th
   let stormy = 0;
   for (const s of SEEDS) {
     let last = 0;
-    for (let t = 0; t < 1200; t++) { const k = stormAt(s, t); assert.ok(k >= 0 && k <= 1); assert.ok(Math.abs(k - last) < 0.12, `jump at ${t} for seed ${s}`); if (t < 60) assert.equal(k, 0); if (k > 0.3) stormy++; last = k; }
+    for (let t = 0; t < 1200; t++) { const k = stormAt(s, t); assert.ok(k >= 0 && k <= 1); assert.ok(Math.abs(k - last) < 0.045, `jump at ${t} for seed ${s}`); if (t < 60) assert.equal(k, 0); if (k > 0.3) stormy++; last = k; }
   }
   const share = stormy / (SEEDS.length * 1200); assert.ok(share > 0.1 && share < 0.4, `stormy ${share}`);
 });
 
 test('the same seed and moment always bring the same sky', () => { for (const s of SEEDS) { assert.equal(stormAt(s, 431.5), stormAt(s, 431.5)); assert.equal(hourOf(s), hourOf(s)); } });
+
+test('rain and snow come in after the light has turned, and reach the full strength of the storm', () => {
+  assert.equal(fallAt(0), 0); assert.ok(fallAt(0.2) < 0.1); assert.equal(fallAt(0.55), 0.55); assert.equal(fallAt(1), 1);
+  for (let s = 0, last = 0; s <= 1; s += 0.01) { const f = fallAt(s); assert.ok(f >= last && f <= s); last = f; }
+});

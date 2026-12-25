@@ -124,7 +124,7 @@ export class TerrainView {
           g=mix(g,uBed*(.45+.8*s.h),smoothstep(uWater+.02,uWater-.4,vW.y)*.75);
           bump_*=1.-.5*mk.r;
           // Rain darkens the soil and collects where it is flat and low, first of all in craters and ruts.
-          if(uWet>.01){ g*=1.-.34*uWet; rough_=mix(rough_,.52,uWet); pool_=(1.-rk)*(1.-uSnow)*smoothstep(.955,.985,vN.y)*smoothstep(.93-.4*uWet,1.-.4*uWet,vnoise(p*.42+5.)*.62+(1.-s.h)*.24+mk.b*.55+mk.g*.1); g=mix(g,g*.42,pool_); rough_=mix(rough_,.05,pool_); bump_*=1.-.96*pool_; }
+          if(uWet>.01){ g*=1.-.34*uWet; rough_=mix(rough_,.52,uWet); pool_=smoothstep(.01,.3,uWet)*(1.-rk)*(1.-uSnow)*smoothstep(.955,.985,vN.y)*smoothstep(.93-.4*uWet,1.-.4*uWet,vnoise(p*.42+5.)*.62+(1.-s.h)*.24+mk.b*.55+mk.g*.1); g=mix(g,g*.42,pool_); rough_=mix(rough_,.05,pool_); bump_*=1.-.96*pool_; }
         } else g=painted(p,big,mid,fine,broad.b,mk.g,hh,rk);
         bump_+=vec3(dent.x,0.,dent.y)*.34*(1.-pool_); if(pool_>.1){ vec2 rr=rainRings(p)*.35*pool_; bump_+=vec3(rr.x,0.,rr.y); }
         g*=1.-.3*mk.b;

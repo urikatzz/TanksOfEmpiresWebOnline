@@ -17,7 +17,7 @@ export const hourOf = (seed) => ORDER[Math.floor(chance(seed % 9973, 3) * ORDER.
 export const atHour = (biome, hour) => ({ ...biome, ...HOURS[hour](biome) });
 
 /** Seconds a stretch of sky lasts, how often one brings bad weather, and how long it takes to blow in or out. */
-const SPELL = 200, ODDS = 0.5, EASE = 16;
+const SPELL = 200, ODDS = 0.5, EASE = 40;
 const ramp = (t) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
 
 /** How hard it rains, snows or blows at a moment, from 0 to 1. The first minute of a battle is always clear. */
@@ -27,3 +27,6 @@ export function stormAt(seed, time) {
   const from = 60 + chance(s, i + 57) * 40, to = SPELL - 5 - chance(s, i + 91) * 25, peak = 0.55 + 0.45 * chance(s, i + 23);
   return peak * ramp((t - from) / EASE) * ramp((to - t) / EASE);
 }
+
+/** How much falls from the sky in a storm of this strength. The light turns first and rain or snow follows; when it clears, they stop before the sun is back. */
+export const fallAt = (storm) => storm * ramp(storm / 0.5);

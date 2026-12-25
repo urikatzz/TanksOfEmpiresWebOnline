@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fallAt } from './climate.js';
 import { bindShared, shared } from './materials.js';
 
 /**
@@ -38,17 +39,17 @@ export class Weather {
         }` });
     bindShared(m); const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 9; return mesh;
   }
-  /** `amount` from 0 to 1; `rig` is the camera rig. */
+  /** `amount` is the storm's strength from 0 to 1; `rig` is the camera rig. */
   update(amount, rig, dt) {
-    const { k, mesh, fx } = this, cam = rig.camera.position, back = Math.min(0.55, 20 / rig.d);
-    mesh.visible = amount > 0.01; mesh.geometry.instanceCount = Math.round(k.count * amount * fx.density); mesh.material.uniforms.uAt.value.set(cam.x + (rig.x - cam.x) * back, cam.y + (rig.y - cam.y) * back, cam.z + (rig.z - cam.z) * back);
+    const { k, mesh, fx } = this, fall = fallAt(amount), cam = rig.camera.position, back = Math.min(0.55, 20 / rig.d);
+    mesh.visible = fall > 0.001; mesh.geometry.instanceCount = Math.round(k.count * fall * fx.density); mesh.material.uniforms.uAt.value.set(cam.x + (rig.x - cam.x) * back, cam.y + (rig.y - cam.y) * back, cam.z + (rig.z - cam.z) * back);
     // Ground soaks quickly and dries slowly; the same goes for what settles on machines.
     const toward = (now, goal, up, down) => now + (goal - now) * (1 - Math.exp(-dt * (goal > now ? up : down)));
-    this.soaked = toward(this.soaked, amount * k.wet, 0.09, 0.022); this.settled = toward(this.settled, amount * k.settle, 0.05, 0.02); this.apply(amount);
-    if (k.gusts && amount > 0.05 && (this.gust -= dt) < 0) { this.gust = 1 / (k.gusts * amount); const reach = rig.d * 0.55; fx.gust(rig.x + (Math.random() - 0.65) * reach * 2, rig.z + (Math.random() - 0.5) * reach * 2, k.speed, amount); }
+    this.soaked = toward(this.soaked, fall * k.wet, 0.09, 0.022); this.settled = toward(this.settled, fall * k.settle, 0.05, 0.02); this.apply(amount);
+    if (k.gusts && fall > 0.05 && (this.gust -= dt) < 0) { this.gust = 1 / (k.gusts * fall); const reach = rig.d * 0.55; fx.gust(rig.x + (Math.random() - 0.65) * reach * 2, rig.z + (Math.random() - 0.5) * reach * 2, k.speed, fall); }
   }
   apply(amount) {
-    const { k } = this; shared.uRain.value = amount * k.wet; shared.uWet.value = this.soaked; shared.uSettle.value = this.settled; shared.uStorm.value = amount;
+    const { k } = this; shared.uRain.value = fallAt(amount) * k.wet; shared.uWet.value = this.soaked; shared.uSettle.value = this.settled; shared.uStorm.value = amount;
     this.stage.overcast(1 - amount * k.dim, this.haze, amount, k.thick);
   }
   dispose() { this.soaked = this.settled = 0; this.apply(0); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }

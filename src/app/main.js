@@ -16,15 +16,16 @@ import { FramePacer } from './FramePacer.js';
 import { Game } from './Game.js';
 import { BotMatch, OnlineMatch } from './matches.js';
 import { ladder, levelsFor, QualityGovernor } from './QualityGovernor.js';
+import { SceneFade } from './SceneFade.js';
 
 const WAKING = ['pointerdown', 'pointerup', 'click', 'keydown'];
 
 function boot() {
   const canvas = document.getElementById('gl'), stage = new Stage(canvas), overlay = new Overlay(document.getElementById('overlay')), sound = new Sound(), levels = levelsFor({ touch: TOUCH, memory: navigator.deviceMemory, cores: navigator.hardwareConcurrency }); stage.setQuality(levels[0]); const governor = new QualityGovernor(ladder(levels, Stage.ratio), (rung) => stage.changeQuality(rung.level, rung.scale));
-  const firstGame = new FirstGame(); let portraits = null, scene = null, beat = null;
+  const firstGame = new FirstGame(), fade = new SceneFade(canvas, document.getElementById('overlay')); let portraits = null, scene = null, beat = null;
   const fit = () => { stage.resize(innerWidth, innerHeight); overlay.resize(); }; fit(); addEventListener('resize', fit);
   const pictures = () => (portraits ??= new Portraits());
-  const swap = (make) => { scene?.dispose(); scene = null; beat?.stop(); beat = null; scene = make(); governor.reset(); };
+  const swap = (make) => { if (scene) fade.cover(() => stage.render()); scene?.dispose(); scene = null; beat?.stop(); beat = null; scene = make(); governor.reset(); fade.reveal(stage.ready(scene.world.map.def.biome)); };
   const show = (match, onExit) => { sound.enter('battle'); sound.unlock(); menu.hide(); closeDialog(); swap(() => new Game({ stage, overlay, sound, portraits: pictures(), canvas, onExit, guided: firstGame.claim() }, match)); window.game = scene; };
   const home = () => { sound.enter('menu'); closeDialog(); swap(() => new Attract(stage)); menu.show(); };
 
