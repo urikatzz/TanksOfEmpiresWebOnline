@@ -11,6 +11,7 @@ import { TOUCH } from '../ui/dom.js';
 import { Overlay } from '../ui/Overlay.js';
 import { volumeHtml, wireVolume } from '../ui/volume.js';
 import { Attract } from './Attract.js';
+import { FirstGame } from './FirstGame.js';
 import { FramePacer } from './FramePacer.js';
 import { Game } from './Game.js';
 import { BotMatch, OnlineMatch } from './matches.js';
@@ -20,11 +21,11 @@ const WAKING = ['pointerdown', 'pointerup', 'click', 'keydown'];
 
 function boot() {
   const canvas = document.getElementById('gl'), stage = new Stage(canvas), overlay = new Overlay(document.getElementById('overlay')), sound = new Sound(), levels = levelsFor({ touch: TOUCH, memory: navigator.deviceMemory, cores: navigator.hardwareConcurrency }); stage.setQuality(levels[0]); const governor = new QualityGovernor(ladder(levels, Stage.ratio), (rung) => stage.changeQuality(rung.level, rung.scale));
-  let portraits = null, scene = null, beat = null;
+  const firstGame = new FirstGame(); let portraits = null, scene = null, beat = null;
   const fit = () => { stage.resize(innerWidth, innerHeight); overlay.resize(); }; fit(); addEventListener('resize', fit);
   const pictures = () => (portraits ??= new Portraits());
   const swap = (make) => { scene?.dispose(); scene = null; beat?.stop(); beat = null; scene = make(); governor.reset(); };
-  const show = (match, onExit) => { sound.enter('battle'); sound.unlock(); menu.hide(); closeDialog(); swap(() => new Game({ stage, overlay, sound, portraits: pictures(), canvas, onExit }, match)); window.game = scene; };
+  const show = (match, onExit) => { sound.enter('battle'); sound.unlock(); menu.hide(); closeDialog(); swap(() => new Game({ stage, overlay, sound, portraits: pictures(), canvas, onExit, guided: firstGame.claim() }, match)); window.game = scene; };
   const home = () => { sound.enter('menu'); closeDialog(); swap(() => new Attract(stage)); menu.show(); };
 
   const play = (setup) => show(new BotMatch(setup), (again) => (again ? play(setup) : home()));

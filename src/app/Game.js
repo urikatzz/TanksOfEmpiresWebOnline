@@ -14,12 +14,13 @@ const SPEEDS = [1, 1.5, 2, 3];
 
 /** One match on screen: the view, the HUD, input and sound around a BotMatch or an OnlineMatch. */
 export class Game {
-  constructor({ stage, overlay, sound, portraits, canvas, onExit }, match) {
+  /** `guided` adds the checklist for newcomers. */
+  constructor({ stage, overlay, sound, portraits, canvas, onExit, guided = false }, match) {
     Object.assign(this, { stage, overlay, sound, portraits, onExit, match, me: match.me, world: match.world, commands: match.commands }); const { me } = this;
     this.player = this.world.players[me]; this.team = this.player.team;
     this.view = new BattleView(stage, this.world, me); this.selection = new Selection(this.world, me);
     this.speed = 1; this.paused = false; this.modal = false; this.alpha = 1; this.alertAt = null; this.lastAlert = -99; this.over = false;
-    this.input = new Input(this, canvas); this.hud = new Hud(this); this.minimap = new Minimap(document.getElementById('minimap'), this); this.briefing = new Briefing(this);
+    this.input = new Input(this, canvas); this.hud = new Hud(this); this.minimap = new Minimap(document.getElementById('minimap'), this); this.briefing = guided ? new Briefing(this) : null;
     sound.ear = (x, z) => { const r = this.view.rig, dx = x - r.x, dz = z - r.z; return { gain: clamp(1.15 - Math.hypot(dx, dz) / (r.d * 1.1), 0, 1) * clamp(1.25 - r.d / 90, 0.5, 1), pan: ((dx - dz) * 0.707) / (r.d * 0.8) }; };
     this.listen(this.world.events); sound.attach(this.world.events, me, this.view);
     const b = this.world.map.bases[me]; const tall = Math.max(1, 1.05 / stage.camera.aspect); // portrait screens start further out
@@ -93,7 +94,7 @@ export class Game {
     const { online } = this.match, running = !this.over && (online || (!this.paused && !this.modal)); let sim = 0;
     if (running) ({ alpha: this.alpha, sim } = this.match.advance(dt * this.speed));
     if (this.over && !this.modal && (this.overTimer -= dt) < 0) this.dialog(reportHtml(this.world, this.me, ...this.result), [[online ? 'Back to the room' : 'Play again', () => this.onExit(true), true], ['Menu', () => this.onExit(false)]]);
-    this.selection.prune(); this.input.update(dt); this.mark(); this.view.update(running ? this.alpha : 1, dt, this.over ? dt : sim); this.overlay.draw(this); this.hud.update(dt); this.minimap.update(dt); if (running) this.briefing.update(dt);
+    this.selection.prune(); this.input.update(dt); this.mark(); this.view.update(running ? this.alpha : 1, dt, this.over ? dt : sim); this.overlay.draw(this); this.hud.update(dt); this.minimap.update(dt); if (running) this.briefing?.update(dt);
   }
   /** Ground rings under the selection. */
   mark() {
