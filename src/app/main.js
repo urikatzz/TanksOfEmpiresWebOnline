@@ -16,7 +16,7 @@ import { Game } from './Game.js';
 import { BotMatch, OnlineMatch } from './matches.js';
 import { ladder, levelsFor, QualityGovernor } from './QualityGovernor.js';
 
-const WAKING = ['pointerup', 'click', 'keydown'];
+const WAKING = ['pointerdown', 'pointerup', 'click', 'keydown'];
 
 function boot() {
   const canvas = document.getElementById('gl'), stage = new Stage(canvas), overlay = new Overlay(document.getElementById('overlay')), sound = new Sound(), levels = levelsFor({ touch: TOUCH, memory: navigator.deviceMemory, cores: navigator.hardwareConcurrency }); stage.setQuality(levels[0]); const governor = new QualityGovernor(ladder(levels, Stage.ratio), (rung) => stage.changeQuality(rung.level, rung.scale));
@@ -37,8 +37,8 @@ function boot() {
     // Keep the battle moving in a background tab, where the browser stops drawing frames.
     beat = new Heartbeat(100, () => { if (document.hidden) advance(performance.now()); });
   };
-  // The song of the title screen starts with the first click or key, as browsers allow no sound before.
-  const wake = () => { sound.unlock(); if (sound.ctx?.state === 'running') for (const e of WAKING) removeEventListener(e, wake); }; for (const e of WAKING) addEventListener(e, wake);
+  // The song of the title screen starts with the page where the browser allows it, otherwise with the first press anywhere.
+  const wake = () => { sound.unlock(); if (sound.awake) for (const e of WAKING) removeEventListener(e, wake); }; for (const e of WAKING) addEventListener(e, wake); wake();
   addEventListener('pagehide', () => lobby.close());
 
   const volume = () => { sound.unlock(); openDialog(`<h2>Sound</h2>${volumeHtml(sound.volumes)}`, [['Done', closeDialog, true]], 'menu'); wireVolume(sound); };

@@ -54,6 +54,7 @@ test('the title screen has its own song, and the battle music waits', async () =
 test('the song pauses while the page is hidden, and only comes back on the title screen', () => {
   const s = song(), theme = new Theme(context(), {}, s); theme.play(); theme.hush(true); assert.ok(s.paused); theme.hush(false); assert.ok(!s.paused);
   theme.stop(); clearTimeout(theme.rest); theme.hush(true); theme.hush(false); assert.ok(s.paused);
+  const late = song(), tab = new Theme(context(), {}, late); tab.hush(true); tab.play(); assert.ok(late.paused); tab.hush(false); assert.ok(!late.paused); // opened in a background tab
 });
 
 test('a browser that refuses to play does no harm', async () => { const s = song(false); new Theme(context(), {}, s).play(); await new Promise((r) => setTimeout(r)); assert.ok(s.paused); });

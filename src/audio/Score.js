@@ -8,7 +8,7 @@ const RISE = 0.35, FALL = 0.12;
 /** Seconds of easing: into a fight quickly, out of it slowly. */
 const IN = 0.7, OUT = 2;
 
-const fetchTrack = async (name) => { const url = new URL(`${name}.mp3`, FOLDER), res = await fetch(url); if (!res.ok) throw new Error(`${res.status} for ${url}`); return res.arrayBuffer(); };
+const fetchTrack = async (name) => { const url = new URL(`${name}.mp3`, FOLDER), res = await fetch(url, { priority: 'low' }); /* the title screen comes first */ if (!res.ok) throw new Error(`${res.status} for ${url}`); return res.arrayBuffer(); };
 
 /** The recorded soundtrack: a calm loop and a battle loop that play together, with only one of them heard. */
 export class Score {
