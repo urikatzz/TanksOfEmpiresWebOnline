@@ -4,7 +4,7 @@ const RES = 2048, BATCH = 512;
 
 /**
  * A texture covering the whole map that remembers what happened to the ground.
- * Red = tyre ruts and scorch, green = bare earth around buildings. Marks are stamped as
+ * Red = tyre ruts and scorch, green = bare earth around buildings, blue = how deep the ground is dented. Marks are stamped as
  * small quads into a render target, so thousands of them cost nothing to keep.
  */
 export class GroundMarks {
@@ -23,11 +23,12 @@ export class GroundMarks {
       depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
       vertexShader: 'attribute vec4 iA; attribute vec4 iB; varying vec2 vP; varying vec4 vB; void main(){ vP=position.xy; vB=iB; vec2 p=position.xy*iA.zw; float s=sin(iB.x),c=cos(iB.x); vec2 q=vec2(p.x*c+p.y*s,-p.x*s+p.y*c)+iA.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(q,0.,1.); }',
       fragmentShader: `varying vec2 vP; varying vec4 vB;
-        void main(){ float a;
-          if(vB.w<.5){ float e=smoothstep(1.,.6,abs(vP.x)); float l=.55+.45*step(.0,sin(vP.y*9.)); a=e*l*smoothstep(1.,.7,abs(vP.y)); }
+        void main(){ float a, dent=0.;
+          if(vB.w<.5){ float e=smoothstep(1.,.6,abs(vP.x)); float l=.55+.45*step(.0,sin(vP.y*9.)); a=e*l*smoothstep(1.,.7,abs(vP.y)); dent=a*.16; }
           else if(vB.w<1.5){ float r=length(vP); float w=.5+.5*sin(atan(vP.y,vP.x)*7.+vB.x*5.); a=smoothstep(1.,.15+.3*w,r); }
+          else if(vB.w>2.5){ float r=length(vP)*(1.+.12*sin(atan(vP.y,vP.x)*5.+vB.x)); a=smoothstep(1.,.35,r); dent=smoothstep(.8,.1,r)*.85; }
           else { vec2 q=max(abs(vP)-.72,0.); a=smoothstep(.28,.0,length(q)); }
-          gl_FragColor=vec4(vB.y*a,vB.z*a,0.,1.); }`,
+          gl_FragColor=vec4(vB.y*a,vB.z*a,dent,1.); }`,
     }));
     this.mesh.frustumCulled = false; this.scene.add(this.mesh);
     this.n = 0; this.clear();
@@ -37,6 +38,8 @@ export class GroundMarks {
   stamp(x, z, hw, hl, angle, red, green, shape) { if (this.n >= BATCH) return; this.a.setXYZW(this.n, x, z, hw, hl); this.b.setXYZW(this.n, angle, red, green, shape); this.n++; }
   rut(x, z, w, len, heading) { this.stamp(x, z, w, len, heading, 0.16, 0, 0); }
   scorch(x, z, r) { this.stamp(x, z, r, r, x * 7 + z, 0.62, 0, 1); }
+  /** A hole with loose earth thrown up around it. */
+  crater(x, z, r) { this.stamp(x, z, r, r, x * 5 + z, 0.4, 0.75, 3); }
   apron(x, z, half) { this.stamp(x, z, half, half, 0, 0, 0.85, 2); }
   flush() {
     if (!this.n) return;

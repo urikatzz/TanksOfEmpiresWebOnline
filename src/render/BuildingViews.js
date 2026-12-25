@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { lerp, lerpAngle } from '../core/math.js';
+import { lightShadow, showDetail } from './GeoKit.js';
 import { createArmyMaterial } from './materials.js';
-import { buildingModel, rubbleModel, scaffoldModel } from './models/buildings.js';
+import { buildingModel, debrisModel, rubbleModel, scaffoldModel } from './models/buildings.js';
+
+/** Damage, as a share of a building's strength, at which its walls start to show it and at which pieces lie around it. */
+const SCARRED = 0.15, CRUMBLING = 0.5;
 
 /** One building on the field: rises behind scaffolding, animates, smokes, burns, collapses. */
 class BuildingView {
@@ -12,9 +16,9 @@ class BuildingView {
   }
   /** (Re)creates meshes for the owner's current age and construction state. */
   dress() {
-    const { b, group } = this; group.clear(); this.siteMat?.dispose(); this.siteMat = null;
+    const { b, group } = this; group.clear(); this.siteMat?.dispose(); this.siteMat = null; this.hurtMat?.dispose(); this.hurtMat = this.debris = null;
     this.age = b.player.age; this.model = buildingModel(b.type, b.player.color, this.age, b.player.race.id); this.done = b.complete; this.moving = [];
-    const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; group.add(o); return o; };
+    const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; lightShadow(o); group.add(o); return o; };
     if (b.complete) {
       mesh(this.model.body, this.material);
       for (const p of this.model.moving) { const o = mesh(p.geo, this.material); o.position.set(...p.pos); o.userData = p; this.moving.push(o); }
@@ -27,6 +31,7 @@ class BuildingView {
     const { b } = this; this.t += simDt; this.recoil *= Math.exp(-dt * 8);
     if (b.complete !== this.done || b.player.age !== this.age) this.dress();
     if (!b.complete) { const p = b.progress; this.siteMat.userData.uClip.value = lerp(0.14, this.model.height + 0.1, p); this.body.castShadow = p > 0.4; this.frame.visible = p < 0.985; }
+    this.scar(1 - b.hp / b.maxHp);
     for (const o of this.moving) {
       const { anim, speed, pos } = o.userData, t = this.t * speed;
       if (anim === 'spin') o.rotation.y = t; else if (anim === 'gear') o.rotation.x = b.queue.length ? t : o.rotation.x;
@@ -43,7 +48,15 @@ class BuildingView {
     const hurt = 1 - b.hp / b.maxHp;
     if (b.complete && hurt > 0.35) for (let i = 0; i < 1 + hurt * 3; i++) { const a = (i * 2.4 + b.id) % 6.28, r = b.size * 0.3; fx.burning(b.x + Math.cos(a) * r, this.y + this.model.height * 0.4, b.z + Math.sin(a) * r, 0.6 + hurt * 1.1); }
   }
-  dispose() { this.siteMat?.dispose(); }
+  /** Soot, holes and fallen pieces. Only a damaged building needs a material of its own; repairs take it all back. */
+  scar(hurt) {
+    if (!this.b.complete) return; const shows = hurt > SCARRED;
+    if (shows !== !!this.hurtMat) { const old = this.hurtMat; this.hurtMat = shows ? createArmyMaterial({ hurt: true }) : null; for (const o of this.group.children) if (o !== this.debris) o.material = this.hurtMat ?? this.material; old?.dispose(); }
+    if (shows) this.hurtMat.userData.uHurt.value = (hurt - SCARRED) / (1 - SCARRED);
+    if (hurt > CRUMBLING && !this.debris) { this.debris = new THREE.Mesh(debrisModel(this.b.size), this.material); this.debris.castShadow = this.debris.receiveShadow = true; this.group.add(this.debris); }
+    if (this.debris) this.debris.visible = hurt > CRUMBLING;
+  }
+  dispose() { this.siteMat?.dispose(); this.hurtMat?.dispose(); }
 }
 
 /** Where shots leave each kind of armed building, whoever built it: height above the slab, distance from the middle, offset along z. */
@@ -51,7 +64,7 @@ const GUNS = { hq: [2.9, 1.4, -0.35], tower: [2.3, 1.4, 0], arctower: [3.5, 0, 0
 
 export class BuildingViews {
   constructor(world, fx, marks, material, nature) {
-    Object.assign(this, { world, fx, marks, material, nature }); this.group = new THREE.Group(); this.views = new Map(); this.falling = [];
+    Object.assign(this, { world, fx, marks, material, nature }); this.group = new THREE.Group(); this.views = new Map(); this.falling = []; this.detail = true;
     for (const b of world.buildings) this.add(b);
   }
   add(b) {
@@ -65,13 +78,13 @@ export class BuildingViews {
   kick(b) { const v = this.views.get(b.id); if (v) v.recoil = 1; }
 
   update(alpha, dt, simDt, sees) {
-    for (const b of this.world.buildings) { const v = this.views.get(b.id) ?? this.add(b); v.group.visible = sees(b); if (v.group.visible) v.update(alpha, dt, simDt, this.fx); }
+    for (const b of this.world.buildings) { const v = this.views.get(b.id) ?? this.add(b); v.group.visible = sees(b); if (v.group.visible) { v.update(alpha, dt, simDt, this.fx); for (const o of v.group.children) showDetail(o, this.detail); } }
     for (const f of this.falling) {
       f.t += dt; const g = f.v.group, k = Math.min(1, f.t / 1.5);
       if (f.t < 1.5) { g.position.y = f.v.y - k * k * (f.v.model.height + 0.6); g.position.x = f.v.b.x + Math.sin(f.t * 50) * 0.05; g.rotation.z = k * f.lean; if ((f.next -= dt) < 0) { f.next = 0.12; const s = f.v.b.size, x = f.v.b.x + (Math.random() - 0.5) * s, z = f.v.b.z + (Math.random() - 0.5) * s; this.fx.explosion(x, z, 0.5 + Math.random() * 0.6, 0.8); for (let i = 0; i < 4; i++) this.fx.dust(x, z, 0.9, 0.5); } }
       else { g.visible = false; if (!f.rubble) { f.rubble = new THREE.Mesh(rubbleModel(f.v.b.size), this.material); f.rubble.castShadow = f.rubble.receiveShadow = true; f.rubble.position.set(f.v.b.x, f.v.y, f.v.b.z); this.group.add(f.rubble); } f.rubble.position.y = f.v.y - Math.max(0, f.t - 40) * 0.08; if (f.t < 14 && Math.random() < dt * 7) this.fx.burning(f.v.b.x + (Math.random() - 0.5) * f.v.b.size * 0.7, f.v.y + 0.3, f.v.b.z + (Math.random() - 0.5) * f.v.b.size * 0.7, 1.1); }
     }
-    for (const f of this.falling) if (f.t > 50) { this.group.remove(f.v.group); if (f.rubble) this.group.remove(f.rubble); }
+    for (const f of this.falling) if (f.t > 50) { this.group.remove(f.v.group); if (f.rubble) this.group.remove(f.rubble); f.v.dispose(); }
     this.falling = this.falling.filter((f) => f.t <= 50);
   }
   collapse(b) { const v = this.views.get(b.id); if (!v) return; this.views.delete(b.id); if (!v.group.visible) { this.group.remove(v.group); v.dispose(); return; } this.falling.push({ v, t: 0, next: 0, lean: (Math.random() - 0.5) * 0.25 }); }

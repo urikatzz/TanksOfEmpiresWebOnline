@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GROUND, WATER_LEVEL } from '../core/MapGenerator.js';
 import { Rng } from '../core/math.js';
-import { CLOUD_GLSL, CLOUD_LIGHTS, FOG_GLSL, NOISE_GLSL, bindShared } from './materials.js';
+import { CLOUD_GLSL, CLOUD_LIGHTS, FOG_GLSL, NOISE_GLSL, RAIN_GLSL, bindShared } from './materials.js';
 import { leafTexture, treeModels } from './models/foliage.js';
 import { oreModel, rockModel, tuftModel, ventModel } from './models/nature.js';
 import { groundTextures } from './TextureLibrary.js';
@@ -14,13 +14,13 @@ function natureMaterial({ sway = 0, stone = null, leaves = false, snow = 0 } = {
   const grass = sway > 1, m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: grass || leaves ? THREE.DoubleSide : THREE.FrontSide, ...(leaves ? { map: leafTexture(), alphaTest: 0.42 } : {}) });
   m.onBeforeCompile = (s) => {
     bindShared(s, stone ? { uGround: { value: stone.color.texture }, uShape: { value: stone.shape.texture }, uGroundOn: { get value() { return stone.color.ready.value * stone.shape.ready.value; } } } : {});
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform float uTime; attribute vec4 aFx; varying vec3 vW; varying vec3 vWN; varying float vM;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n uniform float uTime, uStorm; attribute vec4 aFx; varying vec3 vW; varying vec3 vWN; varying float vM;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vM=aFx.y; vec3 io=(instanceMatrix*vec4(0.,0.,0.,1.)).xyz; vWN=mat3(instanceMatrix)*normal;
-        float sw=${sway.toFixed(2)}*max(0.,position.y)*max(0.,position.y); transformed.x+=sin(uTime*1.7+io.x*.6+io.z*.35)*sw*.028; transformed.z+=cos(uTime*1.3+io.z*.7)*sw*.02;`)
+        float sw=${sway.toFixed(2)}*max(0.,position.y)*max(0.,position.y)*(1.+1.6*uStorm); transformed.x+=sin(uTime*1.7+io.x*.6+io.z*.35)*sw*.028; transformed.z+=cos(uTime*1.3+io.z*.7)*sw*.02;`)
       .replace('#include <project_vertex>', '#include <project_vertex>\n vW=(instanceMatrix*vec4(transformed,1.)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vW; varying vec3 vWN; varying float vM; ${stone ? 'uniform highp sampler2DArray uGround, uShape; uniform float uGroundOn; vec3 bump_=vec3(0.);' : ''} ${NOISE_GLSL}${FOG_GLSL}${CLOUD_GLSL}`)
+        varying vec3 vW; varying vec3 vWN; varying float vM; ${stone ? 'uniform highp sampler2DArray uGround, uShape; uniform float uGroundOn; vec3 bump_=vec3(0.);' : ''} ${NOISE_GLSL}${FOG_GLSL}${CLOUD_GLSL}${RAIN_GLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb*=${leaves ? '1.7+.8*vnoise(vW.xz*.9)' : '.8+.4*vnoise(vW.xz*3.+vW.y*4.)'};
         ${stone ? `if(uGroundOn>.5&&vM<.5){
@@ -29,7 +29,8 @@ function natureMaterial({ sway = 0, stone = null, leaves = false, snow = 0 } = {
           bump_=a.x*vec3(0.,bx.y,-sx*bx.x)+a.y*vec3(by.x,0.,-by.y)+a.z*vec3(sz*bz.x,bz.y,0.); float h=dot(a,vec3(hx.b,hy.b,hz.b));
           float own=dot(diffuseColor.rgb,vec3(.33)); diffuseColor.rgb=c*mix(1.,own*4.,.35)*(.55+.6*h); }` : ''}
         ${snow ? `diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.79,.85),${snow.toFixed(2)}*smoothstep(.45,.85,normalize(vWN).y+(vnoise(vW.xz*5.+vW.y*3.)-.5)*.5)*(1.-vM));` : ''}`)
-      .replace('#include <metalnessmap_fragment>', stone ? '#include <metalnessmap_fragment>\n metalnessFactor=vM; roughnessFactor=mix(.9,.3,vM);' : '#include <metalnessmap_fragment>')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n diffuseColor.rgb*=1.-.25*uWet;')
+      .replace('#include <metalnessmap_fragment>', stone ? '#include <metalnessmap_fragment>\n metalnessFactor=vM; roughnessFactor=mix(.9-.4*uWet,.3,vM);' : '#include <metalnessmap_fragment>')
       // Grass is lit like the ground it grows on, leaves like the round crown they belong to, whichever side is seen.
       .replace('#include <normal_fragment_begin>', grass ? '#include <normal_fragment_begin>\n normal=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);' : leaves ? '#include <normal_fragment_begin>\n normal=normalize(vNormal);' : '#include <normal_fragment_begin>')
       .replace('#include <normal_fragment_maps>', stone ? '#include <normal_fragment_maps>\n normal=normalize(normal+mat3(viewMatrix)*bump_*1.3);' : '#include <normal_fragment_maps>')

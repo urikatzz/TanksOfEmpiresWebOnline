@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ROCK, WATER_LEVEL } from '../core/MapGenerator.js';
 import { Noise, Rng, smooth } from '../core/math.js';
-import { CLOUD_GLSL, CLOUD_LIGHTS, FOG_GLSL, NOISE_GLSL, bindShared } from './materials.js';
+import { CLOUD_GLSL, CLOUD_LIGHTS, FOG_GLSL, NOISE_GLSL, RAIN_GLSL, RIPPLES, bindShared } from './materials.js';
 import { groundTextures } from './TextureLibrary.js';
 
 const PAD = 44; // scenery beyond the playable edge
@@ -84,8 +84,8 @@ export class TerrainView {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n attribute vec2 aInfo; varying vec2 vInfo; varying vec3 vW; varying vec3 vN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n vInfo=aInfo; vW=position; vN=normal;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec2 vInfo; varying vec3 vW; varying vec3 vN; uniform sampler2D uMarks; uniform vec3 uA,uB,uC,uDirt,uShore,uRockA,uRockB,uBed; uniform vec4 uGrid; uniform float uWater,uSnow; float wet_=0.; vec3 bump_=vec3(0.); float rough_=.95;
-        ${NOISE_GLSL}${FOG_GLSL}${CLOUD_GLSL}${GROUND_GLSL}`)
+        varying vec2 vInfo; varying vec3 vW; varying vec3 vN; uniform sampler2D uMarks; uniform vec3 uA,uB,uC,uDirt,uShore,uRockA,uRockB,uBed; uniform vec4 uGrid; uniform float uWater,uSnow; float wet_=0., pool_=0.; vec3 bump_=vec3(0.); float rough_=.95;
+        ${NOISE_GLSL}${FOG_GLSL}${CLOUD_GLSL}${RAIN_GLSL}${GROUND_GLSL}`)
         .replace('#include <color_fragment>', `
         vec2 p=vW.xz; float big=fbm2(p*.055), mid=fbm2(p*.23+9.), fine=vnoise(p*2.3), grit=vnoise(p*8.5);
         vec3 g=mix(uC,uA,smoothstep(.28,.5,big*.55+mid*.45)); g=mix(g,uB,smoothstep(.5,.72,mid*.6+big*.4));
@@ -93,7 +93,9 @@ export class TerrainView {
         g=mix(g,g*mix(vec3(.62,.66,.5),vec3(.8,.84,.9),uSnow),vInfo.y*(.6+.5*fine));
         float blades=vnoise(vec2(p.x*21.+p.y*6.,p.y*21.-p.x*6.)); g*=.76+.2*fine+.16*grit+.15*blades;
         g=mix(g,g*vec3(1.12,1.06,.86),smoothstep(.55,.8,vnoise(p*.9+40.))*.5);
-        vec2 mk=(p.x>0.&&p.y>0.&&p.x<uMap&&p.y<uMap)?texture2D(uMarks,p/uMap).rg:vec2(0.);
+        bool inside=p.x>0.&&p.y>0.&&p.x<uMap&&p.y<uMap; vec3 mk=inside?texture2D(uMarks,p/uMap).rgb:vec3(0.);
+        // Craters and ruts are dents: their slope comes from how the mark deepens to either side.
+        vec2 dent=vec2(0.); if(inside){ float e=.09; dent=vec2(texture2D(uMarks,(p+vec2(e,0.))/uMap).b-texture2D(uMarks,(p-vec2(e,0.))/uMap).b,texture2D(uMarks,(p+vec2(0.,e))/uMap).b-texture2D(uMarks,(p-vec2(0.,e))/uMap).b)/(2.*e); }
         g=mix(g,uDirt*(.72+.35*grit),mk.g*(.55+.6*mid));
         float hh=vW.y+(mid-.5)*.22;
         g=mix(g,uShore*(.9+.16*fine),smoothstep(uWater+.42,uWater+.1,hh));
@@ -110,7 +112,11 @@ export class TerrainView {
           g=mix(g,uB*.95,rk*uSnow*smoothstep(.72,.9,vN.y+(s.h-.5)*.3)*.85);
           g=mix(g,uBed*(.45+.8*s.h),smoothstep(uWater+.02,uWater-.4,vW.y)*.75);
           bump_*=1.-.5*mk.r;
+          // Rain darkens the soil and collects where it is flat and low, first of all in craters and ruts.
+          if(uWet>.01){ g*=1.-.34*uWet; rough_=mix(rough_,.52,uWet); pool_=(1.-rk)*(1.-uSnow)*smoothstep(.955,.985,vN.y)*smoothstep(.93-.4*uWet,1.-.4*uWet,vnoise(p*.42+5.)*.62+(1.-s.h)*.24+mk.b*.55+mk.g*.1); g=mix(g,g*.42,pool_); rough_=mix(rough_,.05,pool_); bump_*=1.-.96*pool_; }
         }
+        bump_+=vec3(dent.x,0.,dent.y)*.34*(1.-pool_); if(pool_>.1){ vec2 rr=rainRings(p)*.35*pool_; bump_+=vec3(rr.x,0.,rr.y); }
+        g*=1.-.3*mk.b;
         g*=1.-mk.r*mix(.62,.5,uSnow);
         wet_=smoothstep(uWater+.16,uWater+.02,vW.y);
         g*=1.-.3*wet_;
@@ -140,9 +146,11 @@ export class TerrainView {
     const c = (k) => ({ value: new THREE.Color(biome[k]) });
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uShallow: c('waterShallow'), uDeep: c('waterDeep'), uFoam: c('foam'), uIce: { value: biome.ice }, uSun: { value: new THREE.Vector3(...biome.sunDir).normalize() }, uSunCol: c('sun'), uSky: c('sky') },
       vertexShader: 'attribute float aDepth; varying float vD; varying vec3 vW; void main(){ vD=aDepth; vW=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `varying float vD; varying vec3 vW; uniform vec3 uShallow,uDeep,uFoam,uSun,uSunCol,uSky; uniform float uIce; ${NOISE_GLSL}${FOG_GLSL}${CLOUD_GLSL}
+      fragmentShader: `varying float vD; varying vec3 vW; uniform vec4 uRipple[${RIPPLES}]; uniform vec3 uShallow,uDeep,uFoam,uSun,uSunCol,uSky; uniform float uIce; ${NOISE_GLSL}${FOG_GLSL}${CLOUD_GLSL}${RAIN_GLSL}
+        // Rings left by tracks and shells: slope, and the foam on the leading crest.
+        vec3 rings(vec2 p){ vec3 s=vec3(0.); for(int i=0;i<${RIPPLES};i++){ float t=uTime-uRipple[i].z; if(t>2.6) continue; vec2 d=p-uRipple[i].xy; float l=length(d), k=l-t*1.35-.15; if(abs(k)>.7) continue; float a=uRipple[i].w*(1.-t/2.6)*(1.-t/2.6)*smoothstep(.7,0.,abs(k)); s.xy+=d/(l+.02)*cos(k*11.)*a; s.z+=a*(smoothstep(.13,.0,abs(k))+.5*smoothstep(.09,.0,abs(k+.32))); } return s; }
         float wave(vec2 p){ return vnoise(p*1.3+vec2(uTime*.35,uTime*.2))*.5+vnoise(p*3.1-vec2(uTime*.5,-uTime*.3))*.3+vnoise(p*7.3+vec2(-uTime*.7,uTime*.6))*.2; }
-        void main(){ vec2 p=vW.xz; float e=.09; float w0=wave(p); vec3 n=normalize(vec3(w0-wave(p+vec2(e,0.)),.34,w0-wave(p+vec2(0.,e)))), big=normalize(n+vec3(0.,1.2,0.));
+        void main(){ vec2 p=vW.xz; float e=.09; float w0=wave(p); vec3 rg=rings(p); vec2 rr=rg.xy*.5+rainRings(p)*.22; vec3 n=normalize(vec3(w0-wave(p+vec2(e,0.))+rr.x,.34,w0-wave(p+vec2(0.,e))+rr.y)), big=normalize(n+vec3(0.,1.2,0.));
           vec3 v=normalize(cameraPosition-vW), r=reflect(-v,n); float d=clamp(vD,0.,2.), sun=cloudShade(p);
           // Light is lost on its way down and back, red first, so the water darkens and turns green-blue with depth.
           vec3 col=mix(uShallow,uDeep,1.-exp(-d*2.6))*(.55+.45*sun);
@@ -150,7 +158,7 @@ export class TerrainView {
           col+=sky*(fres*1.6+.035); float hot=max(dot(r,uSun),0.); col+=uSunCol*(pow(hot,700.)*.7+pow(hot,70.)*.12)*sun;
           // Broken foam where it runs out on the shore.
           float lace=vnoise(p*9.+uTime*.4)*.6+vnoise(p*21.-uTime*.3)*.4, wash=.05*sin(uTime*.9+p.x*.7+p.y*.5); float foam=smoothstep(.17+wash,.02,d)*smoothstep(.34,.66,lace);
-          col=mix(col,uFoam*(.4+.4*sun),foam*.6);
+          foam=max(foam,min(rg.z*(.55+.6*lace),.9)); col+=uSky*max(dot(rr,vec2(-.6,-.6)),0.)*.55; col=mix(col,uFoam*(.4+.4*sun),foam*.6);
           float a=mix(.35,.97,1.-exp(-d*3.4)); a=max(a,foam*.6)*smoothstep(-.02,.05,vD);
           if(uIce>.5){ // Old ice: clouded, dusted with snow, crossed by fine cracks.
             float f=fbm2(p*.2+4.), sheet=smoothstep(.43,.47,f+(vnoise(p*3.)-.5)*.05); vec2 q=p+vec2(vnoise(p*1.1),vnoise(p*1.1+9.))*1.4; float c1=abs(vnoise(q*.55+3.)-.5), c2=abs(vnoise(q*1.5+17.)-.5), crack=max(smoothstep(.012,.0,c1),smoothstep(.012,.0,c2)*.6);

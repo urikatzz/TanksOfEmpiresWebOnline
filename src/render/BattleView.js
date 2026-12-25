@@ -11,6 +11,8 @@ import { NatureView } from './NatureView.js';
 import { CameraRig } from './Stage.js';
 import { TerrainView } from './TerrainView.js';
 import { UnitViews } from './UnitViews.js';
+import { Weather } from './Weather.js';
+import { atHour, hourOf, stormAt } from './climate.js';
 import { createArmyMaterial, shared } from './materials.js';
 import { buildingModel } from './models/buildings.js';
 
@@ -21,16 +23,18 @@ const DUST = { meadow: [0.42, 0.34, 0.22], desert: [0.72, 0.45, 0.27], snow: [0.
 
 /** Everything visible about one world. Listens to simulation events and turns them into light. */
 export class BattleView {
-  constructor(stage, world, viewerId, { fog = true } = {}) {
+  /** `hour` and `storm` (0 to 1) replace what the map's seed would bring, for tests and pictures. */
+  constructor(stage, world, viewerId, { fog = true, hour, storm } = {}) {
     this.stage = stage; this.world = world; this.viewer = viewerId; this.root = new THREE.Group(); stage.scene.add(this.root);
-    const name = world.map.def.biome, biome = BIOMES[name];
+    const name = world.map.def.biome, biome = atHour(BIOMES[name], hour ?? hourOf(world.map.seed)); this.storm = storm;
     stage.setMood(biome); shared.uFogTint.value.set(biome.fog); shared.uFogOn.value = fog ? 1 : 0; this.fogOn = fog;
     this.army = createArmyMaterial(); this.fog = new FogView(world.vision, viewerId);
     this.marks = new GroundMarks(stage.renderer, world.map.size); this.terrain = new TerrainView(world.map, biome, this.marks);
     this.nature = new NatureView(world, name, biome); this.fx = new Effects(world.map, this.marks, DUST[name]);
     this.units = new UnitViews(world, this.fx, this.marks, this.army); this.buildings = new BuildingViews(world, this.fx, this.marks, this.army, this.nature); this.markers = new Markers(world.map);
+    this.weather = new Weather(biome.weather, this.fx, stage);
     this.fx.inView = (x, y, z) => this.rig.inView(x, y, z, EFFECT_MARGIN);
-    this.root.add(this.terrain.group, this.nature.group, this.units.group, this.buildings.group, this.fx.group, this.markers.group);
+    this.root.add(this.terrain.group, this.nature.group, this.units.group, this.buildings.group, this.fx.group, this.weather.mesh, this.markers.group);
     this.rig = new CameraRig(stage.camera, world.map); this.ray = new THREE.Raycaster(); this.hurt = 0; this.workTimer = 0;
     this.listen(world.events);
   }
@@ -60,6 +64,8 @@ export class BattleView {
       const c = target ? this.centre(target) : [x, this.world.map.heightAt(x, z) + 0.2, z], j = target?.kind === 'building' ? target.size * 0.3 : 0.15;
       if (target?.def.fly && splash) { fx.flak(c[0] + (Math.random() - 0.5) * 0.9, c[1] + (Math.random() - 0.5) * 0.6, c[2] + (Math.random() - 0.5) * 0.9); return; }
       fx.impact(c[0] + (Math.random() - 0.5) * j * 2, c[1], c[2] + (Math.random() - 0.5) * j * 2, splash > 0.6);
+      // A shell that finds a tank only sometimes throws up earth, or a big fight would vanish behind it.
+      if (!target || (target.kind === 'unit' && Math.random() < 0.3)) fx.dirt(c[0] + (Math.random() - 0.5) * 0.5, c[2] + (Math.random() - 0.5) * 0.5, splash > 0.6 ? 0.8 : 0.4);
     });
     ev.on('mended', ({ unit: u }) => { if (this.sees(u) && Math.random() < 0.6) fx.weld(...this.centre(u)); });
     ev.on('salvaged', ({ player, target: t }) => { if (player.id === this.viewer || !this.fogOn) for (let i = 0; i < 4; i++) fx.salvage(t.x, this.world.map.heightAt(t.x, t.z) + 0.5, t.z, false); });
@@ -141,10 +147,11 @@ export class BattleView {
   update(alpha, dt, simDt) {
     shared.uTime.value += dt; this.hurt = Math.max(0, this.hurt - dt * 0.8);
     this.rig.update(dt); this.fog.update(dt); const sees = (e) => this.sees(e), inView = (x, y, z, r) => this.rig.inView(x, y, z, r);
-    this.units.update(alpha, dt, simDt, sees, inView); this.buildings.update(alpha, dt, simDt, sees); if (simDt > 0) { this.work(simDt); this.fires(simDt); }
+    this.units.detail = this.buildings.detail = this.rig.d < this.stage.detailRange; this.units.update(alpha, dt, simDt, sees, inView); this.buildings.update(alpha, dt, simDt, sees); if (simDt > 0) { this.work(simDt); this.fires(simDt); }
+    this.fx.density = this.stage.effects; this.weather.update(this.storm ?? stormAt(this.world.map.seed, this.world.time), this.rig, simDt);
     this.projectiles(alpha); this.cables(); this.nature.update(simDt); this.fx.update(simDt || 0.0001); this.marks.flush(); this.markers.update(dt);
     const a = this.stage.camera.aspect, up = this.rig.d * 0.12; this.stage.aimSun(this.rig.x - up, this.rig.z - up, this.rig.d * (0.42 + 0.3 * Math.max(1, a * 0.75)));
     this.stage.render(this.hurt);
   }
-  dispose() { this.stage.scene.remove(this.root); for (const v of [this.terrain, this.nature, this.units, this.buildings, this.fx, this.markers, this.marks, this.fog]) v.dispose(); this.army.dispose(); }
+  dispose() { this.stage.scene.remove(this.root); for (const v of [this.terrain, this.nature, this.units, this.buildings, this.weather, this.fx, this.markers, this.marks, this.fog]) v.dispose(); this.army.dispose(); }
 }

@@ -107,6 +107,9 @@ src/app/     wiring: game loop, input, selection
 - In big fights the graphics card is the limit, not the simulation. Tanks and effects outside the picture are not drawn, smoke reads its noise from a small texture, and only the scene itself is multisampled (`render/passes.js`), never the full-screen steps after it.
 - **Models stay procedural; textures give them their surface.** `GeoKit` marks each part with a surface (painted steel, concrete, planks, corrugated iron, rough) and with its bare edges, and `createArmyMaterial` lays the texture on along the model's own axes, then adds rust, chipped paint, dust and mud. Models need no texture coordinates.
 - The ground blends five texture layers per biome, named in `render/biomes.js`. Textures load in the background: until they arrive, or if they cannot be loaded, everything keeps a plain painted look.
+- Models are built in code from `render/GeoKit.js`; `render/models/fittings.js` holds the small parts they share, such as hatches, tools, railings and pipes. Small parts are left out of shadows and of distant views.
+- Weather and time of day only change the picture. Both follow from the map's seed and the battle's clock (`render/climate.js`), so everyone in an online battle sees the same sky and nothing has to be sent.
+- Blasts light their surroundings through a short list of lights in the shaders (`render/FlashLights.js`). They share one brightness budget, so a big fight stays readable.
 - High and medium quality add ambient occlusion (`render/AmbientOcclusion.js`) and haze; low leaves both out.
 - `tests/scene.html?map=mesa&time=520&at=fight&zoom=26&quality=high` draws the same battle from the same camera every time. Call `measure()` in the console for the cost of a frame in milliseconds.
 - `tests/gallery.html?age=4&color=red` shows every model side by side.
@@ -127,4 +130,4 @@ GitHub Pages serves the `main` branch as it is, so a push to `main` updates the 
 | --- | --- |
 | ![A Blitz Age base in Green Valley](docs/media/base.jpg)<br>Blitz Age base, Green Valley | ![Two tank armies fighting in Red Mesa](docs/media/fight.jpg)<br>Tank battle, Red Mesa |
 | ![Fusion Age tanks and artillery fighting beside a frozen lake](docs/media/fusion.jpg)<br>Fusion Age battle, Frostline | ![A Fusion Age base with the golden Colossus and its countdown](docs/media/wonder.jpg)<br>Holding the Colossus to win |
-| ![Motorcycles, Harpoon Trikes and a War Rig fighting tanks](docs/media/reapers.jpg)<br>Road Reapers against the Iron Legion, Red Mesa | |
+| ![Motorcycles and sidecars fighting a column of tanks](docs/media/reapers.jpg)<br>Road Reapers against the Iron Legion, Red Mesa | |

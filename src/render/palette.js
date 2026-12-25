@@ -18,7 +18,7 @@ export function tankStyle(color, age) {
   const t = TEAMS[color], [to, k] = [null, [0x6a5238, 0.42], [0x000000, 0], [0x8d9086, 0.22], [0x23272e, 0.58]][age];
   const paint = mix(t.paint, to, k);
   return {
-    team: t.team, paint, light: mix(paint, 0xffffff, 0.16), dark: mix(paint, 0x000000, 0.38), metal: 0x8a8880, gun: 0x3c3b38,
+    team: t.team, paint, light: mix(paint, 0xffffff, 0.07), dark: mix(paint, 0x000000, 0.38), metal: 0x8a8880, gun: 0x3c3b38,
     rubber: 0x24221f, glass: 0x9fd6e8, canvas: 0x8d8059, rust: 0x7a4526, glow: mix(t.team, 0xffffff, 0.35), age,
   };
 }

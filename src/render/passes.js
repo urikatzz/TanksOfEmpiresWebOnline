@@ -16,12 +16,12 @@ export class SmoothScenePass extends Pass {
     super(); this.needsSwap = false; this.camera = camera; this.inner = new RenderPass(scene, camera);
     this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(4, 4) });
     this.occlusion = occlusion ? new AmbientOcclusion(camera) : null;
-    this.haze = new THREE.Color(0xffffff);
+    this.haze = new THREE.Color(0xffffff); this.thick = { value: 1 };
     this.quad = new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, defines: occlusion ? { OCCLUSION: '' } : {},
-      uniforms: { tMap: { value: this.target.texture }, tDepth: { value: this.target.depthTexture }, tDark: { value: this.occlusion?.texture ?? null }, uHaze: { value: this.haze }, uUnproject: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uAhead: { value: new THREE.Vector3() } },
+      uniforms: { tMap: { value: this.target.texture }, tDepth: { value: this.target.depthTexture }, tDark: { value: this.occlusion?.texture ?? null }, uHaze: { value: this.haze }, uThick: this.thick, uUnproject: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uAhead: { value: new THREE.Vector3() } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,1.,1.); }',
       fragmentShader: `varying vec2 vUv; uniform sampler2D tMap, tDark; uniform highp sampler2D tDepth; uniform vec3 uHaze, uEye; uniform mat4 uUnproject;
-        uniform vec3 uAhead;
+        uniform vec3 uAhead; uniform float uThick;
         #ifdef OCCLUSION
           // The shade is coarser than the picture. Of the four nearest values, lean on those from the same distance, or outlines get teeth.
           float darkAt(vec2 uv, float z){ vec2 n=vec2(textureSize(tDark,0)), q=uv*n-.5, f=fract(q); ivec2 b=ivec2(floor(q)), m=ivec2(n)-1; float s=0., t=0.;
@@ -33,7 +33,7 @@ export class SmoothScenePass extends Pass {
             // Bright spots are lit by the sun or burn themselves, and lose little when the sky is hidden.
             float a=darkAt(vUv,dot(w.xyz-uEye,uAhead)), l=dot(c,vec3(.3,.59,.11)); a=pow(a,1.35); c*=mix(a,1.,smoothstep(.35,2.2,l)*.75);
           #endif
-          float air=1.-exp(-far*.0016-far*.0022*exp(-max(w.y,-1.)*.9)); c=mix(c,uHaze,air*(.35+.65*smoothstep(0.,.12,dot(c,vec3(.33)))));
+          float air=1.-exp((-far*.0016-far*.0022*exp(-max(w.y,-1.)*.9))*uThick); c=mix(c,uHaze,air*(.35+.65*smoothstep(0.,.12,dot(c,vec3(.33)))));
           gl_FragColor=vec4(c,1.); }` }));
   }
   setSize(w, h) { this.target.setSize(w, h); }

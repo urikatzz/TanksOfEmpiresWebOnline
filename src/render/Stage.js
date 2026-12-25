@@ -10,19 +10,20 @@ import { groundTextures, skyTexture, surfaceTextures } from './TextureLibrary.js
 import { shared } from './materials.js';
 import { BIOMES } from './biomes.js';
 
+/** `detail` is how far away the camera may be before small parts of models are left out, `effects` the share of smoke, sparks and rain that is drawn. */
 const QUALITY = {
-  high: { ratio: 2, shadow: 3072, bloom: true, samples: 4, occlusion: true },
-  medium: { ratio: 1.25, shadow: 2048, bloom: true, samples: 2, occlusion: true },
-  low: { ratio: 1, shadow: 1024, bloom: false, samples: 0, occlusion: false },
+  high: { ratio: 2, shadow: 3072, bloom: true, samples: 4, occlusion: true, detail: 44, effects: 1 },
+  medium: { ratio: 1.25, shadow: 2048, bloom: true, samples: 2, occlusion: true, detail: 30, effects: 0.75 },
+  low: { ratio: 1, shadow: 1024, bloom: false, samples: 0, occlusion: false, detail: 0, effects: 0.5 },
 };
 
 /** Final colour grade: gentle contrast, warm highlights, soft vignette. */
 const Grade = {
-  uniforms: { tDiffuse: { value: null }, uHurt: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uHurt: { value: 0 }, uTint: { value: new THREE.Vector3(1, 1, 1) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uHurt; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float uHurt; uniform vec3 uTint; varying vec2 vUv;
     void main(){ vec3 c=texture2D(tDiffuse,vUv).rgb; float l=dot(c,vec3(.3,.59,.11));
-      c=mix(vec3(l),c,1.1); c=mix(c,c*c*(3.-2.*c),.22); c*=mix(vec3(.96,.99,1.04),vec3(1.03,1.,.96),smoothstep(.15,.8,l));
+      c=mix(vec3(l),c,1.1); c=mix(c,c*c*(3.-2.*c),.22); c*=mix(vec3(.96,.99,1.04),vec3(1.03,1.,.96),smoothstep(.15,.8,l))*uTint;
       vec2 q=vUv-.5; float v=smoothstep(.95,.35,length(q*vec2(1.05,1.15))); c*=mix(.76,1.,v); c=mix(c,vec3(.75,.1,.05),uHurt*(1.-v)*.5);
       gl_FragColor=vec4(c,1.); }`,
 };
@@ -55,29 +56,37 @@ export class Stage {
   /** Light from a photographed sky, turned so that its sun stands where ours does. */
   async useSky(b) {
     this.mood = b; const panorama = await skyTexture(b.panorama); if (!panorama || this.mood !== b) return;
-    this.skies ??= new Map(); if (!this.skies.has(b)) { const pm = new THREE.PMREMGenerator(this.renderer); this.skies.set(b, pm.fromEquirectangular(panorama).texture); pm.dispose(); }
-    this.scene.environment = this.skies.get(b); this.scene.environmentIntensity = b.ambient; this.scene.environmentRotation.set(0, Math.atan2(this.dir.x, this.dir.z) - Math.PI / 2, 0);
+    this.skies ??= new Map(); const key = b.panorama; if (!this.skies.has(key)) { const pm = new THREE.PMREMGenerator(this.renderer); this.skies.set(key, pm.fromEquirectangular(panorama).texture); pm.dispose(); }
+    this.scene.environment = this.skies.get(key); this.scene.environmentIntensity = b.ambient; this.scene.environmentRotation.set(0, Math.atan2(this.dir.x, this.dir.z) - Math.PI / 2, 0);
   }
   /** Settles once everything a biome is drawn with has loaded. The game never waits for it. */
-  ready(name) { const b = BIOMES[name], g = groundTextures(b.ground); return Promise.all([surfaceTextures().loaded, g.color.loaded, g.shape.loaded, this.useSky(b)]); }
+  ready(name) { const b = BIOMES[name], g = groundTextures(b.ground); return Promise.all([surfaceTextures().loaded, g.color.loaded, g.shape.loaded, this.useSky(this.mood ?? b)]); }
 
+  /** `b` is a biome from biomes.js, possibly changed by the hour. */
   setMood(b) {
     this.sun.color.set(b.sun); this.sun.intensity = b.sunPower; this.sky.color.set(b.sky); this.sky.groundColor.set(b.bounce); this.sky.intensity = b.fill;
     this.dir.set(...b.sunDir).normalize(); this.scene.background = new THREE.Color(b.fog);
-    this.haze = new THREE.Color(b.haze).multiplyScalar(0.55); this.scenePass?.haze.copy(this.haze); shared.uDust.value.set(b.dust); shared.uCloudShade.value = b.clouds; this.useSky(b);
+    this.clearHaze = new THREE.Color(b.haze).multiplyScalar(0.55); this.haze = this.clearHaze.clone(); shared.uDust.value.set(b.dust); shared.uCloudShade.value = b.clouds; this.useSky(b);
+    shared.uSunDir.value.copy(this.dir); shared.uLamps.value = b.lamps ?? 1; this.tint = new THREE.Vector3(...(b.tint ?? [1, 1, 1])); this.grade.uniforms.uTint.value.copy(this.tint); this.overcast(1, this.haze, 0, 0);
   }
+  /** Bad weather: `light` is the share of the sun that still gets through, `amount` how far the air has turned to `haze`. */
+  overcast(light, haze, amount, thick) {
+    this.sun.intensity = this.mood.sunPower * light; const c = this.sun.color, k = light * 1.05; shared.uSunTint.value.set(c.r * k, c.g * k, c.b * k);
+    this.haze.copy(this.clearHaze).lerp(haze, amount); this.thick = 1 + amount * thick; this.fogScene();
+  }
+  fogScene() { if (!this.scenePass || !this.haze) return; this.scenePass.haze.copy(this.haze); this.scenePass.thick.value = this.thick ?? 1; }
 
   setQuality(name) {
-    this.quality = name; const q = QUALITY[name];
+    this.quality = name; const q = QUALITY[name]; this.detailRange = q.detail; this.effects = q.effects;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.ratio));
     this.sun.shadow.mapSize.set(q.shadow, q.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null;
     for (const p of this.composer?.passes ?? []) p.dispose(); this.composer?.dispose();
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: !q.samples }); // SmoothScenePass brings its own depth
     this.composer = new EffectComposer(this.renderer, rt); this.composer.setPixelRatio(this.renderer.getPixelRatio());
-    this.scenePass = q.samples ? new SmoothScenePass(this.scene, this.camera, q.samples, q) : null; if (this.haze) this.scenePass?.haze.copy(this.haze);
+    this.scenePass = q.samples ? new SmoothScenePass(this.scene, this.camera, q.samples, q) : null; this.fogScene();
     this.composer.addPass(this.scenePass ?? new RenderPass(this.scene, this.camera));
     if (q.bloom) { this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.34, 0.5, 1.0); this.composer.addPass(this.bloom); }
-    this.composer.addPass(new OutputPass()); this.grade = new ShaderPass(Grade); this.composer.addPass(this.grade);
+    this.composer.addPass(new OutputPass()); this.grade = new ShaderPass(Grade); if (this.tint) this.grade.uniforms.uTint.value.copy(this.tint); this.composer.addPass(this.grade);
     if (this.w) this.resize(this.w, this.h);
   }
 

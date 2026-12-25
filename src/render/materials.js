@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { SURFACE, surfaceTextures } from './TextureLibrary.js';
 
+/** Lengths of the lists in the shaders: lights from blasts, and rings on water. */
+export const FLASHES = 6, RIPPLES = 16;
+
 /** Uniforms every world shader shares, so fog of war and time stay in step everywhere. */
 export const shared = {
   uTime: { value: 0 },
@@ -10,6 +13,13 @@ export const shared = {
   uMap: { value: 112 },
   uCloudMap: { value: null },
   uCloudShade: { value: 0 }, // how dark the shadows of passing clouds are
+  uFlash: { value: Array.from({ length: FLASHES }, () => new THREE.Vector4()) }, // x, y, z, power: see FlashLights.js
+  uFlashTint: { value: Array.from({ length: FLASHES }, () => new THREE.Vector3(1, 1, 1)) },
+  uRipple: { value: Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, -99, 0)) }, // x, z, start time, strength
+  uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+  uSunTint: { value: new THREE.Vector3(1, 1, 1) }, // sunlight on smoke and rain, about 1 at noon
+  uLamps: { value: 1 }, // how brightly windows and lamps stand out
+  uRain: { value: 0 }, uWet: { value: 0 }, uSettle: { value: 0 }, uStorm: { value: 0 }, // set by Weather.js, all from 0 to 1
   uDust: { value: new THREE.Color(0x6b5a42) }, // what settles on vehicles and walls
 };
 
@@ -40,12 +50,20 @@ shared.uCloudMap.value = cloudTexture();
 
 /** Sunlight left at a place after the clouds drifting overhead have taken their share. */
 export const CLOUD_GLSL = /* glsl */`
-uniform sampler2D uCloudMap; uniform float uCloudShade;
+uniform sampler2D uCloudMap; uniform float uCloudShade; uniform vec4 uFlash[${FLASHES}]; uniform vec3 uFlashTint[${FLASHES}];
 float cloudShade(vec2 p){ vec2 q=p*.0021+vec2(uTime*.0011,uTime*.0006); float n=texture2D(uCloudMap,q).r; return 1.-uCloudShade*smoothstep(.5,.66,n); }
+`;
+/** Rings where raindrops hit standing water, as a slope. */
+export const RAIN_GLSL = /* glsl */`
+uniform float uRain, uWet, uSettle;
+vec2 rainRings(vec2 p){ vec2 s=vec2(0.); if(uRain<.01) return s; for(int i=0;i<2;i++){ vec2 q=p*(2.3+float(i)*1.1)+float(i)*17.3, c=floor(q), f=q-c-.5; float h=hash12(c), t=fract(uTime*1.25+h*7.), k=hash12(c+floor(uTime*1.25+h*7.)*3.7); if(k>uRain) continue;
+  vec2 d=f-(vec2(h,fract(h*57.))-.5)*.4; float l=length(d), r=l-t*.42; s+=d/(l+.01)*sin(r*55.)*smoothstep(.07,0.,abs(r))*(1.-t); } return s; }
 `;
 /** Goes after three's own lights, where sunlight and skylight are still separate. Needs `vW`. */
 export const CLOUD_LIGHTS = `#include <lights_fragment_begin>
-  { float cs_=cloudShade(vW.xz); reflectedLight.directDiffuse*=cs_; reflectedLight.directSpecular*=cs_; }`;
+  { float cs_=cloudShade(vW.xz); reflectedLight.directDiffuse*=cs_; reflectedLight.directSpecular=min(reflectedLight.directSpecular*cs_,vec3(1.4)); // flat armour must not dazzle
+    if(uFlash[0].w>0.){ vec3 wn_=inverseTransformDirection(normal,viewMatrix); for(int i=0;i<${FLASHES};i++){ float p_=uFlash[i].w; if(p_<=.01) break; vec3 d_=uFlash[i].xyz-vW; float q_=dot(d_,d_); if(q_>140.) continue;
+      reflectedLight.directDiffuse+=BRDF_Lambert(material.diffuseContribution)*uFlashTint[i]*p_*max(dot(wn_,d_)/sqrt(q_+.01)*.8+.2,0.)*smoothstep(140.,40.,q_)/(1.+q_*.55); } } }`;
 
 export const FOG_GLSL = /* glsl */`
 uniform sampler2D uFog; uniform float uFogOn; uniform float uMap; uniform vec3 uFogTint; uniform float uTime;
@@ -73,13 +91,14 @@ const SURFACE_SCALE = [0.62, 0.5, 0.95, 0.9, 1.5, 0.8];
  * The one material used for every machine and building. Per-vertex data picks the look:
  * color = paint, aFx = (glow, metal, track distance or flag length, track side / 2 = flag),
  * aMat = (surface, bare edge, how close to the mud). Textures are laid on along the model's own
- * axes, whichever a face looks along most, so models need no texture coordinates.
+ * axes, whichever a face looks along most, so models need no texture coordinates. `clip` cuts off
+ * what is above `uClip`; `hurt` adds soot, broken walls and embers by `uHurt`, from 0 to 1.
  */
-export function createArmyMaterial({ clip = false } = {}) {
+export function createArmyMaterial({ clip = false, hurt = false } = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.05 }), skin = surfaceTextures();
-  m.userData.uClip = { value: 99 };
+  m.userData.uClip = { value: 99 }; m.userData.uHurt = { value: 0 };
   m.onBeforeCompile = (s) => {
-    bindShared(s, { uClip: m.userData.uClip, uSkin: { value: skin.texture }, uSkinOn: skin.ready });
+    bindShared(s, { uClip: m.userData.uClip, uHurt: m.userData.uHurt, uSkin: { value: skin.texture }, uSkinOn: skin.ready });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec4 aFx; attribute vec4 aInst; attribute vec3 aMat; uniform float uTime;
@@ -99,10 +118,12 @@ export function createArmyMaterial({ clip = false } = {}) {
         vW=(modelMatrix*wp_).xyz;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec4 vFx; varying vec3 vW; varying vec3 vL; varying vec3 vI; varying vec3 vMat; varying vec3 vO; flat varying vec3 vAx; flat varying vec3 vAy; uniform float uClip;
-        uniform highp sampler2DArray uSkin; uniform float uSkinOn; uniform vec3 uDust;
+        varying vec4 vFx; varying vec3 vW; varying vec3 vL; varying vec3 vI; varying vec3 vMat; varying vec3 vO; flat varying vec3 vAx; flat varying vec3 vAy; uniform float uClip, uHurt; float hole_=0., ember_=0.;
+        uniform highp sampler2DArray uSkin; uniform float uSkinOn, uLamps; uniform vec3 uDust;
+        float link_=0.;
         const float SCALE[6]=float[6](${SURFACE_SCALE.map((v) => v.toFixed(2)).join(',')});
-        ${NOISE_GLSL}${FOG_GLSL}${CLOUD_GLSL}`)
+        ${NOISE_GLSL}${FOG_GLSL}${CLOUD_GLSL}${RAIN_GLSL}
+        ${hurt ? 'float vnoise3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); vec2 z=vec2(37.,17.)*i.z; vec2 a=i.xy+z, b=a+vec2(37.,17.); return mix(mix(mix(hash12(a),hash12(a+vec2(1,0)),f.x),mix(hash12(a+vec2(0,1)),hash12(a+vec2(1,1)),f.x),f.y),mix(mix(hash12(b),hash12(b+vec2(1,0)),f.x),mix(hash12(b+vec2(0,1)),hash12(b+vec2(1,1)),f.x),f.y),f.z); }' : ''}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         ${clip ? 'if(vL.y>uClip) discard;' : ''}
         float grime=vnoise(vL.xz*5.+vL.y*3.7)*.55+vnoise(vL.zy*13.+vL.x*9.)*.45;
@@ -121,23 +142,30 @@ export function createArmyMaterial({ clip = false } = {}) {
         float bare=steel?smoothstep(.5,.62,vMat.y*(.42+.5*grime)+rusty*.22)*uSkinOn:0., rot=steel?smoothstep(.55,.85,rusty*(.5+.45*vMat.z+.3*grime))*(1.-.5*vFx.y):0.;
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.3,.29,.27),bare*.75); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.065,.026),rot*.8);
         // Mud splashed up from the ground, and dust lying on whatever faces the sky.
-        float mud=smoothstep(.25,.95,vMat.z*(.55+.8*grime)+.12*rusty)*(steel?1.:.6), lying=smoothstep(.5,1.,vO.y)*(.05+.24*grime);
+        float mud=(1.-.35*uWet)*smoothstep(.25,.95,vMat.z*(.55+.8*grime)+.12*rusty)*(steel?1.:.6), lying=smoothstep(.5,1.,vO.y)*(.05+.24*grime); lying=max(lying,uSettle*smoothstep(.35,.9,vO.y+(grime-.5)*.5)*.8);
         float dusty=(1.-plain)*max(mud*.8,lying*(1.-.5*vFx.y)); diffuseColor.rgb=mix(diffuseColor.rgb,uDust*(.7+.6*grime),dusty);
-        if(vFx.z>0.&&abs(vFx.w)<1.5){ float k=fract((vFx.z+vI.x)*5.5); diffuseColor.rgb*=.4+1.15*smoothstep(.08,.24,k)*smoothstep(.96,.8,k); }
+        if(vFx.z>0.&&abs(vFx.w)<1.5){ float k=fract((vFx.z+vI.x)*5.5); link_=smoothstep(.06,.2,k)*smoothstep(.98,.84,k); diffuseColor.rgb*=.3+1.05*link_; }
+        diffuseColor.rgb*=1.-.22*uWet*(1.-plain);
+        ${hurt ? `{ // Soot spreads first; then the walls break open, darkest inside, with a pale torn rim.
+          float big=vnoise3(vL*1.5+vec3(3.,1.7,8.)), mid=vnoise3(vL*4.6+5.), fine=vnoise3(vL*13.), n=big*.6+mid*.28+fine*.12, up=smoothstep(.12,.45,vL.y);
+          diffuseColor.rgb*=1.-.72*smoothstep(.78-uHurt*.5,1.-uHurt*.42,n+.12)*up; float d=n-(.86-uHurt*.25); hole_=smoothstep(0.,.012,d)*up*(1.-step(1.5,vFx.w)); float rimmed=smoothstep(-.03,-.008,d)*(1.-hole_)*up;
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.26,.235,.21)*(.5+.9*fine),rimmed*.85); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.014,.012,.011)*(.5+1.5*mid),hole_); ember_=hole_*smoothstep(.45,.9,uHurt)*smoothstep(.68,.8,vnoise3(vL*9.+vec3(0.,uTime*.15,0.)))*.55; }` : ''}
         diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.022,.02,.019),vec3(.075,.036,.02),rusty*uSkinOn)*(.6+.9*grime),vI.y);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         float worn=max(bare*.8,vFx.y)*(1.-dusty)*(1.-rot);
         metalnessFactor=mix(metalnessFactor,.9,worn); roughnessFactor=mix(roughnessFactor-(steel?.2:-.14)+(grime-.5)*.3+(.5-skin.b)*.5,.36+.2*grime,worn);
         roughnessFactor=clamp(mix(roughnessFactor,.95,max(max(dusty,rot),vI.y*.8)),.2,1.);
+        roughnessFactor=mix(roughnessFactor,max(.4,roughnessFactor*.72),uWet);
         roughnessFactor=mix(roughnessFactor,.12,step(.01,vFx.x)*step(vFx.w,1.5)); // lamps and window panes are glass`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        { vec2 b=(skin.rg*2.-1.)*(surf==${SURFACE.paint}?.8:1.)*(1.-.6*mud); vec3 d=tU*b.x+tV*b.y, ax=normalize(vAx), ay=normalize(vAy), az=cross(ax,ay); normal=normalize(normal+ax*d.x+ay*d.y+az*d.z); }`)
+        { vec2 b=(skin.rg*2.-1.)*(surf==${SURFACE.paint}?.8:1.)*(1.-.6*mud); vec3 d=tU*b.x+tV*b.y, ax=normalize(vAx), ay=normalize(vAy), az=cross(ax,ay); normal=normalize(normal+ax*d.x+ay*d.y+az*d.z);
+          if(vFx.z>0.&&abs(vFx.w)<1.5){ vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition), r1=cross(sy,normal), r2=cross(normal,sx); float dt=dot(sx,r1); vec3 gr=sign(dt)*(dFdx(link_)*r1+dFdy(link_)*r2)*.02; normal=normalize(abs(dt)*normal-gr); } }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance+=diffuseColor.rgb*vFx.x*1.9*(1.-vI.y)+vec3(1.,.85,.65)*vI.z*.55;
+        totalEmissiveRadiance+=vec3(2.6,.62,.08)*ember_*(.7+.3*sin(uTime*5.+vL.x*9.))+diffuseColor.rgb*vFx.x*1.9*uLamps*(1.-vI.y)*(1.-hole_)+vec3(1.,.85,.65)*vI.z*.55;
         ${clip ? 'totalEmissiveRadiance+=vec3(1.,.62,.2)*smoothstep(.16,0.,uClip-vL.y)*1.4;' : ''}`)
       .replace('#include <lights_fragment_begin>', CLOUD_LIGHTS)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.rgb=fogOfWar(gl_FragColor.rgb,vW);');
   };
-  m.customProgramCacheKey = () => `army${clip}`;
+  m.customProgramCacheKey = () => `army${clip}${hurt}`;
   return m;
 }

@@ -1,6 +1,7 @@
 import { Matrix4, Euler, Quaternion, Vector3 } from 'three';
 import { GeoKit } from '../GeoKit.js';
 import { BONE, CHROME, HAZARD, chopper } from './bikes.js';
+import { antenna, cooler, drum, jerry, ladder, light, railing } from './fittings.js';
 import { crates, part, windows } from './masonry.js';
 
 /**
@@ -73,6 +74,7 @@ export const CAMP = {
     lattice(k, s, -1.85, -1.7, 0.12, 3.1, 0.42, 0.26); k.box(0.9, 0.08, 0.9, -1.85, 3.05, -1.7, s.wall2).box(0.92, 0.26, 0.05, -1.85, 3.1, -1.26, s.tin).box(0.05, 0.26, 0.92, -1.41, 3.1, -1.7, s.tin);
     const sign = part(mv, 'spin', [-1.85, 3.12, -1.7], 0.9); sign.cyl(0.04, 0.05, 0.34, 0, 0, 0, s.dark, { seg: 7 }); rim(sign, s, 0.46, 0.82);
     parked(k, s, -1.55, 1.35, 0.5); parked(k, s, -0.85, 2.0, 0.65); parked(k, s, 1.15, 2.02, -0.5); tyres(k, 2.05, 1.25, 4); tyres(k, 2.1, 0.86, 2); tyres(k, -2.1, 0.2, 3); crates(k, -2.05, -0.55, s);
+    railing(k, s, 1.22, [[-1.3, 1.0], [-1.3, 0.75]]); ladder(k, s, 1.98, 0.12, 1.2, -1.2, 1, 0); cooler(k, s, 1.6, 1.22, -0.3, 0.36); drum(k, 2.1, 0.12, -0.2, s.team); drum(k, 2.08, 0.12, -0.52, HAZARD); jerry(k, 1.8, 0.12, 0.95, 0.4, HAZARD); antenna(k, s, 1.2, 2.44, 0.4, 0.9); light(k, s, -0.35, 0.98, 0.92); light(k, s, 0.95, 0.98, 0.92);
     const fires = [brazier(k, -2.1, 2.1), brazier(k, 2.1, 2.1)];
     k.flag(1.15, 2.42, -1.2, s.team, { h: 1.5, w: 0.95, t: 0.58 }); k.flag(-1.1, 2.42, -1.2, s.team, { h: 1.05, w: 0.7, t: 0.4 });
     if (s.age >= 3) { pipe(k, s, 1.6, -1.7, 1.2, 1.3, 0.1); pipe(k, s, 1.3, -1.8, 1.2, 1.05, 0.1); }

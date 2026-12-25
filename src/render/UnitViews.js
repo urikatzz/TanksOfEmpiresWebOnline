@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { SHALLOW } from '../core/MapGenerator.js';
 import { angleDelta, clamp, lerp, lerpAngle } from '../core/math.js';
+import { lightShadow, showDetail } from './GeoKit.js';
 import { tankModel } from './models/tanks.js';
 
 const _m = new THREE.Matrix4(), _b = new THREE.Matrix4(), _t = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
@@ -18,10 +19,10 @@ class Bucket {
     this.inst = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.inst.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aInst', this.inst);
     const m = new THREE.InstancedMesh(geo, this.mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
     if (old) { m.instanceMatrix.array.set(old.instanceMatrix.array); this.inst.array.set(old.geometry.attributes.aInst.array); this.group.remove(old); old.geometry.dispose(); old.dispose(); }
-    this.mesh = m; this.cap = cap; this.group.add(m);
+    lightShadow(m); this.mesh = m; this.cap = cap; this.group.add(m);
   }
   push(matrix, a, b, burn, flash) { if (this.n >= this.cap) this.grow(this.cap * 2); this.mesh.setMatrixAt(this.n, matrix); this.inst.setXYZW(this.n, a, b, burn, flash); this.n++; }
-  flush() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; this.inst.needsUpdate = true; this.n = 0; }
+  flush(detail) { showDetail(this.mesh, detail); this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; this.inst.needsUpdate = true; this.n = 0; }
 }
 
 /** Draws every tank: interpolation, suspension tilt, track scroll, recoil, wrecks. */
@@ -29,6 +30,8 @@ export class UnitViews {
   constructor(world, fx, marks, material) {
     this.world = world; this.fx = fx; this.marks = marks; this.mat = material;
     this.group = new THREE.Group(); this.buckets = new Map(); this.state = new Map(); this.wrecks = [];
+    /** Set by BattleView: whether the camera is close enough for small parts to show. */
+    this.detail = true;
   }
 
   bucket(key, geo) { let b = this.buckets.get(key); if (!b) this.buckets.set(key, b = new Bucket(geo, this.mat, this.group)); return b; }
@@ -82,7 +85,7 @@ export class UnitViews {
     }
     for (const id of this.state.keys()) if (!seen.has(id)) this.state.delete(id);
     this.updateWrecks(dt);
-    for (const b of this.buckets.values()) b.flush();
+    for (const b of this.buckets.values()) b.flush(this.detail);
   }
 
   /** Outside the picture: keep the height roughly right for tracers, and still leave ruts to be found later. */

@@ -50,13 +50,21 @@ function chamferBox(w, h, d, b, tx = 1, tz = 1, sz = 0) {
   return geo;
 }
 
+/** How many vertices to draw of a model: all of it, or without its small parts. */
+export function showDetail(mesh, on) { const { all, coarse } = mesh.geometry.userData; if (all) mesh.geometry.setDrawRange(0, on ? all : coarse || all); }
+/** Shadows never need the small parts. */
+export function lightShadow(mesh) { let was = Infinity; mesh.onBeforeShadow = () => { was = mesh.geometry.drawRange.count; showDetail(mesh, false); }; mesh.onAfterShadow = () => mesh.geometry.setDrawRange(0, was); }
+
 /**
  * Builds one merged, vertex-coloured geometry out of simple solids.
  * Common options: rx, ry, rz, glow, metal, scale, surface (a SURFACE layer). `surfaces` maps colours
  * to surfaces for parts that do not name one; anything else is painted steel. For solids standing on the ground, y is the base.
  */
 export class GeoKit {
-  constructor(surfaces = STUFF) { this.parts = []; this.surfaces = surfaces; }
+  constructor(surfaces = STUFF) { this.parts = []; this.surfaces = surfaces; this.small = false; }
+
+  /** Whatever `draw` adds is small: it comes last in the geometry, so shadows and distant views can stop before it. */
+  fine(draw) { const was = this.small; this.small = true; draw(this); this.small = was; return this; }
 
   add(geo, color, x = 0, y = 0, z = 0, o = {}) {
     if (geo.index) geo = geo.toNonIndexed();
@@ -66,7 +74,7 @@ export class GeoKit {
     _e.set(o.rx ?? 0, o.ry ?? 0, o.rz ?? 0);
     const s = o.scale ?? 1;
     geo.applyMatrix4(_m.compose(_p.set(x, y, z), _q.setFromEuler(_e), Array.isArray(s) ? _s.set(...s) : _s.setScalar(s)));
-    this.parts.push({ geo, color: _c.set(color).clone(), glow: o.glow ?? 0, metal: o.metal ?? 0, side: o.side ?? 0, dist: o.dist ?? null, ao: o.ao ?? 1, surface: o.surface ?? this.surfaces.get(color) ?? SURFACE.paint });
+    this.parts.push({ geo, color: _c.set(color).clone(), glow: o.glow ?? 0, metal: o.metal ?? 0, side: o.side ?? 0, dist: o.dist ?? null, ao: o.ao ?? 1, fine: this.small, surface: o.surface ?? this.surfaces.get(color) ?? SURFACE.paint });
     return this;
   }
 
@@ -76,6 +84,11 @@ export class GeoKit {
     const g = new THREE.CylinderGeometry(rt, rb, h, o.seg ?? 12, 1, o.open ?? false);
     if (o.axis === 'x') g.rotateZ(Math.PI / 2); else if (o.axis === 'z') g.rotateX(Math.PI / 2); else y += h / 2;
     return this.add(g, color, x, y, z, o);
+  }
+  /** Round bar between two points. */
+  rod(a, b, r, color, o = {}) {
+    const d = _p.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]), l = d.length(), g = new THREE.CylinderGeometry(o.r1 ?? r, r, l, o.seg ?? 7, 1);
+    g.applyQuaternion(_q.setFromUnitVectors(_s.set(0, 1, 0), d.divideScalar(l || 1))); return this.add(g, color, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, o);
   }
   sphere(r, x, y, z, color, o = {}) { return this.add(new THREE.SphereGeometry(r, o.seg ?? 14, o.seg2 ?? 10), color, x, y, z, o); }
   dome(r, x, y, z, color, o = {}) { return this.add(new THREE.SphereGeometry(r, o.seg ?? 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), color, x, y, z, o); }
@@ -108,24 +121,24 @@ export class GeoKit {
 
   /** A spoked tyre standing on the ground. Its tread rolls with the same per-instance distance as tank tracks. */
   wheel({ x = 0, z = 0, r, w = 0.12, side = -1, y = 0, tyre = 0x1f1d1b, hub = 0x9a978c }) {
-    const n = 18, half = w / 2, pos = [], dist = [];
-    const at = (a, q, o) => [o, r + Math.sin(a) * q, Math.cos(a) * q];
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2, b = ((i + 1) / n) * Math.PI * 2, da = 0.01 + a * r, db = 0.01 + b * r;
-      pos.push(...at(a, r, -half), ...at(a, r, half), ...at(b, r, -half), ...at(a, r, half), ...at(b, r, half), ...at(b, r, -half)); dist.push(da, da, db, da, db, db);
-      for (const s of [-1, 1]) { const A = at(a, r, s * half), B = at(b, r, s * half), C = at(a, r * 0.66, s * half), D = at(b, r * 0.66, s * half); if (s > 0) pos.push(...A, ...C, ...B, ...B, ...C, ...D); else pos.push(...A, ...B, ...C, ...B, ...D, ...C); dist.push(0, 0, 0, 0, 0, 0); }
+    // Cross-section from one bead over the tread to the other: [offset, radius, is tread].
+    const n = 24, half = w / 2, t = Math.min(half, r * 0.34), rings = [[-half * 0.62, r - t * 1.25, 0], [-half, r - t * 0.7, 0], [-half * 0.92, r - t * 0.2, 0], [-half * 0.55, r, 1], [half * 0.55, r, 1], [half * 0.92, r - t * 0.2, 0], [half, r - t * 0.7, 0], [half * 0.62, r - t * 1.25, 0]];
+    const pos = [], nor = [], dist = [], at = (a, [o, q]) => [o, r + Math.sin(a) * q, Math.cos(a) * q], face = (a, [o]) => { const f = o / half, m = Math.hypot(f * 1.1, 1 - Math.abs(f) * 0.6); return [(f * 1.1) / m, (Math.sin(a) * (1 - Math.abs(f) * 0.6)) / m, (Math.cos(a) * (1 - Math.abs(f) * 0.6)) / m]; };
+    for (let i = 0; i < n; i++) for (let j = 1; j < rings.length; j++) {
+      const a = (i / n) * Math.PI * 2, b = ((i + 1) / n) * Math.PI * 2, P = rings[j - 1], Q = rings[j], tread = P[2] && Q[2], da = tread ? 0.01 + a * r : 0, db = tread ? 0.01 + b * r : 0;
+      for (const [q, g, d] of [[a, P, da], [a, Q, da], [b, P, db], [b, P, db], [a, Q, da], [b, Q, db]]) { pos.push(...at(q, g)); nor.push(...face(q, g)); dist.push(d); }
     }
-    // Flip the tread if it came out facing inwards.
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
-    const N = g.attributes.normal, P = g.attributes.position; for (let i = 0; i < P.count; i += 3) if (N.getX(i) * P.getX(i) + N.getY(i) * (P.getY(i) - r) + N.getZ(i) * P.getZ(i) < 0) { const t = [P.getX(i), P.getY(i), P.getZ(i)], d = dist[i]; P.setXYZ(i, P.getX(i + 1), P.getY(i + 1), P.getZ(i + 1)); P.setXYZ(i + 1, ...t); dist[i] = dist[i + 1]; dist[i + 1] = d; }
-    g.computeVertexNormals(); this.add(g, tyre, x, y, z, { side, dist, surface: SURFACE.rough });
-    this.cyl(r * 0.24, r * 0.24, w * 1.15, x, y + r, z, hub, { axis: 'x', seg: 8, metal: 0.8 });
-    for (let i = 0; i < 3; i++) this.box(w * 0.3, r * 1.36, r * 0.1, x, y + r * 0.32, z, hub, { rx: 0, metal: 0.7, b: 0.004 }).parts.at(-1).geo.translate(0, -(y + r), -z).rotateX((i * Math.PI) / 3).translate(0, y + r, z);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); this.add(g, tyre, x, y, z, { side, dist, surface: SURFACE.rough });
+    const cy = y + r, ri = r - t * 1.2;
+    for (const d of [-1, 1]) this.torus(ri, r * 0.055, x + d * half * 0.5, cy, z, hub, { upright: true, ry: Math.PI / 2, seg: 20, seg2: 6, metal: 0.8 });
+    this.cyl(r * 0.17, r * 0.17, w * 1.1, x, cy, z, hub, { axis: 'x', seg: 12, metal: 0.8 }).cyl(r * 0.42, r * 0.42, 0.012, x + half * 0.7, cy, z, 0x77746c, { axis: 'x', seg: 16, metal: 0.9 });
+    const spokes = w > r * 0.7 ? 6 : 10, thick = w > r * 0.7 ? r * 0.07 : r * 0.028; // fat wheels have a few strong ones
+    for (let i = 0; i < spokes; i++) { const a = (i / spokes) * 6.283, d = i % 2 ? 1 : -1; this.rod([x + d * half * 0.4, cy + Math.sin(a) * r * 0.12, z + Math.cos(a) * r * 0.12], [x + d * half * 0.45, cy + Math.sin(a + 0.25) * ri, z + Math.cos(a + 0.25) * ri], thick, hub, { seg: 5, metal: 0.7 }); }
     return this;
   }
 
-  /** A pair of tank tracks with road wheels. The belt distance drives the scrolling links. */
-  tracks({ x, w, len, h, y = 0, z = 0, wheels = 5, belt = 0x24221f, hub = 0x6b6860, wheel = 0x37352f }) {
+  /** A pair of tank tracks with road wheels, whose discs are painted `rim`. The belt distance drives the scrolling links. */
+  tracks({ x, w, len, h, y = 0, z = 0, wheels = 5, belt = 0x24221f, hub = 0x6b6860, rim = 0x4a473f }) {
     for (const side of [-1, 1]) {
       const r = h / 2, half = len / 2 - r, loop = [], n = 7;
       // Slightly raised ends give the classic wedge silhouette.
@@ -144,18 +157,23 @@ for (const s of [-1, 1]) { const o = (s * w) / 2, A = [o, ya, za], B = [o, yb, z
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
       this.add(g, belt, side * x, y, z, { side, dist, metal: 0.25, surface: SURFACE.rough });
-      for (let i = 0; i < wheels; i++) {
-        const wz = z - half * 0.92 + (i / (wheels - 1)) * half * 1.84, wr = Math.min(r * 0.74, (half * 1.84) / (wheels - 1) * 0.52);
-        this.cyl(wr, wr, 0.05, side * (x + w / 2 + 0.01), y + r * 0.82, wz, wheel, { axis: 'x', seg: 12, surface: SURFACE.rough });
-        this.cyl(wr * 0.45, wr * 0.45, 0.07, side * (x + w / 2 + 0.015), y + r * 0.82, wz, hub, { axis: 'x', seg: 8, metal: 0.6 });
-      }
+      const X = side * (x + w / 2), wr = Math.min(r * 0.78, ((half * 1.7) / (wheels - 1)) * 0.52);
+      const disc = (wz, wy, q, teeth) => {
+        this.cyl(q, q, 0.055, X, wy, wz, belt, { axis: 'x', seg: 18, surface: SURFACE.rough }).cyl(q * 0.5, q * 0.76, 0.02, X + side * 0.034, wy, wz, rim, { axis: 'x', seg: 16, rz: side > 0 ? 0 : Math.PI }).cyl(q * 0.24, q * 0.24, 0.05, X + side * 0.03, wy, wz, hub, { axis: 'x', seg: 10, metal: 0.6 });
+        this.fine(() => { for (let k = 0; k < teeth; k++) { const a = (k / teeth) * 6.283; this.box(0.05, q * 0.2, q * 0.16, X, wy + Math.cos(a) * q - q * 0.1, wz + Math.sin(a) * q, hub, { rx: a, metal: 0.5, b: 0.004 }); } for (let k = 0; k < 6; k++) { const a = k * 1.047; this.cyl(q * 0.06, q * 0.06, 0.012, X + side * 0.047, wy + Math.cos(a) * q * 0.4, wz + Math.sin(a) * q * 0.4, hub, { axis: 'x', seg: 5, metal: 0.6 }); } });
+      };
+      for (let i = 0; i < wheels; i++) disc(z - half * 0.85 + (i / (wheels - 1)) * half * 1.7, y + wr + h * 0.09, wr, 0);
+      // Drive sprocket behind, idler in front, and rollers carrying the upper run.
+      disc(z + half * 1.02, y + r * 1.12, r * 0.62, 0); disc(z - half * 1.02, y + r * 1.12, r * 0.6, 11);
+      this.fine(() => { for (let i = 0; i < 3; i++) this.cyl(r * 0.2, r * 0.2, 0.05, X, y + h * 0.84, z + (i - 1) * half * 0.6, hub, { axis: 'x', seg: 9, metal: 0.5 }); });
     }
     return this;
   }
 
   /** Merges everything. Below `ground`, vertices get darker as a cheap contact shadow, and muddier. */
   build({ ground = 0.35 } = {}) {
-    let n = 0;
+    this.parts.sort((a, b) => a.fine - b.fine); let n = 0, coarse = 0;
+    for (const p of this.parts) if (!p.fine) coarse += p.geo.attributes.position.count;
     for (const p of this.parts) n += p.geo.attributes.position.count;
     const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), fx = new Float32Array(n * 4), mat = new Float32Array(n * 3);
     let o = 0;
@@ -174,7 +192,7 @@ for (const s of [-1, 1]) { const o = (s * w) / 2, A = [o, ya, za], B = [o, yb, z
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aFx', new THREE.BufferAttribute(fx, 4)); g.setAttribute('aMat', new THREE.BufferAttribute(mat, 3));
-    g.computeBoundingSphere(); g.computeBoundingBox();
+    g.computeBoundingSphere(); g.computeBoundingBox(); g.userData = { all: n, coarse };
     this.parts = [];
     return g;
   }
