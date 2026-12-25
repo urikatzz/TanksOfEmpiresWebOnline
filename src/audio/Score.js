@@ -1,6 +1,6 @@
 const FOLDER = new URL('../../assets/music/', import.meta.url);
 /** Exact length of each loop in seconds. The files run half a second longer, repeating their opening: MP3 pads the start by an amount that differs between browsers, and this way the jump back lands right wherever the sound begins. */
-const LOOPS = { calm: 63.20302, battle: 89.04302 }, LEAD = 0.1;
+const LOOPS = { calm: 85.71995, battle: 89.04302 }, LEAD = 0.1;
 /** Sits under the gunfire. Meant for recordings mastered to -16 LUFS. */
 const VOLUME = 0.18;
 /** Battle music starts above RISE and ends below FALL; the gap keeps a lone shot from flipping it back and forth. */
