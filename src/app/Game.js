@@ -43,7 +43,7 @@ export class Game {
   }
   alarm(t) {
     const { world } = this; if (world.time - this.lastAlert < 14) return; const r = this.view.rig, near = Math.hypot(t.x - r.x, t.z - r.z) < r.d * 0.42; this.alertAt = { x: t.x, z: t.z }; if (near && t.kind === 'unit') return;
-    this.lastAlert = world.time; this.minimap.ping(t.x, t.z); this.hud.toast(t.kind === 'building' ? 'Our base is under attack' : t.def.worker ? 'Dozers under attack' : 'Our tanks are under attack', true); this.sound.ui('alarm');
+    this.lastAlert = world.time; this.minimap.ping(t.x, t.z); this.hud.toast(t.kind === 'building' ? 'Our base is under attack' : t.def.worker ? this.player.race.inOwnWords('Dozers under attack') : 'Our tanks are under attack', true); this.sound.ui('alarm');
   }
 
   /** An ally's base is in trouble: say so, but less often than for our own. */
@@ -55,7 +55,7 @@ export class Game {
   toggleMute() { this.sound.setMuted(!this.sound.muted); document.getElementById('t-mute').innerHTML = icon(this.sound.muted ? 'mute' : 'sound'); }
   goHome() { const b = this.world.buildings.find((x) => x.owner === this.me && x.type === 'hq') ?? this.world.buildings.find((x) => x.owner === this.me); if (b) { this.view.rig.glide(b.x, b.z); this.selection.set([b]); } }
   goAlert() { if (this.alertAt) this.view.rig.glide(this.alertAt.x, this.alertAt.z); else this.goHome(); }
-  nextIdle() { const l = this.world.units.filter((u) => u.owner === this.me && u.def.worker && u.idle); if (!l.length) { this.hud.toast('Every Dozer is busy'); return; } this.idleAt = ((this.idleAt ?? -1) + 1) % l.length; const u = l[this.idleAt]; this.selection.set([u]); this.view.rig.glide(u.x, u.z); }
+  nextIdle() { const l = this.world.units.filter((u) => u.owner === this.me && u.def.worker && u.idle); if (!l.length) { this.hud.toast(this.player.race.inOwnWords('Every Dozer is busy')); return; } this.idleAt = ((this.idleAt ?? -1) + 1) % l.length; const u = l[this.idleAt]; this.selection.set([u]); this.view.rig.glide(u.x, u.z); }
   selectArmy() { const l = this.world.units.filter((u) => u.owner === this.me && u.weapon); if (l.length) { this.selection.set(l); this.sound.ui('select'); } else this.hud.toast(`No tanks yet. Build a ${this.player.race.building('factory').name}.`); }
 
   confirmScrap(...list) {

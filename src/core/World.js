@@ -53,8 +53,8 @@ export class World {
       const p = this.nav.nearestFree(hq.x + sin(a) * 4.2, hq.z + cos(a) * 4.2);
       return this.addUnit(type, player.id, p.x, p.z, a);
     };
-    for (let i = 0; i < START.dozers; i++) spawn('dozer', i, START.dozers + START.scouts);
-    for (let i = 0; i < START.scouts; i++) spawn(player.race.scout, START.dozers + i, START.dozers + START.scouts);
+    for (let i = 0; i < START.workers; i++) spawn(player.race.worker, i, START.workers + START.scouts);
+    for (let i = 0; i < START.scouts; i++) spawn(player.race.scout, START.workers + i, START.workers + START.scouts);
   }
 
   get(id) { const e = this.byId.get(id); return e?.alive ? e : null; }

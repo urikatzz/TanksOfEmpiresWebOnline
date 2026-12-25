@@ -20,7 +20,8 @@ const dummy = (w, type, x, z, owner = 1) => { const u = w.addUnit(type, owner, x
 
 test('each race starts with its own scout and builds only its own machines', () => {
   const w = make(), of = (p, type) => w.units.filter((u) => u.owner === p && u.type === type).length;
-  assert.deepEqual([of(0, 'dirtbike'), of(0, 'scout'), of(1, 'dirtbike'), of(1, 'scout')], [1, 0, 0, 1]); assert.equal(of(0, 'dozer'), of(1, 'dozer'));
+  assert.deepEqual([of(0, 'dirtbike'), of(0, 'scout'), of(1, 'dirtbike'), of(1, 'scout')], [1, 0, 0, 1]); assert.deepEqual([of(0, 'scrapper'), of(0, 'dozer'), of(1, 'scrapper'), of(1, 'dozer')], [5, 0, 0, 5]);
+  assert.ok(w.commands.train(hq(w, 0), 'scrapper').ok); assert.equal(w.commands.train(hq(w, 0), 'dozer').ok, false); assert.equal(w.commands.train(hq(w, 1), 'scrapper').ok, false);
   for (const p of w.players) { p.age = 4; p.recomputeModifiers(); Object.assign(p.res, { timber: 9999, steel: 9999, oil: 9999 }); }
   const h = hq(w, 0), shop = w.addBuilding('factory', 0, h.cx + 8, h.cz, true), plant = w.addBuilding('factory', 1, hq(w, 1).cx - 8, hq(w, 1).cz, true);
   assert.equal(shop.def.name, 'Chop Shop'); assert.equal(plant.def.name, 'Tank Factory');
@@ -81,5 +82,5 @@ test('a Reaper bot grows through the ages and fields its whole roster', () => {
   const w = make({ seed: 5 }), bots = [new Bot(w, 0, 'hard'), new Bot(w, 1, 'normal')], seen = new Set(); w.players[0].incomeScale = 2;
   w.events.on('trained', ({ unit: u }) => { if (u.owner === 0) seen.add(u.type); }); run(w, 900, ...bots);
   for (const t of ['dirtbike', 'sidecar', 'torch', 'trike']) assert.ok(seen.has(t), `${t} missing from ${[...seen]}`);
-  for (const t of seen) assert.ok(['dozer', 'dirtbike', 'sidecar', 'torch', 'trike', 'quad', 'warrig'].includes(t), t);
+  for (const t of seen) assert.ok(['scrapper', 'dirtbike', 'sidecar', 'torch', 'trike', 'quad', 'warrig'].includes(t), t);
 });

@@ -1,4 +1,4 @@
-import { BUILDINGS, BUILD_MENU, RACES } from './config.js';
+import { BUILDINGS, BUILD_MENU, RACES, UNITS } from './config.js';
 
 export const DEFAULT_RACE = 'legion';
 export const isRace = (id) => typeof id === 'string' && Object.hasOwn(RACES, id);
@@ -13,6 +13,8 @@ class Race {
   has(type) { return !this.without.includes(type); }
   /** The definition of a building as this race builds it. */
   building(type) { return this.defs[type]; }
+  /** Shared texts say Dozer; players read the name of their own worker. */
+  inOwnWords(text) { return text.replaceAll('Dozer', UNITS[this.worker].name); }
 }
 
 const all = Object.fromEntries(Object.keys(RACES).map((id) => [id, new Race(id)]));

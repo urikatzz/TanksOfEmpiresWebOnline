@@ -30,7 +30,7 @@ export class Briefing {
     STEPS.forEach(([, , test], i) => { if (!this.done.has(i) && test(this.game)) { this.done.add(i); this.latest = i; } });
     if (this.done.size > before) { this.game.sound.ui('ready'); this.draw(); }
   }
-  text(t) { return typeof t === 'function' ? t(this.game) : t; }
+  text(t) { return typeof t === 'function' ? t(this.game) : this.game.player.race.inOwnWords(t); }
   /** Shows the latest success and the next few things to do. */
   draw() {
     const todo = STEPS.map((_, i) => i).filter((i) => !this.done.has(i)).slice(0, 3), rows = this.latest === undefined ? todo : [this.latest, ...todo];

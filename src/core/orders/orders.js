@@ -117,7 +117,7 @@ export class GatherOrder extends Order {
     if (u.cargo.amount >= this.capacity(u)) this.phase = 'return';
     this.claim(u, w);
   }
-  capacity(u) { return HARVEST.capacity * u.player.mods.capacity; }
+  capacity(u) { return HARVEST.capacity * (u.def.haul ?? 1) * u.player.mods.capacity; }
   claim(u, w) {
     let n = w.get(this.id);
     const walledIn = n && !u.mover.busy && this.phase === 'go' && !w.nav.touches(w.nav.regionAt(u.x, u.z), n.rect());

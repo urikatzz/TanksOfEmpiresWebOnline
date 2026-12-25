@@ -13,7 +13,7 @@ class BuildingView {
   /** (Re)creates meshes for the owner's current age and construction state. */
   dress() {
     const { b, group } = this; group.clear(); this.siteMat?.dispose(); this.siteMat = null;
-    this.age = b.player.age; this.model = buildingModel(b.type, b.player.color, this.age); this.done = b.complete; this.moving = [];
+    this.age = b.player.age; this.model = buildingModel(b.type, b.player.color, this.age, b.player.race.id); this.done = b.complete; this.moving = [];
     const mesh = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; group.add(o); return o; };
     if (b.complete) {
       mesh(this.model.body, this.material);
@@ -38,7 +38,7 @@ class BuildingView {
     if (b.complete) {
       const busy = b.queue.length > 0;
       for (const [x, y, z] of this.model.smoke) if (busy || Math.random() < 0.25) { if (b.type === 'derrick') fx.flameTongue(b.x + x, this.y + y, b.z + z, 0.8); else fx.chimney(b.x + x, this.y + y, b.z + z, b.type === 'heavyworks' ? 1.3 : 1); }
-      for (const [x, y, z] of this.model.fires) fx.flameTongue(b.x + x, this.y + y, b.z + z, 1.5);
+      for (const [x, y, z, size = 1.5] of this.model.fires) fx.flameTongue(b.x + x, this.y + y, b.z + z, size);
     }
     const hurt = 1 - b.hp / b.maxHp;
     if (b.complete && hurt > 0.35) for (let i = 0; i < 1 + hurt * 3; i++) { const a = (i * 2.4 + b.id) % 6.28, r = b.size * 0.3; fx.burning(b.x + Math.cos(a) * r, this.y + this.model.height * 0.4, b.z + Math.sin(a) * r, 0.6 + hurt * 1.1); }
@@ -46,7 +46,7 @@ class BuildingView {
   dispose() { this.siteMat?.dispose(); }
 }
 
-/** Where shots leave each kind of armed building: height above the slab, distance from the middle, offset along z. */
+/** Where shots leave each kind of armed building, whoever built it: height above the slab, distance from the middle, offset along z. */
 const GUNS = { hq: [2.9, 1.4, -0.35], tower: [2.3, 1.4, 0], arctower: [3.5, 0, 0], flak: [2.35, 0.8, 0] };
 
 export class BuildingViews {

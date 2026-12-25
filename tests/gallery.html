@@ -2,12 +2,14 @@
 <style>body{margin:0;background:#6f7a62;font:13px sans-serif;color:#fff;display:flex;flex-wrap:wrap}figure{margin:4px;text-align:center}img{width:200px;height:200px;display:block;background:#7f8a70}</style>
 <script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script>
 <script type="module">
-// Dev page: every tank and building, e.g. gallery.html?age=3&color=red
+// Dev page: every tank and building, e.g. gallery.html?age=3&color=red&race=reapers
 import { BUILDINGS, UNITS } from '../src/core/config.js';
+import { raceOf } from '../src/core/Race.js';
 import { Portraits } from '../src/render/Portraits.js';
-const q = new URLSearchParams(location.search), age = +(q.get('age') ?? 2), color = q.get('color') ?? 'blue', P = new Portraits(400);
+const q = new URLSearchParams(location.search), age = +(q.get('age') ?? 2), color = q.get('color') ?? 'blue', race = raceOf(q.get('race')), P = new Portraits(400);
 for (const [kind, list] of [['unit', UNITS], ['building', BUILDINGS]]) for (const t in list) {
-  const f = document.createElement('figure'), i = new Image(); i.src = P.get(kind, t, color, age); f.append(i, list[t].name); document.body.append(f);
+  if (kind === 'building' && !race.has(t)) continue;
+  const f = document.createElement('figure'), i = new Image(); i.src = P.get(kind, t, color, age, race.id); f.append(i, kind === 'building' ? race.building(t).name : list[t].name); document.body.append(f);
 }
 document.title = 'ready';
 </script>

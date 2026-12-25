@@ -14,11 +14,11 @@ export class EconomyManager {
   }
 
   trainDozers() {
-    const { bot } = this;
+    const { bot } = this, { worker } = bot.me.race;
     const want = bot.level.dozers[bot.me.age];
-    const queued = bot.done.filter((b) => b.type === 'hq').reduce((n, b) => n + b.queue.filter((j) => j.id === 'dozer').length, 0);
+    const queued = bot.done.filter((b) => b.type === 'hq').reduce((n, b) => n + b.queue.filter((j) => j.id === worker).length, 0);
     if (bot.dozers.length + queued >= want) return;
-    for (const hq of bot.done.filter((b) => b.type === 'hq')) if (hq.queue.length < 2) bot.world.commands.train(hq, 'dozer');
+    for (const hq of bot.done.filter((b) => b.type === 'hq')) if (hq.queue.length < 2) bot.world.commands.train(hq, worker);
   }
 
   /** Share of workers that should be on timber, from what we have and what is coming next. */

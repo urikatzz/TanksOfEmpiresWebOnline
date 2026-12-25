@@ -123,7 +123,7 @@ export class BattleView {
     const p = this.world.players[this.viewer], key = `${type}${p.age}`;
     if (this.ghost?.key !== key) {
       if (this.ghost) this.root.remove(this.ghost.g);
-      const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.62, color: 0x7dff9a, depthWrite: true }), model = buildingModel(type, p.color, p.age); g.add(new THREE.Mesh(model.body, m)); for (const q of model.moving) { const o = new THREE.Mesh(q.geo, m); o.position.set(...q.pos); g.add(o); }
+      const g = new THREE.Group(), m = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.62, color: 0x7dff9a, depthWrite: true }), model = buildingModel(type, p.color, p.age, p.race.id); g.add(new THREE.Mesh(model.body, m)); for (const q of model.moving) { const o = new THREE.Mesh(q.geo, m); o.position.set(...q.pos); g.add(o); }
       this.ghost = { g, m, key }; this.root.add(g);
     }
     const size = BUILDINGS[type].size, x = cx + size / 2, z = cz + size / 2, y = this.world.map.heightAt(x, z);

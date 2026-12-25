@@ -21,10 +21,10 @@ export function actionsFor(game) {
       if (b.type === 'hq' && p.age < MAX_AGE) { const a = AGES[p.age + 1]; out.push({ id: 'age', icon: 'age', cls: 'age', title: `Advance to ${a.name}`, text: `Unlocks ${p.race.unlocks[p.age + 1]}. All tanks get tougher.`, cost: a.cost, time: a.time, locked: Rules.age(world, p), run: () => cmd.advanceAge(b) }); }
       for (const id of b.def.techs ?? []) {
         const t = TECHS[id]; if (p.techs.has(id) || (t.needs && !p.techs.has(t.needs))) continue;
-        out.push({ id: `tech:${id}`, icon: t.icon, title: t.name, text: t.desc, cost: t.cost, time: t.time, locked: Rules.tech(p, id), run: () => cmd.research(twins.find((x) => !x.queue.length) ?? b, id) });
+        out.push({ id: `tech:${id}`, icon: t.icon, title: t.name, text: p.race.inOwnWords(t.desc), cost: t.cost, time: t.time, locked: Rules.tech(p, id), run: () => cmd.research(twins.find((x) => !x.queue.length) ?? b, id) });
       }
     }
-    if (b.complete && b.def.trains) out.push({ id: 'rally', icon: 'rally', title: 'Gathering point', text: 'Choose where new tanks go. Pick trees or ore to put new Dozers straight to work.', on: game.input?.mode === 'rally', slot: 10, run: () => { game.input.arm('rally'); return { ok: true }; } });
+    if (b.complete && b.def.trains) out.push({ id: 'rally', icon: 'rally', title: 'Gathering point', text: p.race.inOwnWords('Choose where new tanks go. Pick trees or ore to put new Dozers straight to work.'), on: game.input?.mode === 'rally', slot: 10, run: () => { game.input.arm('rally'); return { ok: true }; } });
     out.push({ id: 'scrap', icon: 'scrap', title: b.complete ? 'Demolish' : 'Cancel construction', text: b.complete ? 'Blows it up. No refund.' : 'Returns most of the cost.', slot: 11, run: () => game.confirmScrap(b) });
     return out;
   }

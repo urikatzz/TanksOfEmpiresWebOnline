@@ -97,7 +97,7 @@ export class Commands {
   }
   checkBuild(dozers, type, cx, cz) {
     const worker = dozers.find((u) => u.def.worker);
-    if (!worker) return no('Select a Dozer first');
+    if (!worker) return no('Select a worker first');
     const locked = Rules.building(worker.player, type) ?? this.placementError(type, worker.owner, cx, cz);
     return locked ? no(locked) : this.checkCost(worker.player, BUILDINGS[type].cost);
   }

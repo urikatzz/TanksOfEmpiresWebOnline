@@ -32,3 +32,14 @@ export function buildingStyle(color, age) {
     { wall: 0x4a515b, wall2: 0x363c45, roof: 0x2b3038, trim: 0x868f99, slab: 0x6b7178, window: mix(t.team, 0xffffff, 0.45), lit: 0.75 }][age];
   return { ...base, team: t.team, metal: 0x8d8b84, dark: 0x2c2b29, glow: mix(t.team, 0xffffff, 0.35), age };
 }
+
+/** The Reapers' camp by age: rusty tin, painted containers, bolted steel, then black with neon. `tin` is their livery, sun-bleached. */
+export function campStyle(color, age) {
+  const t = TEAMS[color];
+  const base = [null,
+    { wall: 0x8f6042, wall2: 0x6f5240, roof: 0x6e5f50, trim: 0x42342a, slab: 0x6d6252, window: 0xffb454, lit: 0.55 },
+    { wall: 0x857059, wall2: 0x5f6d70, roof: 0x575049, trim: 0x37332f, slab: 0x625d54, window: 0xffc06a, lit: 0.65 },
+    { wall: 0x737a7d, wall2: 0x8a5a3a, roof: 0x44494c, trim: 0x2d3032, slab: 0x5b5c5d, window: 0xffd08a, lit: 0.75 },
+    { wall: 0x3c3f46, wall2: 0x54423a, roof: 0x26282d, trim: 0x7f776e, slab: 0x44464b, window: mix(t.team, 0xffffff, 0.45), lit: 0.95 }][age];
+  return { ...base, team: t.team, tin: mix(t.team, 0x6c6a62, 0.36), paint: t.paint, light: 0x9a958a, gun: 0x3c3b38, glass: 0x9fd6e8, metal: 0x8d8b84, dark: 0x2a2624, glow: mix(t.team, 0xffffff, 0.35), age };
+}

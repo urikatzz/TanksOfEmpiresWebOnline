@@ -11,8 +11,8 @@ export const POP_LIMIT = 200;
 export const MAX_AGE = 4;
 export const WONDER_SECONDS = 240;
 
-/** Which tank the scouts are depends on the race. */
-export const START = { resources: { timber: 260, steel: 260, oil: 140 }, dozers: 5, scouts: 1 };
+/** What the workers and scouts are depends on the race. */
+export const START = { resources: { timber: 260, steel: 260, oil: 140 }, workers: 5, scouts: 1 };
 
 export const HARVEST = { capacity: 16, rate: 1.55, reach: 0.95 };
 export const REPAIR = { hpPerSecond: 22, steelPerHp: 0.12 };
@@ -49,6 +49,7 @@ const shell = (o) => ({ kind: 'shell', speed: 24, splash: 0, minRange: 0, ...o }
  *   tactic                    how it fights a target in range, see core/orders/tactics.js
  *   trail                     fire it leaves behind while it has a target, see FireSystem
  *   mends {radius, hps}       repairs friendly ground units around it
+ *   haul                      share of a normal load that this worker carries
  * and on a weapon, snare {slow, time}: whatever it hits loses this share of its speed for a while.
  */
 export const UNITS = {
@@ -56,6 +57,12 @@ export const UNITS = {
     name: 'Dozer', role: 'Builds, harvests and repairs',
     cost: { timber: 0, steel: 50, oil: 0 }, time: 11, pop: 1, hp: 100, armor: 'light',
     speed: 2.5, turn: 4.2, radius: 0.46, sight: 7, age: 1, from: 'hq', worker: true, turreted: false,
+  },
+  /** The Reapers' worker. Speed makes up for the small bed, so both races earn about the same. */
+  scrapper: {
+    name: 'Scrapper', role: 'Builds, harvests and repairs. Quick but fragile, and carries less than a Dozer',
+    cost: { timber: 0, steel: 50, oil: 0 }, time: 11, pop: 1, hp: 75, armor: 'light',
+    speed: 3.4, turn: 4.8, radius: 0.46, sight: 7.5, age: 1, from: 'hq', worker: true, haul: 0.75, turreted: false,
   },
   scout: {
     name: 'Scout Tank', role: 'Fast raider. Runs down artillery and Hunters, and shoots at aircraft',
@@ -107,7 +114,7 @@ export const UNITS = {
   },
   // Flying tanks cross water, rocks and buildings in a straight line.
   hornet: {
-    name: 'Hornet', role: 'Light flying tank. Raids Dozers and artillery, crosses any terrain',
+    name: 'Hornet', role: 'Light flying tank. Raids workers and artillery, crosses any terrain',
     cost: { timber: 0, steel: 100, oil: 80 }, time: 20, pop: 2, hp: 160, armor: 'air',
     speed: 4.4, turn: 4.2, radius: 0.78, sight: 10, age: 2, from: 'airfield', turreted: true, fly: true,
     weapon: shell({ damage: 13, reload: 0.8, range: 4.8, speed: 30, bonus: { light: 1.4, medium: 0.8, heavy: 0.45, structure: 0.35 } }),
@@ -120,7 +127,7 @@ export const UNITS = {
   },
   // Road Reapers: quick and thin-skinned, and only dangerous while they keep moving.
   dirtbike: {
-    name: 'Dirt Bike', role: 'Very fast and cheap. Hunts Dozers and artillery, hits harder at speed',
+    name: 'Dirt Bike', role: 'Very fast and cheap. Hunts workers and artillery, hits harder at speed',
     cost: { timber: 0, steel: 45, oil: 10 }, time: 9, pop: 1, hp: 74, armor: 'light',
     speed: 5.2, turn: 5.6, radius: 0.36, sight: 10, age: 1, from: 'factory', turreted: true, tactic: 'circle', momentum: { damage: 0.4, dodge: 0.2 },
     weapon: shell({ damage: 4.7, reload: 0.5, range: 4.4, speed: 30, bonus: { light: 1.4, medium: 0.75, heavy: 0.35, structure: 0.25 } }),
@@ -214,18 +221,20 @@ export const TECHS = {
 };
 
 /**
- * What sets the sides apart. Everything not mentioned here is shared: buildings, prices, research and Dozers.
+ * What sets the sides apart. Everything not mentioned here is shared: buildings, prices and research.
  * `buildings` replaces parts of a BUILDINGS entry, `without` lists what this race can never build, and `salvage`
  * is the share of a destroyed enemy's steel price that goes to whoever destroyed it. Read it through core/Race.js.
  */
 export const RACES = {
   legion: {
-    name: 'Iron Legion', blurb: 'Balanced tanks with thick armour, artillery and aircraft', scout: 'scout', salvage: 0, without: [], buildings: {},
+    name: 'Iron Legion', blurb: 'Balanced tanks with thick armour, artillery and aircraft', worker: 'dozer', scout: 'scout', salvage: 0, without: [], buildings: {},
     unlocks: [null, '', 'Heavy Works, Armory, Airfield, Gun Tower, Flak Tower, Flame Tank, Hunter, Hornet', 'Heavy Tank, Artillery, Skybreaker, Arc Tower', 'Titan Forge, Tesla Tank, Titan, The Colossus'],
   },
   reapers: {
-    name: 'Road Reapers', blurb: 'Fast, fragile bikers. Hit harder at speed and strip steel from every kill', scout: 'dirtbike', salvage: 0.25, without: ['airfield'], raids: true,
+    name: 'Road Reapers', blurb: 'Fast, fragile bikers. Hit harder at speed and strip steel from every kill', worker: 'scrapper', scout: 'dirtbike', salvage: 0.25, without: ['airfield'], raids: true,
     buildings: {
+      hq: { role: 'Trains Scrappers and advances the age. A side with none left loses the war', trains: ['scrapper'] },
+      yard: { role: 'Drop-off point for Scrappers. Also recycles a trickle of steel' },
       factory: { name: 'Chop Shop', role: 'Builds Dirt Bikes and Sidecars', trains: ['dirtbike', 'sidecar'] },
       heavyworks: { name: 'Burnout Yard', role: 'Builds Torch Bikes, Harpoon Trikes and Rocket Quads', trains: ['torch', 'trike', 'quad'] },
       lab: { name: 'Rig Foundry', role: 'Builds War Rigs', trains: ['warrig'] },

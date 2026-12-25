@@ -77,7 +77,7 @@ export class UnitViews {
       const aimOff = angleDelta(s.h, s.aim);
       _b.compose(_p.set(s.x, s.y, s.z), _q.setFromEuler(_e.set(s.pitch - s.rock * Math.cos(aimOff), s.h, s.roll + s.rock * Math.sin(aimOff))), _one);
       this.emit(u.type, u.player.color, u.player.age, model, _b, aimOff, s, 0);
-      if (u.def.worker && u.cargo.amount > 4) { const part = u.cargo.resource; if (model[part]) this.bucket(`dozer/${u.player.color}/${u.player.age}/${part}`, model[part]).push(_b, 0, 0, 0, 0); }
+      if (u.def.worker && u.cargo.amount > 4) { const part = u.cargo.resource; if (model[part]) this.bucket(`${u.type}/${u.player.color}/${u.player.age}/${part}`, model[part]).push(_b, 0, 0, 0, 0); }
       this.trail(u, s, model, Math.abs(fwd), simDt);
     }
     for (const id of this.state.keys()) if (!seen.has(id)) this.state.delete(id);

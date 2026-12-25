@@ -5,7 +5,8 @@ import { GeoKit } from '../GeoKit.js';
  *   crew  - riders, a part of their own so that wrecks are left empty
  *   ruts  - sideways offsets of the tyre marks, as shares of the unit's radius
  */
-const LEATHER = 0x2e2723, DENIM = 0x3b4656, SKIN = 0xc79a74, BONE = 0xd8d0b8, CHROME = 0xc9c6bd, HAZARD = 0xb8441e;
+const LEATHER = 0x2e2723, DENIM = 0x3b4656, SKIN = 0xc79a74;
+export const BONE = 0xd8d0b8, CHROME = 0xc9c6bd, HAZARD = 0xb8441e;
 
 /** One seated rider: hips at (x, y, z), hands reaching forward to the bars. */
 function rider(k, s, x, y, z, { lean = 0.45, reach = 0.3, helmet = s.team } = {}) {
@@ -19,7 +20,7 @@ function rider(k, s, x, y, z, { lean = 0.45, reach = 0.3, helmet = s.team } = {}
 }
 
 /** Frame, engine, tank, fork and bars of a motorcycle whose wheels sit at z = +/-base. */
-function chopper(b, s, { x = 0, base = 0.44, r = 0.2, w = 0.1, seat = 0.42, side = -1 } = {}) {
+export function chopper(b, s, { x = 0, base = 0.44, r = 0.2, w = 0.1, seat = 0.42, side = -1 } = {}) {
   b.wheel({ x, z: base, r, w: w * 0.85, side }).wheel({ x, z: -base, r, w, side });
   b.box(0.13, 0.15, 0.26, x, 0.18, 0.0, s.gun, { metal: 0.6 }); for (const d of [-1, 1]) b.cyl(0.05, 0.06, 0.16, x, 0.29, d * 0.065, CHROME, { rx: d * 0.4, seg: 8, metal: 0.9 });
   b.box(0.13, 0.12, 0.28, x, seat - 0.02, 0.12, s.team, { tz: 0.8, b: 0.035 }).box(0.16, 0.06, 0.34, x, seat - 0.02, -0.16, LEATHER, { b: 0.025 }).box(0.13, 0.03, 0.3, x, r * 2 + 0.02, -base, s.paint, { b: 0.01 }).box(0.1, 0.025, 0.24, x, r * 2 + 0.02, base + 0.01, s.paint, { b: 0.01 });
@@ -35,7 +36,31 @@ function trick(b, s, x, y, len) {
   if (s.age >= 4) for (const d of [-1, 1]) b.box(0.022, 0.022, len * 0.7, d * x, y - 0.17, 0, s.glow, { glow: 1.3, b: 0.004 });
 }
 
+/** What lies on a worker's bed, `y` high and `z` back: logs or lumps of ore. */
+function load(y, z) {
+  const logs = new GeoKit(), ore = new GeoKit();
+  for (const [x, up, r] of [[-0.14, 0, 0], [0.03, 0, 0.08], [0.17, 0.01, -0.06], [-0.04, 0.13, 0.05]]) logs.cyl(0.075, 0.08, 0.5, x, y + up, z, 0x7a5230, { axis: 'z', ry: r, seg: 8 }).cyl(0.06, 0.06, 0.52, x, y + up, z, 0xc89a62, { axis: 'z', ry: r, seg: 8 });
+  [[-0.14, 0, -0.1, 0.14], [0.12, 0, -0.12, 0.15], [0.02, 0.02, 0.1, 0.14], [0.01, 0.12, -0.04, 0.12]].forEach(([x, up, dz, r], i) => ore.sphere(r, x, y + up, z + dz, i % 2 ? 0x9a6a4a : 0x6f7680, { seg: 5, seg2: 4, metal: 0.5, flat: true, ry: i }));
+  return { timber: logs.build(), steel: ore.build() };
+}
+
 export const BIKES = {
+  /** A salvage trike: yellow like every work machine, a claw in front, a small bed and a crane behind. */
+  scrapper(s) {
+    const b = new GeoKit(), c = new GeoKit(), Y = 0xd9a022;
+    b.wheel({ z: 0.44, r: 0.2, w: 0.12 }); for (const d of [-1, 1]) b.wheel({ x: d * 0.4, z: -0.4, r: 0.23, w: 0.17, side: d }).box(0.2, 0.035, 0.42, d * 0.4, 0.48, -0.4, Y, { b: 0.012 }).cyl(0.017, 0.019, 0.42, d * 0.08, 0.18, 0.37, CHROME, { rx: -0.4, seg: 6, metal: 0.9 });
+    b.cyl(0.03, 0.03, 0.72, 0, 0.23, -0.4, s.gun, { axis: 'x', seg: 7, metal: 0.6 }).box(0.22, 0.17, 0.36, 0, 0.17, 0.04, s.gun, { metal: 0.5 }).box(0.17, 0.13, 0.28, 0, 0.38, 0.17, s.team, { tz: 0.75, b: 0.035 }).box(0.22, 0.07, 0.2, 0, 0.38, -0.06, LEATHER, { b: 0.025 });
+    b.cyl(0.015, 0.015, 0.42, 0, 0.58, 0.24, s.gun, { axis: 'x', seg: 6, metal: 0.7 }).cyl(0.055, 0.045, 0.06, 0, 0.46, 0.38, 0xfff0c0, { axis: 'z', glow: 0.9, seg: 9 }); rider(c, s, 0, 0.42, -0.07, { reach: 0.24 });
+    // The bed, open at the back.
+    b.box(0.56, 0.05, 0.52, 0, 0.34, -0.46, s.dark).box(0.56, 0.2, 0.04, 0, 0.38, -0.21, Y); for (const d of [-1, 1]) b.box(0.04, 0.17, 0.52, d * 0.28, 0.38, -0.46, Y).box(0.045, 0.05, 0.4, d * 0.285, 0.44, -0.46, s.team, { b: 0.008 });
+    // Two arms past the front wheel carry the claw.
+    for (const d of [-1, 1]) b.box(0.05, 0.06, 0.66, d * 0.2, 0.24, 0.42, Y).cyl(0.02, 0.02, 0.34, d * 0.2, 0.34, 0.36, CHROME, { axis: 'z', rx: 0.3, seg: 6, metal: 0.9 }); b.box(0.62, 0.09, 0.08, 0, 0.22, 0.75, s.team);
+    for (let i = 0; i < 4; i++) b.box(0.05, 0.05, 0.2, -0.255 + i * 0.17, 0.17, 0.84, s.metal, { rx: 0.35, metal: 0.7 }).cyl(0.001, 0.032, 0.14, -0.255 + i * 0.17, 0.08, 0.95, BONE, { rx: 2.3, seg: 5, metal: 0.4 });
+    b.cyl(0.035, 0.045, 0.62, 0.34, 0.36, -0.66, Y, { seg: 8 }).box(0.05, 0.05, 0.5, 0.2, 0.94, -0.52, Y, { ry: -0.75, b: 0.012 }).cyl(0.008, 0.008, 0.16, 0.05, 0.8, -0.36, s.gun, { seg: 4 }).torus(0.04, 0.012, 0.05, 0.77, -0.36, CHROME, { upright: true, metal: 0.9, seg: 10 }).sphere(0.045, 0.34, 1.01, -0.66, 0xff9a2a, { glow: 1.2, seg: 8, seg2: 6 });
+    trick(b, s, 0.3, 0.42, 0.4);
+    return { body: b.build({ ground: 0.15 }), crew: c.build({ ground: 0.05 }), ...load(0.44, -0.47), pivot: [0, 0, 0], muzzle: [0, 0.3, 0.9], exhaust: [0.16, 0.26, -0.3], ruts: [-0.85, 0.85] };
+  },
+
   dirtbike(s) {
     const b = new GeoKit(), c = new GeoKit(), t = new GeoKit(), g = new GeoKit();
     chopper(b, s, { base: 0.42, r: 0.2, w: 0.1 }); trick(b, s, 0.12, 0.42, 0.6); rider(c, s, 0, 0.45, -0.14);

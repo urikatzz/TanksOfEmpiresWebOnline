@@ -20,12 +20,13 @@ const NICE = { timber: 'timber', steel: 'steel', oil: 'oil' };
 /** Everything in HTML around the battlefield. Reads the world, never changes it directly. */
 export class Hud {
   constructor(game) {
+    const own = (t) => game.player.race.inOwnWords(t);
     this.game = game; this.timer = 0; this.sig = ''; this.rates = []; this.actions = [];
     $('stock').innerHTML = RESOURCES.map((r) => `<div id="res-${r}" title="${r[0].toUpperCase() + r.slice(1)}">${icon(r)}<b></b><small></small></div>`).join('') + `<div id="res-pop" title="Tanks and tank limit">${icon('pop')}<b></b><small></small></div>`;
     $('agebox').innerHTML = '<b></b><small></small><i hidden><span></span></i>';
     $('tools').innerHTML = `<time>0:00</time><button class="txt" id="t-speed" aria-label="Game speed" title="Game speed (+ and -)">1×</button><button id="t-pause" aria-label="Pause" title="Pause (P)">${icon('pause')}</button><button id="t-mute" aria-label="Sound" title="Sound (M)">${icon(game.sound.muted ? 'mute' : 'sound')}</button><button class="txt" id="t-menu">Menu</button>`;
     $('mapbox').querySelectorAll('button').forEach((b) => b.remove());
-    $('mapbox').insertAdjacentHTML('beforeend', `<button id="m-idle" title="Next idle Dozer (.)" aria-label="Next idle Dozer">${icon('idle')}<em hidden></em></button><button id="m-army" title="Select all tanks (U)" aria-label="Select all tanks">${icon('army')}</button><button id="m-home" title="Go to HQ (H)" aria-label="Go to HQ">${icon('home')}</button><button id="m-alert" title="Go to last alert (Space)" aria-label="Go to last alert">${icon('bell')}</button>`);
+    $('mapbox').insertAdjacentHTML('beforeend', `<button id="m-idle" title="${own('Next idle Dozer')} (.)" aria-label="${own('Next idle Dozer')}">${icon('idle')}<em hidden></em></button><button id="m-army" title="Select all tanks (U)" aria-label="Select all tanks">${icon('army')}</button><button id="m-home" title="Go to HQ (H)" aria-label="Go to HQ">${icon('home')}</button><button id="m-alert" title="Go to last alert (Space)" aria-label="Go to last alert">${icon('bell')}</button>`);
     const on = (id, f) => { $(id).onclick = () => { game.sound.ui('click'); f(); $(id).blur(); }; };
     on('t-speed', () => game.setSpeed(0)); on('t-pause', () => game.togglePause()); on('t-mute', () => game.toggleMute()); on('t-menu', () => game.pauseMenu()); on('m-idle', () => game.nextIdle()); on('m-army', () => game.selectArmy()); on('m-home', () => game.goHome()); on('m-alert', () => game.goAlert()); $('box-select').innerHTML = icon('box'); on('box-select', () => game.input.toggleBoxing());
     const grid = $('grid'), info = $('info'), btn = (e) => e.target.closest('button');
@@ -49,7 +50,7 @@ export class Hud {
   toast(text, bad = false) { const box = $('toasts'); if ([...box.children].some((p) => p.textContent === text)) return; const p = document.createElement('p'); p.textContent = text; if (bad) p.className = 'bad'; box.append(p); while (box.children.length > 4) box.firstChild.remove(); setTimeout(() => p.remove(), 2600); }
   waiting(text) { const w = $('waiting'); w.hidden = !text; w.textContent = text ?? ''; }
   banner(title, sub = '') { const b = $('banner'); b.innerHTML = '<b></b><span></span>'; b.children[0].textContent = title; b.children[1].textContent = sub; b.className = 'show'; clearTimeout(this.bt); this.bt = setTimeout(() => { b.className = ''; }, 3800); }
-  pic(kind, type, p = this.game.player) { return this.game.portraits.get(kind, type, p.color, p.age); }
+  pic(kind, type, p = this.game.player) { return this.game.portraits.get(kind, type, p.color, p.age, p.race.id); }
 
   update(dt) {
     if ((this.timer -= dt) > 0) return; this.timer = 0.12; const { game } = this, { world, me } = game, p = game.player;
@@ -99,7 +100,7 @@ export class Hud {
       const names = {}; for (const u of sel) names[u.def.name] = (names[u.def.name] ?? 0) + 1;
       box.innerHTML = `<h2>${sel.length} selected</h2><p>${Object.entries(names).map(([n, k]) => `${k} ${n}`).join(', ')}</p><div class="many">${sel.slice(0, 27).map((u) => `<button data-u="${u.id}" aria-label="${u.def.name}"><img alt="" src="${this.pic(u.kind, u.type, u.player)}"><i style="width:${(u.hp / u.maxHp) * 100}%"></i></button>`).join('')}</div>`; return;
     }
-    if (e.kind === 'node') { const d = NODES[e.type]; box.innerHTML = `<h2>${d.name}</h2><p>${e.type === 'vent' ? `Never runs dry. Select a Dozer${THEN_CLICK} to build an Oil Derrick.` : `Holds ${NICE[d.resource]}. Select Dozers${THEN_CLICK} to harvest.`}</p>${e.type === 'vent' ? '' : `<div class="facts"><span>Remaining <b>${Math.ceil(e.amount)}</b></span></div>`}`; return; }
+    if (e.kind === 'node') { const d = NODES[e.type]; box.innerHTML = `<h2>${d.name}</h2><p>${e.type === 'vent' ? this.game.player.race.inOwnWords(`Never runs dry. Select a Dozer${THEN_CLICK} to build an Oil Derrick.`) : this.game.player.race.inOwnWords(`Holds ${NICE[d.resource]}. Select Dozers${THEN_CLICK} to harvest.`)}</p>${e.type === 'vent' ? '' : `<div class="facts"><span>Remaining <b>${Math.ceil(e.amount)}</b></span></div>`}`; return; }
     const f = e.hp / e.maxHp, own = e.owner === game.me, facts = []; const fact = (k, v) => facts.push(`<span>${k} <b>${v}</b></span>`);
     if (e.weapon) { fact('Damage', Math.round(e.weapon.def.damage * (e.weapon.def.barrels ?? 1) * e.damageScale)); fact('Range', e.range.toFixed(1)); fact('Hits', targets(e.weapon.def)); }
     if (e.kind === 'unit') { fact('Speed', e.speed.toFixed(1)); if (e.weapon) { fact('Armour', { light: 'Light', medium: 'Medium', heavy: 'Heavy', air: 'Aircraft' }[e.def.armor]); fact('Kills', e.kills); } if (e.def.worker && own) { fact('Doing', { gather: e.order?.phase === 'return' ? 'Hauling' : 'Harvesting', service: e.order?.building ? 'Building' : 'Repairing', move: 'Driving' }[e.order?.name] ?? 'Idle'); if (e.cargo.amount >= 1) fact('Carrying', `${Math.floor(e.cargo.amount)} ${e.cargo.resource}`); } }

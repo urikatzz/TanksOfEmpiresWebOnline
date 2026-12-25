@@ -1,48 +1,21 @@
 import { BUILDINGS } from '../../core/config.js';
+import { DEFAULT_RACE } from '../../core/Race.js';
 import { GeoKit } from '../GeoKit.js';
-import { buildingStyle } from '../palette.js';
+import { buildingStyle, campStyle } from '../palette.js';
+import { CAMP } from './camp.js';
+import { chimney, crates, door, part, sandbags, windows } from './masonry.js';
 
 /**
  * Procedural buildings centred on their footprint. Every function receives (kit, style, moving)
  * where `moving` collects animated sub-parts:
  *   { kit, pos, anim: 'spin' | 'sway' | 'pump' | 'aim' | 'bob' | 'gear', speed }
- * `smoke` lists chimney tops. Styles change with the owner's age, so a base visibly modernises.
+ * `smoke` lists chimney tops, `fires` open flames [x, y, z, size]. Styles change with the owner's age, so a base visibly modernises.
+ *
+ * These are the Iron Legion's. The Road Reapers' are in camp.js.
  */
-const part = (moving, anim, pos, speed = 1) => { const kit = new GeoKit(); moving.push({ kit, pos, anim, speed }); return kit; };
-
 function slab(k, S, s) {
   k.box(S - 0.12, 0.9, S - 0.12, 0, -0.78, 0, s.slab, { b: 0.05, ao: 0 });
   k.box(S - 0.5, 0.05, S - 0.5, 0, 0.11, 0, s.age >= 4 ? s.wall2 : 0x6f6a5e, { b: 0.02 });
-}
-/** Rows of lit windows on one or two faces of a block. */
-function windows(k, s, { x = 0, y, z = 0, w, d, n, size = 0.2, h = 0.22, faces = 'fb' }) {
-  for (let i = 0; i < n; i++) {
-    const t = n === 1 ? 0 : (i / (n - 1) - 0.5);
-    if (faces.includes('f')) k.box(size, h, 0.05, x + t * w * 0.74, y, z + d / 2, s.window, { glow: s.lit, b: 0.008 });
-    if (faces.includes('b')) k.box(size, h, 0.05, x + t * w * 0.74, y, z - d / 2, s.window, { glow: s.lit, b: 0.008 });
-    if (faces.includes('r')) k.box(0.05, h, size, x + w / 2, y, z + t * d * 0.74, s.window, { glow: s.lit, b: 0.008 });
-    if (faces.includes('l')) k.box(0.05, h, size, x - w / 2, y, z + t * d * 0.74, s.window, { glow: s.lit, b: 0.008 });
-  }
-}
-/** A roller door with hazard chevrons, framed in team colour. */
-function door(k, s, x, z, w, h, y = 0.12) {
-  k.box(w + 0.22, h + 0.14, 0.12, x, y, z, s.team).box(w, h, 0.14, x, y, z + 0.02, s.dark);
-  for (let i = 0; i < 5; i++) k.box(w - 0.06, 0.03, 0.03, x, y + 0.1 + i * (h - 0.14) / 5, z + 0.095, 0x55534c, { metal: 0.6, b: 0.005 });
-  for (let i = 0; i < 7; i++) k.box(w / 7 - 0.02, 0.1, 0.05, x - w / 2 + (i + 0.5) * w / 7, y + h - 0.1, z + 0.08, i % 2 ? 0xe0ac25 : s.dark, { b: 0.004 });
-}
-function chimney(k, s, x, z, y, h, r = 0.2) {
-  const c = s.age === 1 ? 0x8a4d36 : s.wall2;
-  k.cyl(r * 0.78, r, h, x, y, z, c, { seg: 12 }).torus(r * 0.82, 0.04, x, y + h, z, s.trim).torus(r * 0.92, 0.03, x, y + h * 0.45, z, s.team);
-  return [x, y + h + 0.1, z];
-}
-function sandbags(k, x, z, n, ry = 0) {
-  for (let row = 0; row < 2; row++) for (let i = 0; i < n - row; i++) {
-    const t = (i - (n - row - 1) / 2) * 0.27;
-    k.box(0.28, 0.13, 0.17, x + Math.cos(ry) * t, 0.1 + row * 0.12, z - Math.sin(ry) * t, i % 2 ? 0xa8976b : 0x9b8a60, { ry, b: 0.05 });
-  }
-}
-function crates(k, x, z, s) {
-  k.box(0.36, 0.34, 0.36, x, 0.12, z, 0x8f6b3e, { ry: 0.2 }).box(0.38, 0.05, 0.38, x, 0.26, z, 0x5b452b, { ry: 0.2, b: 0.01 }).box(0.28, 0.26, 0.28, x + 0.05, 0.46, z, 0x9b7748, { ry: 0.7 }).box(0.32, 0.28, 0.3, x + 0.38, 0.12, z + 0.08, s.team, { ry: -0.15 });
 }
 
 const MAKERS = {
@@ -249,10 +222,13 @@ const MAKERS = {
 };
 
 const cache = new Map();
-export function buildingModel(type, color, age) {
-  const key = `${type}/${color}/${age}`;
+/** How each race builds. A type that a race has no model for looks like the Legion's. */
+const RACE_LOOKS = { legion: [MAKERS, buildingStyle], reapers: [CAMP, campStyle] };
+
+export function buildingModel(type, color, age, race = DEFAULT_RACE) {
+  const key = `${type}/${color}/${age}/${race}`, [makers, style] = RACE_LOOKS[race]?.[0][type] ? RACE_LOOKS[race] : RACE_LOOKS[DEFAULT_RACE];
   if (cache.has(key)) return cache.get(key);
-  const k = new GeoKit(), mv = [], extra = MAKERS[type](k, buildingStyle(color, age), mv) ?? {};
+  const k = new GeoKit(), mv = [], extra = makers[type](k, style(color, age), mv) ?? {};
   const model = { body: k.build({ ground: 0.55 }), moving: mv.map(({ kit, ...m }) => ({ ...m, geo: kit.build({ ground: 0.01 }) })), smoke: extra.smoke ?? [], fires: extra.fires ?? [] };
   model.height = model.body.boundingBox.max.y;
   cache.set(key, model);
