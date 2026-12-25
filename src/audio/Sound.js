@@ -27,8 +27,8 @@ export class Sound {
     this.music = new Soundtrack(new March(this, 2), Score.load(c, this.field), theme, field, this.place); // the delay lets a quick download skip the march
     document.addEventListener('visibilitychange', () => theme.hush(document.hidden));
   }
-  /** Where the player is, 'menu' or 'battle': each has its own music. */
-  enter(place) { if (place === this.place) return; this.place = place; this.music?.enter(place); }
+  /** Where the player is, 'menu' or 'battle': each has its own music. A battle straight after another starts its music over. */
+  enter(place) { if (place === this.place && place === 'menu') return; this.place = place; this.music?.enter(place); }
   setMuted(m) { this.muted = m; if (this.ctx) this.master.gain.linearRampToValueAtTime(m ? 0 : 0.6, this.ctx.currentTime + 0.1); }
 
   /** `kind` is 'effects' or 'music', `v` runs from 0 to 1. */

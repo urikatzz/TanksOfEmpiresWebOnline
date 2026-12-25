@@ -1,18 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { Opening } from '../src/audio/Opening.js';
 import { Score } from '../src/audio/Score.js';
 import { Soundtrack } from '../src/audio/Soundtrack.js';
 import { Theme } from '../src/audio/Theme.js';
 
+const param = () => ({ value: 0, setTargetAtTime(v) { this.value = v; }, setValueAtTime(v) { this.value = v; }, linearRampToValueAtTime(v, at) { this.ramp = [v, at]; }, exponentialRampToValueAtTime(v, at) { this.ramp = [v, at]; } });
 /** Just enough of an AudioContext: gains remember the level they were last sent to. */
 const context = () => ({
-  currentTime: 0, sources: [],
-  createGain: () => ({ gain: { value: 0, setTargetAtTime(v) { this.value = v; } }, connect: (n) => n }),
+  currentTime: 0, sources: [], filters: [],
+  createGain: () => ({ gain: param(), connect: (n) => n }),
+  createBiquadFilter() { const f = { frequency: param(), connect: (n) => n }; this.filters.push(f); return f; },
   createMediaElementSource: () => ({ connect: (n) => n }),
-  createBufferSource() { const s = { connect: (n) => n, start() { this.started = true; } }; this.sources.push(s); return s; },
+  createBufferSource() { const s = { connect: (n) => n, start() { this.started = true; }, stop(at) { this.ends = at; } }; this.sources.push(s); return s; },
   decodeAudioData: async (data) => data
 });
-const player = () => ({ heard: [], stopped: false, update(h) { this.heard.push(h); }, stop() { this.stopped = true; } });
+const player = () => ({ heard: [], begun: 0, stopped: false, begin() { this.begun++; }, update(h) { this.heard.push(h); }, stop() { this.stopped = true; } });
 const silent = { play() {}, stop() {} };
 const listen = async (march, score, run, theme = silent, field = () => {}, place = 'battle') => { const s = new Soundtrack(march, score, theme, field, place); try { await s.ready; run(s); } finally { clearInterval(s.timer); } };
 
@@ -25,6 +28,23 @@ test('both recordings loop, and only the calm one is heard at first', async () =
 test('battle music needs a real fight to start, and lasts until it has died down', async () => {
   const s = await Score.load(context(), {}, async (name) => name), fighting = (heat) => { s.update(heat); return s.battle.gain.value > 0 && s.calm.gain.value === 0; };
   assert.deepEqual([0.2, 0.5, 0.2, 0.05, 0.2].map(fighting), [false, true, true, false, false]);
+});
+
+test('a match opens quiet and muffled, and reaches full strength later', () => {
+  const c = context(); c.currentTime = 10; const { input, level } = new Opening(c, {});
+  assert.ok(level.gain.value < 0.5); assert.equal(level.gain.ramp[0], 1); assert.ok(level.gain.ramp[1] > 40);
+  assert.ok(input.frequency.value < 2000); assert.ok(input.frequency.ramp[0] > 15000); assert.equal(input.frequency.ramp[1], level.gain.ramp[1]);
+});
+
+test('a new match starts the calm music over, even in the middle of a fight', async () => {
+  const c = context(), s = await Score.load(c, {}, async (name) => name), old = s.calm; s.update(1); s.begin();
+  assert.deepEqual(c.sources.map((x) => x.buffer), ['calm', 'battle', 'calm']); assert.ok(c.sources[0].ends > 0); assert.equal(c.filters.length, 2);
+  assert.notEqual(s.calm, old); assert.deepEqual([old.gain.value, s.battle.gain.value], [0, 0]); assert.ok(s.calm.gain.value > 0);
+});
+
+test('a rematch starts the music over, coming back to the menu does not', async () => {
+  const score = player();
+  await listen(player(), Promise.resolve(score), (s) => { s.enter('battle'); s.stoke(); s.enter('battle'); assert.equal(s.heat, 0); s.enter('menu'); assert.equal(score.begun, 2); }, silent, () => {}, 'menu');
 });
 
 test('the recording takes over from the march', async () => {
