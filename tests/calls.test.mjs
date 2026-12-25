@@ -82,8 +82,13 @@ test('equal worlds stay equal through a strike and a jump', () => {
   assert.deepEqual(play(), play()); const w = make(), b = raise(w, 0, 'bomber'), sum = checksum(w); b.charge = 9; assert.notEqual(checksum(w), sum);
 });
 
-test('jumpers walk: no sheep under their boots, no help from Welded Cages', () => {
-  const w = make(), f = field(w), u = w.addUnit('trooper', 1, f.x, f.z); assert.ok(UNITS.trooper.foot); w.players[1].mods.cage = 0.2; assert.equal(u.exposure, 1 - w.players[1].mods.armor);
+test('jumpers land on their bikes and fight like the rest of the gang', () => {
+  const w = make(), f = field(w), b = raise(w, 1, 'jumptower'); explore(w); w.players[1].popCap = 50; w.calls.launch(b, f.x, f.z); run(w, 9);
+  const squad = w.units.filter((u) => u.type === 'trooper'); assert.equal(squad.length, 8); assert.ok(UNITS.trooper.momentum && UNITS.trooper.speed > UNITS.battle.speed);
+  w.players[1].mods.nitro = 1; assert.ok(squad.every((u) => w.commands.hasNitro(u)), 'nitro is for every bike');
+  const foe = dummy(w, 'heavy', f.x, f.z, 0), u = squad[0], calm = u.damageScale, open = u.exposure; w.commands.attack(squad, foe); let pace = 0, n = 0, hard = 0, safe = 1;
+  run(w, 3); for (let i = 0; i < 200; i++) { w.step(); for (const q of squad) { pace += q.pace; n++; } hard = Math.max(hard, u.damageScale); safe = Math.min(safe, u.exposure); }
+  assert.ok(pace / n > 0.4, `they keep riding: ${(pace / n).toFixed(2)}`); assert.ok(hard > calm && safe < open); assert.ok(foe.hp < foe.maxHp);
 });
 
 test('bots put up their call building and use it on something worthwhile', () => {

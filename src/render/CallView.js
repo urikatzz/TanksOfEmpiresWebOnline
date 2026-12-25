@@ -19,11 +19,11 @@ class FlightView {
       const g = new THREE.Group(), props = this.model.props.map((at) => { const m = mesh(this.model.prop); m.position.set(...at); return m; }); g.add(mesh(this.model.body), ...props); g.rotation.order = 'YXZ'; this.group.add(g);
       return { g, props, plane: flight.planes[i], lane: flight.planes[i].lane, wobble: Math.random() * 9 };
     });
-    this.things = drops.map((d) => { const g = new THREE.Group(); g.rotation.order = 'YXZ'; g.visible = false; if (def.unit) { const man = tankModel(def.unit, p.color, p.age), chute = mesh(chuteModel(p.color)); g.add(...soldier(man, mesh), chute); g.chute = chute; } else g.add(mesh(bombModel())); this.group.add(g); return { g, d, out: false }; });
+    this.things = drops.map((d) => { const g = new THREE.Group(); g.rotation.order = 'YXZ'; g.visible = false; if (def.unit) { const bike = tankModel(def.unit, p.color, p.age), chute = mesh(chuteModel(p.color)); g.add(...rider(bike, mesh), chute); g.chute = chute; } else g.add(mesh(bombModel())); this.group.add(g); return { g, d, out: false }; });
   }
 }
-/** A soldier hanging in the harness, legs a little apart. */
-const soldier = (m, mesh) => [mesh(m.body), ...m.hips.map((at, i) => { const l = mesh(m.leg); l.position.set(...at); l.rotation.x = i ? -0.35 : 0.2; return l; }), ...[m.turret, m.barrel].map((g) => { const t = mesh(g); t.position.set(...m.pivot); return t; })];
+/** A rider in the saddle, hanging from the canopy together with the bike. */
+const rider = (m, mesh) => [mesh(m.body), mesh(m.crew), ...[m.turret, m.barrel].map((g) => { const t = mesh(g); t.position.set(...m.pivot); return t; })];
 
 /** Draws what CallSystem has in the air: planes, falling bombs, parachutes, the marked ground, and the fires left behind. */
 export class CallView {

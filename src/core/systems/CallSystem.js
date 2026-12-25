@@ -10,7 +10,7 @@ const LANDING = 12;
 /**
  * Planes called in from off the map. A building with a `call` fills up over time; once full, it can
  * send its planes to a spot. They fly in from the building's side in a straight line and let go of
- * one thing after another: bombs that go off, or soldiers who become units when they touch the ground.
+ * one thing after another: bombs that go off, or riders on their bikes who become units when they touch the ground.
  * What falls where is settled at the moment of the call. A plane that is shot down takes with it
  * whatever it has not let go of yet.
  */
@@ -45,9 +45,9 @@ export class CallSystem {
     if (b.charge >= charge) this.world.events.emit('charged', { building: b });
   }
 
-  /** How many soldiers the player's tank limit still has room for. */
+  /** How many riders the player's tank limit still has room for. */
   room(player, call) { return Math.min(call.planes * call.each, Math.max(0, player.popCap - player.pop)); }
-  /** Soldiers in the air already count towards the limit, or it could be passed while they fall. */
+  /** Riders in the air already count towards the limit, or it could be passed while they fall. */
   airborne(player) { return this.flights.reduce((n, f) => n + (f.player === player && f.def.unit ? f.drops.length - f.next : 0), 0); }
 
   launch(b, x, z) {

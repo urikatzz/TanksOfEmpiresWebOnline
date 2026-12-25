@@ -78,7 +78,7 @@ export class BattleView {
     ev.on('destroyed', ({ entity: e }) => {
       if (e.kind === 'plane') { this.calls.crash(e); return; }
       if (e.kind === 'building') { this.buildings.collapse(e); if (this.visibleAt(e.x, e.z) || e.owner === this.viewer) { fx.explosion(e.x, e.z, e.size * 0.62, 1); this.rattle(e.x, e.z, 0.7); } return; }
-      this.units.wreck(e); if (e.def.foot) { if (this.visibleAt(e.x, e.z)) for (let i = 0; i < 5; i++) fx.dust(e.x, e.z, 0.4, 0.45); return; }
+      this.units.wreck(e);
       if (this.visibleAt(e.x, e.z)) { if (e.def.fly) fx.airburst(...this.centre(e), 0.4 + e.radius * 0.8); else fx.explosion(e.x, e.z, 0.5 + e.radius); this.rattle(e.x, e.z, 0.16 + e.radius * 0.25); }
     });
     ev.on('built', ({ building: b }) => { if (this.sees(b)) { fx.celebrate(b.x, b.z, b.size * 0.6, [3, 2.4, 1], 26); for (let i = 0; i < 10; i++) fx.dust(b.x + (Math.random() - 0.5) * b.size, b.z + (Math.random() - 0.5) * b.size, 0.8, 0.35); } });

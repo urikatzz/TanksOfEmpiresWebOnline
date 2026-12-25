@@ -165,11 +165,11 @@ export const UNITS = {
     speed: 2.2, turn: 1.6, radius: 1.0, sight: 9.5, age: 4, from: 'lab', turreted: true, mends: { radius: 5.5, hps: 6 },
     weapon: shell({ damage: 50, reload: 1.7, range: 7, splash: 0.8, barrels: 2, bonus: { light: 1, medium: 1, heavy: 1.05, structure: 0.8 } }),
   },
-  /** On foot: leaves no tracks and runs over no sheep. Only ever arrives by parachute, see CALLS. */
+  /** Jumps together with the bike. Only ever arrives by parachute, see CALLS. */
   trooper: {
-    name: 'Paratrooper', role: 'Jumps in anywhere with a rocket launcher. Dangerous to tanks, but slow and easy to kill',
+    name: 'Paratrooper', role: 'Parachutes in on a motorbike with a rocket launcher. Fast and dangerous to tanks, but easy to kill',
     cost: { timber: 0, steel: 40, oil: 10 }, time: 0, pop: 1, hp: 110, armor: 'light',
-    speed: 1.9, turn: 7, radius: 0.26, sight: 8, age: 3, from: 'jumptower', turreted: true, foot: true,
+    speed: 4.4, turn: 5, radius: 0.4, sight: 8, age: 3, from: 'jumptower', turreted: true, tactic: 'circle', momentum: { damage: 0.25, dodge: 0.2 },
     weapon: shell({ damage: 22, reload: 1.9, range: 5.8, speed: 20, bonus: { light: 0.8, medium: 1.1, heavy: 1.35, structure: 0.8 } }),
   },
 };
@@ -208,12 +208,12 @@ export const BUILDINGS = {
   lab: { name: 'Titan Forge', role: 'Builds Tesla Tanks and Titans', size: 4, hp: 2800, cost: { timber: 280, steel: 450, oil: 200 }, time: 42, age: 4, sight: 8, trains: ['tesla', 'titan'] },
   wonder: { name: 'The Colossus', role: `Hold it for ${WONDER_SECONDS / 60} minutes to win the war`, size: 5, hp: 6500, cost: { timber: 1200, steel: 1500, oil: 1000 }, time: 120, age: 4, sight: 10 },
   bomber: { name: 'Bomber Command', role: 'Calls in three heavy bombers that flatten a strip of ground. Refills after every strike', size: 4, hp: 1800, cost: { timber: 220, steel: 280, oil: 180 }, time: 38, age: 3, sight: 8, call: 'airstrike', limit: 1 },
-  jumptower: { name: 'Jump Tower', role: 'Drops eight Paratroopers anywhere you have been. Refills after every jump', size: 3, hp: 1500, cost: { timber: 220, steel: 220, oil: 140 }, time: 34, age: 3, sight: 10, call: 'paradrop', limit: 1 },
+  jumptower: { name: 'Jump Tower', role: 'Drops eight Paratroopers on motorbikes anywhere you have been. Refills after every jump', size: 3, hp: 1500, cost: { timber: 220, steel: 220, oil: 140 }, time: 34, age: 3, sight: 10, call: 'paradrop', limit: 1 },
 };
 
 /**
  * What a building with a `call` can send for, once it has filled up for `charge` seconds. Each of the `planes`
- * lets go of `each` bombs (`weapon`) or soldiers (`unit`) along `length` tiles. `delay` is how long the first
+ * lets go of `each` bombs (`weapon`) or riders (`unit`) along `length` tiles. `delay` is how long the first
  * plane needs to get there, `fall` how long things are in the air, `gap` the room between planes and `lag` how
  * far the outer ones trail, in seconds. `carry` is how many tiles things still travel forward while they fall.
  * `hp` is what one plane can take, `sight` what the crews see around the target, and `cost` is paid per call.
@@ -226,7 +226,7 @@ export const CALLS = {
     weapon: { kind: 'bomb', damage: 95, splash: 2.3, bonus: { light: 1, medium: 1, heavy: 0.85, structure: 1.35 } },
   },
   paradrop: {
-    name: 'Paradrop', text: 'Eight Paratroopers jump over any ground you have explored. They count towards the tank limit. If the plane is shot down, whoever is still on board is lost.', icon: 'chute', aim: 'where they should land',
+    name: 'Paradrop', text: 'Eight Paratroopers jump with their motorbikes over any ground you have explored. They count towards the tank limit. If the plane is shot down, whoever is still on board is lost.', icon: 'chute', aim: 'where they should land',
     cost: { timber: 0, steel: 120, oil: 40 }, plane: 'Transport', hp: 240, carry: 4.5,
     charge: 120, delay: 4, speed: 10, planes: 1, each: 8, length: 9, gap: 0, lag: 0, fall: 3.6, scatter: 2.4, sight: 9, unit: 'trooper',
   },

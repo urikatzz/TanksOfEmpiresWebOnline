@@ -120,17 +120,18 @@ export const BIKES = {
     return { body: b.build({ ground: 0.18 }), crew: c.build({ ground: 0.05 }), turret: t.build({ ground: 0.01 }), barrel: g.build({ ground: 0.01 }), pivot: [0, 0.47, -0.42], muzzle: [0, 0.4, 0.36], barrelGap: 0.12, exhaust: [0.16, 0.32, -0.84], ruts: [-0.7, 0.7] };
   },
 
-  /** A gang member on foot. The legs are drawn apart so that they can walk; the rest turns with the rocket launcher. */
+  /** The paratrooper: a light bike that jumps with its rider, a rocket launcher on a post behind the saddle. */
   trooper(s) {
-    const b = new GeoKit(), l = new GeoKit(), t = new GeoKit(), g = new GeoKit();
-    b.box(0.21, 0.13, 0.15, 0, 0.38, 0, DENIM, { b: 0.03 }).box(0.23, 0.04, 0.17, 0, 0.48, 0, LEATHER, { b: 0.01 });
-    l.box(0.09, 0.2, 0.1, 0, -0.21, 0, DENIM, { b: 0.02 }).box(0.08, 0.17, 0.09, 0, -0.36, -0.01, DENIM, { b: 0.02 }).box(0.09, 0.09, 0.17, 0, -0.42, 0.03, 0x1b1816, { b: 0.02 });
-    // Leather jacket with the gang's colours on the back, a pack, spiked shoulders.
-    t.box(0.27, 0.3, 0.17, 0, 0, 0, LEATHER, { tx: 1.12, b: 0.05 }).box(0.2, 0.24, 0.1, 0, 0.03, -0.13, s.team, { b: 0.03 }).cyl(0.035, 0.04, 0.06, 0, 0.29, 0, SKIN, { seg: 7 }).sphere(0.1, 0, 0.41, 0.005, s.team, { seg: 12, seg2: 9, metal: 0.3 }).box(0.14, 0.05, 0.06, 0, 0.39, 0.07, s.glass, { metal: 0.8 }).box(0.03, 0.05, 0.18, 0, 0.48, -0.01, BONE, { b: 0.01 });
-    for (const d of [-1, 1]) t.sphere(0.065, d * 0.17, 0.26, 0, s.metal, { seg: 8, seg2: 6, metal: 0.6 }).cyl(0.002, 0.022, 0.09, d * 0.2, 0.29, 0, BONE, { rz: -d * 0.8, seg: 5, metal: 0.4 });
-    t.rod([0.17, 0.24, 0], [0.18, 0.14, 0.16], 0.036, LEATHER).rod([-0.17, 0.24, 0], [-0.02, 0.17, 0.25], 0.036, LEATHER).rod([0.18, 0.14, 0.16], [0.15, 0.26, 0.24], 0.032, SKIN).rod([-0.02, 0.17, 0.25], [0.11, 0.27, 0.33], 0.032, SKIN);
-    g.cyl(0.045, 0.045, 0.72, 0.16, 0.34, 0.08, s.gun, { axis: 'z', seg: 10, metal: 0.4 }).cyl(0.045, 0.07, 0.1, 0.16, 0.34, -0.31, s.gun, { axis: 'z', seg: 10, metal: 0.4 }).cyl(0.052, 0.052, 0.05, 0.16, 0.34, 0.3, s.team, { axis: 'z', seg: 10 }).cyl(0.002, 0.05, 0.14, 0.16, 0.27, 0.5, HAZARD, { rx: Math.PI / 2, seg: 8 });
-    return { body: b.build({ ground: 0.05 }), leg: l.build({ ground: 0.001 }), hips: [[-0.065, 0.42, 0], [0.065, 0.42, 0]], turret: t.build({ ground: 0.01 }), barrel: g.build({ ground: 0.01 }), pivot: [0, 0.5, 0], muzzle: [0.16, 0.34, 0.6] };
+    const b = new GeoKit(), c = new GeoKit(), t = new GeoKit(), g = new GeoKit();
+    chopper(b, s, { base: 0.44, r: 0.21, w: 0.12 }); trick(b, s, 0.13, 0.42, 0.6); rider(c, s, 0, 0.45, -0.08);
+    // The packed reserve on the rider's back, and the rings the canopy hangs from.
+    c.box(0.2, 0.22, 0.1, 0, 0.55, -0.16, BONE, { rx: 0.45, b: 0.03 }).box(0.21, 0.05, 0.11, 0, 0.63, -0.14, s.team, { rx: 0.45, b: 0.01 });
+    for (const z of [-0.6, 0.36]) b.torus(0.035, 0.01, 0, 0.47, z, CHROME, { upright: true, metal: 0.9, seg: 10 });
+    // Spare rockets in a rack on either side of the back wheel.
+    for (const d of [-1, 1]) b.box(0.05, 0.1, 0.3, d * 0.14, 0.33, -0.44, s.dark, { b: 0.012 }).cyl(0.032, 0.032, 0.34, d * 0.19, 0.38, -0.44, s.canvas, { axis: 'z', seg: 8 }).cyl(0.002, 0.034, 0.09, d * 0.19, 0.345, -0.23, HAZARD, { rx: Math.PI / 2, seg: 8 });
+    t.cyl(0.03, 0.045, 0.3, 0, 0, 0, s.dark, { seg: 8 }).box(0.2, 0.05, 0.08, 0.07, 0.28, 0, s.metal, { b: 0.012 });
+    g.cyl(0.05, 0.05, 0.78, 0.16, 0.36, 0.08, s.gun, { axis: 'z', seg: 10, metal: 0.4 }).cyl(0.05, 0.075, 0.1, 0.16, 0.36, -0.34, s.gun, { axis: 'z', seg: 10, metal: 0.4 }).cyl(0.057, 0.057, 0.06, 0.16, 0.36, 0.3, s.team, { axis: 'z', seg: 10 }).cyl(0.002, 0.055, 0.15, 0.16, 0.285, 0.53, HAZARD, { rx: Math.PI / 2, seg: 8 });
+    return { body: b.build({ ground: 0.12 }), crew: c.build({ ground: 0.05 }), turret: t.build({ ground: 0.01 }), barrel: g.build({ ground: 0.01 }), pivot: [0, 0.46, -0.4], muzzle: [0.16, 0.36, 0.64], exhaust: [0.1, 0.24, -0.6], ruts: [0] };
   },
 
   warrig(s) {

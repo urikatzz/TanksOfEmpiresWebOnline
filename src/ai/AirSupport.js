@@ -7,10 +7,13 @@ const WORTH = 160, DEFENDED = 9, PREY = 16, COVER = 14;
 const DENT = { unit: 170, building: 450 };
 const SOFT = { yard: 3, derrick: 2, depot: 1 };
 
-/** Uses what the bot can call in from the air, and leads the soldiers who jumped: they are too slow to march with the army. */
+/** Unit types that arrive by parachute. */
+const JUMPERS = new Set(Object.values(CALLS).map((c) => c.unit).filter(Boolean));
+
+/** Uses what the bot can call in from the air, and leads the riders who jumped: they come down behind the lines, far from the army. */
 export class AirSupport {
   constructor(bot) { this.bot = bot; this.raids = new Set(); }
-  has(u) { return !!u.def.foot; }
+  has(u) { return JUMPERS.has(u.type); }
 
   think() {
     const { bot } = this, w = bot.world;

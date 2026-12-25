@@ -68,11 +68,11 @@ function bomb() {
   const k = new GeoKit(); k.lathe([[0, 0.36], [0.07, 0.31], [0.12, 0.18], [0.125, -0.02], [0.08, -0.24], [0.04, -0.32], [0, -0.32]], 0, 0, 0, 0x4b5140, { rx: Math.PI / 2, seg: 12 }).torus(0.122, 0.012, 0, 0, 0.14, 0xe0ac25, { upright: true, seg: 14 });
   for (const r of [0, Math.PI / 2]) k.box(0.32, 0.014, 0.16, 0, -0.007, -0.32, 0x35392d, { rz: r, b: 0.003 }); return k.build({ ground: 0.001 });
 }
-/** Canopy with the side's colour in every other panel, and lines down to the shoulders of whoever hangs in it. */
+/** Canopy with the side's colour in every other panel, and lines down to both ends of the bike that hangs in it. */
 function chute(s) {
-  const k = new GeoKit(), n = 10, r = 1, y = 1.8, curve = [[1, 0], [1.03, 0.12], [0.92, 0.4], [0.64, 0.62], [0.3, 0.74], [0.02, 0.77]].map(([a, b]) => new THREE.Vector2(a * r, b * r)), turn = (Math.PI * 2) / n;
+  const k = new GeoKit(), n = 10, r = 1, y = 2.3, curve = [[1, 0], [1.03, 0.12], [0.92, 0.4], [0.64, 0.62], [0.3, 0.74], [0.02, 0.77]].map(([a, b]) => new THREE.Vector2(a * r, b * r)), turn = (Math.PI * 2) / n;
   for (let i = 0; i < n; i++) k.add(new THREE.LatheGeometry(curve, 2, i * turn, turn), i % 2 ? s.team : BONE, 0, y, 0, { surface: SURFACE.rough });
-  k.fine((f) => { for (let i = 0; i < n; i++) f.rod([0, 0.75, 0], [Math.sin(i * turn) * r, y, Math.cos(i * turn) * r], 0.007, 0xd8d0b8, { seg: 4 }); });
+  k.fine((f) => { for (let i = 0; i < n; i++) f.rod([0, 0.5, Math.cos(i * turn) > 0 ? 0.36 : -0.6], [Math.sin(i * turn) * r, y, Math.cos(i * turn) * r], 0.007, 0xd8d0b8, { seg: 4 }); });
   return k.build({ ground: 0.001 });
 }
 

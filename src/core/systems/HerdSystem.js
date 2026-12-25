@@ -7,7 +7,7 @@ const REACH = 5;
 export class HerdSystem {
   constructor(world) {
     this.world = world; const { herd, events } = world;
-    this.near = (x, z, fn) => world.movement.hash.query(x, z, REACH, (u) => { if (u.alive && !u.def.fly && !u.def.foot) fn(u); });
+    this.near = (x, z, fn) => world.movement.hash.query(x, z, REACH, (u) => { if (u.alive && !u.def.fly) fn(u); });
     this.unseen = (x, z) => !world.players.some((p) => world.vision.isVisible(p.id, x, z));
     events.on('fire', ({ shooter: s }) => herd.bang(s.x, s.z, 0, 3.5));
     events.on('impact', ({ x, z, splash, shooter }) => herd.bang(x, z, splash > 0.6 ? splash * 0.7 : 0, 4, shooter));

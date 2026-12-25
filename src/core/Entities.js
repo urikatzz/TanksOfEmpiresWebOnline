@@ -50,7 +50,7 @@ export class Unit {
   }
   get damageScale() { return this.player.mods.damage * (1 + RANKS.damage * this.rank) * (this.def.momentum ? 1 + (this.def.momentum.damage + this.player.mods.rush) * this.pace : 1); }
   /** Share of a hit that gets through: fast riders are hard to hit squarely. */
-  get exposure() { const { momentum } = this.def, { armor, dodge, cage } = this.player.mods; return (1 - armor) * (1 - (momentum ? (momentum.dodge + dodge) * this.pace : this.def.foot ? 0 : cage)); }
+  get exposure() { const { momentum } = this.def, { armor, dodge, cage } = this.player.mods; return (1 - armor) * (1 - (momentum ? (momentum.dodge + dodge) * this.pace : cage)); }
   /** 0 standing still, 1 at the top speed it would have without a harpoon in it. Nitro does not count for more. */
   get pace() { return clamp(this.mover.speed / this.topSpeed, 0, 1); }
   get range() { return this.weapon ? this.weapon.def.range + this.player.mods.range : 0; }
