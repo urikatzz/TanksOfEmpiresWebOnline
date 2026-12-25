@@ -1,6 +1,9 @@
 import { clamp } from '../core/math.js';
+import { March } from './March.js';
+import { Score } from './Score.js';
+import { Soundtrack } from './Soundtrack.js';
 
-/** Synthesised sound: every shot, blast and fanfare is built from noise and oscillators. */
+/** Synthesised sound: every shot, blast and fanfare is built from noise and oscillators. Only the music may be recorded. */
 export class Sound {
   constructor() { this.ctx = null; this.muted = false; this.last = {}; this.ear = () => ({ gain: 1, pan: 0 }); }
 
@@ -11,7 +14,7 @@ export class Sound {
     const c = this.ctx = new C(); this.master = c.createGain(); this.master.gain.value = this.muted ? 0 : 0.6;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 6; this.master.connect(comp).connect(c.destination);
     const n = c.sampleRate * 2, b = this.noise = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-    this.music = new Music(this);
+    this.music = new Soundtrack(new March(this, 2), Score.load(c, this.master)); // the delay lets a quick download skip the march
   }
   setMuted(m) { this.muted = m; if (this.ctx) this.master.gain.linearRampToValueAtTime(m ? 0 : 0.6, this.ctx.currentTime + 0.1); }
 
@@ -65,33 +68,12 @@ export class Sound {
 
   /** Subscribes to a battle. `sees` filters out what the player should not hear. */
   attach(events, me, view) {
-    events.on('fire', ({ shooter: s, kind }) => { if (view.sees(s)) this.at(kind === 'flame' ? 'flame' : kind === 'tesla' ? 'arc' : ['scout', 'hornet', 'dirtbike', 'sidecar'].includes(s.type) ? 'scout' : ['heavy', 'titan', 'artillery', 'hunter', 'skybreaker', 'warrig'].includes(s.type) ? 'heavy' : 'cannon', s.x, s.z); if (this.music) this.music.heat = Math.min(1, this.music.heat + 0.03); });
+    events.on('fire', ({ shooter: s, kind }) => { if (view.sees(s)) this.at(kind === 'flame' ? 'flame' : kind === 'tesla' ? 'arc' : ['scout', 'hornet', 'dirtbike', 'sidecar'].includes(s.type) ? 'scout' : ['heavy', 'titan', 'artillery', 'hunter', 'skybreaker', 'warrig'].includes(s.type) ? 'heavy' : 'cannon', s.x, s.z); this.music?.stoke(); });
     events.on('impact', ({ x, z, kind }) => { if (view.visibleAt(x, z)) this.at(kind === 'arc' ? 'boom' : 'hit', x, z); });
     events.on('nitro', ({ unit: u }) => { if (view.sees(u)) this.at('nitro', u.x, u.z); });
     events.on('destroyed', ({ entity: e }) => { if (view.visibleAt(e.x, e.z)) this.at('boom', e.x, e.z); });
     const herd = view.herd.events, heard = (name) => ({ sheep: s }) => { if (view.visibleAt(s.x, s.z)) this.at(name, s.x, s.z); };
     herd.on('crushed', heard('squash')); herd.on('blasted', heard('squash')); herd.on('bleat', heard('bleat'));
     events.on('deposit', ({ unit: u, resource }) => { if (u.owner === me) this.at(resource === 'timber' ? 'chop' : 'clank', u.x, u.z); });
-  }
-}
-
-/** A slow generative march: drums, low strings, and a horn when nothing is on fire. */
-class Music {
-  constructor(sound) {
-    this.s = sound; this.heat = 0; this.on = true; this.step = 0; this.bar = 0; const c = sound.ctx; this.bus = c.createGain(); this.bus.gain.value = 0.16; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1900; this.bus.connect(f).connect(sound.master); this.next = c.currentTime + 0.3;
-    this.chords = [[45, 52, 57], [41, 48, 57], [43, 50, 59], [40, 47, 56], [45, 52, 60], [38, 45, 53], [41, 48, 57], [40, 47, 56]]; this.tunes = [[69, 0, 0, 72, 71, 0, 69, 0], [0, 0, 76, 0, 74, 72, 71, 0], [72, 0, 0, 0, 69, 0, 64, 0], [0, 0, 0, 0, 0, 0, 0, 0]]; this.tune = this.tunes[0];
-    this.timer = setInterval(() => this.pump(), 120);
-  }
-  pump() {
-    const c = this.s.ctx; if (c.state !== 'running' || !this.on || this.s.muted) { this.next = c.currentTime + 0.2; return; } if (this.next < c.currentTime - 1) this.next = c.currentTime;
-    this.heat *= 0.985; while (this.next < c.currentTime + 0.35) { this.play(this.next - c.currentTime); this.next += 60 / (76 + this.heat * 26) / 2; }
-  }
-  play(t) {
-    const s = this.s, b = this.bus, i = this.step % 8, hz = (m) => 440 * 2 ** ((m - 69) / 12), ch = this.chords[this.bar % this.chords.length]; t = Math.max(0, t);
-    if (i === 0) { for (const m of ch) for (const d of [-0.05, 0.05]) s.tone(b, { t, dur: 3.4, from: hz(m + d), vol: 0.13, type: 'sawtooth', attack: 0.5 }); this.tune = this.bar % 4 === 3 ? this.tunes[3] : this.tunes[(Math.random() * 3) | 0]; }
-    if (i === 0 || i === 4 || (this.heat > 0.3 && i % 2 === 0) || (i === 7 && this.bar % 2)) s.tone(b, { t, dur: 0.4, from: 92, to: 46, vol: i === 0 ? 0.9 : 0.55 });
-    if (i % 2 === 1 || this.heat > 0.5) s.hiss(b, { t, dur: 0.07, from: 2800, to: 1200, type: 'bandpass', vol: 0.16 + this.heat * 0.25 });
-    if (this.heat > 0.35) s.tone(b, { t, dur: 0.16, from: hz(ch[0] - 12 + (i % 4 === 3 ? 3 : 0)), vol: 0.35, type: 'sawtooth' }); else if (this.tune[i] && this.bar % 8 > 1) s.tone(b, { t, dur: 0.85, from: hz(this.tune[i] - 12), vol: 0.2, type: 'triangle', attack: 0.06 });
-    this.step++; if (this.step % 8 === 0) this.bar++;
   }
 }

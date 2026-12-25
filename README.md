@@ -89,7 +89,7 @@ src/ai/      the bot: economy, base planning, army
 src/render/  Three.js views that read the world and never change it
 src/net/     online play: lobby, direct connection, lockstep
 src/ui/      HUD, minimap, menus, and their styles in css/
-src/audio/   synthesized sound and music
+src/audio/   synthesized sound, and the music
 src/app/     wiring: game loop, input, selection
 ```
 
@@ -106,6 +106,7 @@ src/app/     wiring: game loop, input, selection
 - **One HUD, two layouts.** `Hud` runs the top bar and messages and hands the rest to `CommandCard`, `InfoPanel` and `QuickBar`. The markup is the same everywhere; `ui/css/hud.css` turns it into a console with a fixed 5 by 3 grid on PCs, and into a swipeable row of labelled buttons on phones, upright or sideways.
 - Panels are redrawn about eight times a second through `patch` in `ui/dom.js`, which changes only what differs. Replacing a button while it is being pressed would lose the click.
 - The metal frames are small SVGs in `assets/ui/`, stretched with `border-image`.
+- **Music follows the fighting.** `Soundtrack` tracks how many shots are being fired. `Score` crossfades two loops by it, `assets/music/calm.mp3` and `battle.mp3`. While they load, or if either is missing, `March` generates music in code instead. A new recording also needs its exact length in `LOOPS` and must repeat its first half second at the end.
 - Graphics quality drops automatically when the frame rate does.
 - One pixel whose colour is not a number turns the whole screen black, because bloom spreads it. Phones produce them now and then, so `SmoothScenePass` replaces such pixels before bloom sees them. In shaders, never `normalize` something that may be zero.
 - In big fights the graphics card is the limit, not the simulation. Tanks and effects outside the picture are not drawn, smoke reads its noise from a small texture, and only the scene itself is multisampled (`render/passes.js`), never the full-screen steps after it.
@@ -126,7 +127,7 @@ GitHub Pages serves the `main` branch as it is, so a push to `main` updates the 
 
 ## License
 
-[MIT](LICENSE). Three.js, in `vendor/`, is also MIT and keeps its own notice in `vendor/THREE-LICENSE`. Textures and skies in `assets/` are CC0, see `assets/CREDITS.md`.
+[MIT](LICENSE). Three.js, in `vendor/`, is also MIT and keeps its own notice in `vendor/THREE-LICENSE`. Textures and skies in `assets/` are CC0. The music in `assets/music/` is **not** covered by the MIT license and is for non-commercial use only. See `assets/CREDITS.md`.
 
 ## Gameplay
 
