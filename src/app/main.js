@@ -48,7 +48,7 @@ function boot() {
   addEventListener('hashchange', invited);
 
   let last = performance.now();
-  const advance = (now) => { const raw = (now - last) / 1000, dt = Math.min(scene?.match?.online ? 0.4 : 0.1, raw); last = now; if (!scene || dt <= 0) return; if (scene.over && scene instanceof Attract) home(); scene.frame(dt); governor.sample(raw); };
+  const advance = (now) => { const raw = (now - last) / 1000, dt = Math.min(scene?.match?.online ? 0.4 : 0.1, raw); last = now; if (!scene || dt <= 0) return; if (scene.over && scene instanceof Attract) home(); governor.sample(raw); scene.frame(dt); }; // a change of quality wipes the canvas, so it comes before drawing
   const loop = () => { requestAnimationFrame(loop); advance(performance.now()); };
   setTimeout(() => { home(); invited(); last = performance.now(); requestAnimationFrame(loop); }, 30); // let the loading line paint first
   window.stage = stage;

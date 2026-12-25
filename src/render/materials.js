@@ -159,7 +159,7 @@ export function createArmyMaterial({ clip = false, hurt = false } = {}) {
         roughnessFactor=mix(roughnessFactor,.12,step(.01,vFx.x)*step(vFx.w,1.5)); // lamps and window panes are glass`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec2 b=(skin.rg*2.-1.)*(surf==${SURFACE.paint}?.8:1.)*(1.-.6*mud); vec3 d=tU*b.x+tV*b.y, ax=normalize(vAx), ay=normalize(vAy), az=cross(ax,ay); normal=normalize(normal+ax*d.x+ay*d.y+az*d.z);
-          if(vFx.z>0.&&abs(vFx.w)<1.5){ vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition), r1=cross(sy,normal), r2=cross(normal,sx); float dt=dot(sx,r1); vec3 gr=sign(dt)*(dFdx(link_)*r1+dFdy(link_)*r2)*.02; normal=normalize(abs(dt)*normal-gr); } }`)
+          if(vFx.z>0.&&abs(vFx.w)<1.5){ vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition), r1=cross(sy,normal), r2=cross(normal,sx); float dt=dot(sx,r1); vec3 gr=sign(dt)*(dFdx(link_)*r1+dFdy(link_)*r2)*.02; vec3 bent=abs(dt)*normal-gr; float len=length(bent); if(len>1e-12) normal=bent/len; } }`) // a sliver of a tyre has no slope to go by
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance+=vec3(2.6,.62,.08)*ember_*(.7+.3*sin(uTime*5.+vL.x*9.))+diffuseColor.rgb*vFx.x*1.9*uLamps*(1.-vI.y)*(1.-hole_)+vec3(1.,.85,.65)*vI.z*.55;
         ${clip ? 'totalEmissiveRadiance+=vec3(1.,.62,.2)*smoothstep(.16,0.,uClip-vL.y)*1.4;' : ''}`)

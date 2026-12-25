@@ -107,6 +107,7 @@ src/app/     wiring: game loop, input, selection
 - Panels are redrawn about eight times a second through `patch` in `ui/dom.js`, which changes only what differs. Replacing a button while it is being pressed would lose the click.
 - The metal frames are small SVGs in `assets/ui/`, stretched with `border-image`.
 - Graphics quality drops automatically when the frame rate does.
+- One pixel whose colour is not a number turns the whole screen black, because bloom spreads it. Phones produce them now and then, so `SmoothScenePass` replaces such pixels before bloom sees them. In shaders, never `normalize` something that may be zero.
 - In big fights the graphics card is the limit, not the simulation. Tanks and effects outside the picture are not drawn, smoke reads its noise from a small texture, and only the scene itself is multisampled (`render/passes.js`), never the full-screen steps after it.
 - **Models stay procedural; textures give them their surface.** `GeoKit` marks each part with a surface (painted steel, concrete, planks, corrugated iron, rough) and with its bare edges, and `createArmyMaterial` lays the texture on along the model's own axes, then adds rust, chipped paint, dust and mud. Models need no texture coordinates.
 - The ground blends five texture layers per biome, named in `render/biomes.js`. Textures load in the background: until they arrive, or if they cannot be loaded, everything keeps a plain painted look.

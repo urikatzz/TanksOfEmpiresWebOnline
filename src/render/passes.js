@@ -5,6 +5,13 @@ import { AmbientOcclusion } from './AmbientOcclusion.js';
 import { SunShafts } from './SunShafts.js';
 
 /**
+ * Some graphics chips, mostly in phones, now and then work out a colour that is not a number or is
+ * endless. Bloom would smear that one pixel into a black block as large as the screen. The bits are
+ * tested, because compilers may drop a plain isnan().
+ */
+const BROKEN_GLSL = 'bool broken(vec3 c){ return any(equal(floatBitsToUint(c)&uvec3(0x7f800000u),uvec3(0x7f800000u))); }';
+
+/**
  * Draws the scene with smooth edges into a target of its own and hands on a plain copy. Only the
  * scene has edges to smooth: if the composer's own buffers were multisampled, every later
  * full-screen step would pay for it too, which cost more than drawing two hundred tanks.
@@ -23,17 +30,20 @@ export class SmoothScenePass extends Pass {
       uniforms: { tMap: { value: this.target.texture }, tDepth: { value: this.target.depthTexture }, tDark: { value: this.occlusion?.texture ?? null }, tShafts: { value: this.shafts?.texture ?? null }, uShafts: { value: new THREE.Vector3() }, uHaze: { value: this.haze }, uThick: this.thick, uUnproject: { value: new THREE.Matrix4() }, uEye: { value: new THREE.Vector3() }, uAhead: { value: new THREE.Vector3() } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,1.,1.); }',
       fragmentShader: `varying vec2 vUv; uniform sampler2D tMap, tDark, tShafts; uniform vec3 uShafts; uniform highp sampler2D tDepth; uniform vec3 uHaze, uEye; uniform mat4 uUnproject;
-        uniform vec3 uAhead; uniform float uThick;
+        uniform vec3 uAhead; uniform float uThick; ${BROKEN_GLSL}
+        // A broken pixel borrows its colour from the first sound one nearby.
+        vec3 sceneAt(vec2 uv){ vec3 c=texture2D(tMap,uv).rgb; if(!broken(c)) return c; vec2 e=1.5/vec2(textureSize(tMap,0));
+          for(int i=0;i<8;i++){ float a=float(i)*.785398; c=texture2D(tMap,uv+e*(i<4?1.:2.)*vec2(cos(a*2.),sin(a*2.))).rgb; if(!broken(c)) return c; } return uHaze; }
         #ifdef OCCLUSION
           // The shade is coarser than the picture. Of the four nearest values, lean on those from the same distance, or outlines get teeth.
           float darkAt(vec2 uv, float z){ vec2 n=vec2(textureSize(tDark,0)), q=uv*n-.5, f=fract(q); ivec2 b=ivec2(floor(q)), m=ivec2(n)-1; float s=0., t=0.;
             for(int i=0;i<4;i++){ ivec2 o=ivec2(i&1,i>>1); vec2 d=texelFetch(tDark,clamp(b+o,ivec2(0),m),0).rg; vec2 k=mix(1.-f,f,vec2(o)); float x=(k.x*k.y+.001)/(.02+abs(d.g-z)); s+=d.r*x; t+=x; } return s/t; }
         #endif
-        void main(){ vec3 c=texture2D(tMap,vUv).rgb;
+        void main(){ vec3 c=sceneAt(vUv), plain=c;
           vec4 w=uUnproject*vec4(vec3(vUv,texture2D(tDepth,vUv).r)*2.-1.,1.); w.xyz/=w.w; float far=length(w.xyz-uEye);
           #ifdef OCCLUSION
             // Bright spots are lit by the sun or burn themselves, and lose little when the sky is hidden.
-            float a=darkAt(vUv,dot(w.xyz-uEye,uAhead)), l=dot(c,vec3(.3,.59,.11)); a=pow(a,1.35); c*=mix(a,1.,smoothstep(.35,2.2,l)*.75);
+            float a=darkAt(vUv,dot(w.xyz-uEye,uAhead)), l=dot(c,vec3(.3,.59,.11)); a=pow(clamp(a,0.,1.),1.35); c*=mix(a,1.,smoothstep(.35,2.2,l)*.75);
           #endif
           float air=1.-exp((-far*.0016-far*.0022*exp(-max(w.y,-1.)*.9))*uThick); c=mix(c,uHaze,air*(.35+.65*smoothstep(0.,.12,dot(c,vec3(.33)))));
           #ifdef SHAFTS
@@ -43,7 +53,7 @@ export class SmoothScenePass extends Pass {
               vec3 ray=uShafts*s.r; float l=dot(c,vec3(.3,.59,.11)); c*=1.-.24*(1.-smoothstep(0.,.07,s.r))*min(uShafts.x*.5,1.)*smoothstep(.2,.75,l)*(1.-smoothstep(1.1,1.8,l)); // but not lamps and fire
               c*=1.+ray*3.2+uShafts*s.g*.16; c+=ray*.42; }
           #endif
-          gl_FragColor=vec4(c,1.); }` }));
+          gl_FragColor=vec4(broken(c)?plain:c,1.); }` }));
   }
   setSize(w, h) { this.target.setSize(w, h); }
   /** Occlusion and beams are soft, so on dense screens they are worked out at the size of a plain one. */

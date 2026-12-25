@@ -22,11 +22,11 @@ export class AmbientOcclusion {
           vec3 p=at(vUv); vec2 e=1./uSize; if(-p.z>uClip.y*.95){ gl_FragColor=vec4(1.,-p.z,0.,1.); return; }
           // Of the two neighbours on each side, trust the one on the same surface.
           vec3 r=at(vUv+vec2(e.x,0.))-p, l=p-at(vUv-vec2(e.x,0.)), u=at(vUv+vec2(0.,e.y))-p, d=p-at(vUv-vec2(0.,e.y));
-          vec3 n=normalize(cross(abs(r.z)<abs(l.z)?r:l,abs(u.z)<abs(d.z)?u:d)), v=normalize(-p);
+          vec3 n=cross(abs(r.z)<abs(l.z)?r:l,abs(u.z)<abs(d.z)?u:d), v=normalize(-p); float size=length(n); n=size>0.?n/size:v;
           float spin=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))), jump=fract(spin*7.13+.37), sum=0., px=REACH/(-p.z*2.*uTan.y);
           for(int i=0;i<WAYS;i++){
             float a=(float(i)+spin)*3.14159265/float(WAYS); vec2 w=vec2(cos(a),sin(a)); vec3 dir=vec3(w,0.), ax=normalize(cross(dir,v)), t=cross(v,ax), np=n-ax*dot(n,ax); float ln=max(length(np),1e-4);
-            float g=atan(dot(np,t),dot(np,v)); vec2 hz=vec2(-1.);
+            float g=ln>1e-4?atan(dot(np,t),dot(np,v)):0.; vec2 hz=vec2(-1.);
             for(int j=0;j<STEPS;j++){ float q=(float(j)+jump)/float(STEPS); vec2 o=w*vec2(uTan.y/uTan.x,1.)*px*(q*q+.02);
               vec3 f=at(vUv+o)-p, k=at(vUv-o)-p; float lf=length(f), lk=length(k);
               hz.x=max(hz.x,mix(-1.,dot(f,v)/lf,smoothstep(REACH*1.6,REACH*.5,lf))); hz.y=max(hz.y,mix(-1.,dot(k,v)/lk,smoothstep(REACH*1.6,REACH*.5,lk))); }
