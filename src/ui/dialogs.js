@@ -2,17 +2,29 @@ import { TEAMS } from '../render/palette.js';
 import { clock, escapeHtml, TOUCH } from './dom.js';
 
 const el = () => document.getElementById('dialog');
+let opener;
+function setBackgroundInert(inert) {
+  document.getElementById('menu').inert = inert;
+  document.getElementById('hud').inert = inert;
+}
 
 /** Opens a modal. `buttons` is [[label, handler, isPrimary], ...]. The class 'menu' stacks them. */
 export function openDialog(html, buttons, cls = '') {
-  const d = el(); d.innerHTML = `<div class="plate box ${cls}" role="dialog" aria-modal="true"><div class="body">${html}</div><div class="row">${buttons.map(([t, , p]) => `<button class="${p ? 'big' : 'flat'}">${t}</button>`).join('')}</div></div>`; d.hidden = false;
+  const d = el();
+  if (d.hidden) { opener = document.activeElement; setBackgroundInert(true); }
+  d.innerHTML = `<div class="plate box ${cls}" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><div class="body">${html}</div><div class="row">${buttons.map(([t, , p]) => `<button class="${p ? 'big' : 'flat'}">${t}</button>`).join('')}</div></div>`;
+  d.querySelector('h2').id = 'dialog-title'; d.hidden = false;
   d.querySelectorAll('.row button').forEach((b, i) => { b.onclick = buttons[i][1]; }); d.querySelector('.row button').focus({ focusVisible: false });
 }
-export const closeDialog = () => { el().hidden = true; el().innerHTML = ''; };
+export function closeDialog() {
+  const d = el(); if (d.hidden) return;
+  d.hidden = true; d.replaceChildren(); setBackgroundInert(false);
+  opener?.focus({ preventScroll: true }); opener = null;
+}
 
 const list = (rows) => `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`, keys = (...k) => k.map((x) => `<kbd>${x}</kbd>`).join(' ');
 const BASICS = [
-  ['Dozers and Scrappers', 'Harvest timber and ore, build and repair. Right-click trees, ore, a seep, a site or a damaged tank.'],
+  ['Dozers and Scrappers', `Harvest timber and ore, build and repair. ${TOUCH ? 'Tap' : 'Right-click'} trees, ore, a seep, a site or a damaged tank.`],
   ['Oil', 'Comes from Derricks built on black seeps. It never runs out.'],
   ['Sheep', `Each one is worth 1 oil. Run it over, or select tanks and ${TOUCH ? 'tap' : 'right-click'} it to shoot.`],
   ['Tank limit', 'Supply Depots raise it, up to 200 each. Big tanks count for more than one. To free up room, select some of your own and use Destroy.'],
@@ -32,6 +44,7 @@ const BASICS = [
   [keys('W', 'A', 'S', 'D'), 'Move the camera. So do the arrow keys and the screen edges. The wheel zooms, middle-drag pans'], [keys('Q', 'E', 'R', '…'), 'The letter on a button triggers it. Q is attack-move for tanks'],
   [keys('Shift', '1–9'), 'Save a group. The number alone recalls it, twice goes there'], [`${keys('.')} ${keys('U')} ${keys('H')} ${keys('Space')}`, 'Idle Dozer, whole army, HQ, last alert'], [keys('Delete'), 'Destroy your selected tanks or building'], [`${keys('P')} ${keys('+')} ${keys('−')} ${keys('M')} ${keys('Esc')}`, 'Pause, speed, sound, cancel or menu'],
 ], FINGERS = [
+  ['Swipe', 'Scroll through commands, queued units and saved groups. Tap a queued item to cancel it and get a refund.'],
   ['Tap', 'Select. With tanks selected, tap the ground, an enemy, trees or ore to send them there'], ['Towers', 'Select one, then tap an enemy to shoot it first'], ['Double-tap', 'Select all of that type on the screen'], ['Drag', 'Move the camera. Pinch to zoom'], ['Hold a button', 'See what it does, what it costs and what it needs'],
   ['Box button', 'Then drag over a group to select it'], ['× button', 'Deselect'], ['+ button', 'Save the selected tanks as a group. Tap the group to recall it, hold it to replace it'], ['Flag button', 'Sets where new tanks gather'],
 ];

@@ -27,7 +27,7 @@ export class LobbyScreen {
   paint(...children) { this.noteEl = h('p', { class: 'notice', role: 'status' }, (performance.now() < this.noteUntil && this.note) || ''); this.root.replaceChildren(...children.filter(Boolean), this.noteEl); }
 
   mapPicker(selected, onPick, disabled = false) {
-    return h('div', { class: 'opts' }, Object.entries(MAPS).map(([k, m]) => [h('input', { type: 'radio', name: 'online-map', id: `online-${k}`, value: k, checked: k === selected, disabled, onchange: () => onPick(k) }), h('label', { class: 'map', for: `online-${k}` }, h('i', { style: mapStyle(k) }), h('span', {}, m.name))]));
+    return h('div', { class: 'opts' }, Object.entries(MAPS).map(([k, m]) => [h('input', { type: 'radio', name: 'online-map', id: `online-${k}`, value: k, checked: k === selected, disabled, onchange: () => onPick(k) }), h('label', { class: 'map', for: `online-${k}` }, h('i', { 'data-map': k, style: mapStyle(k) }), h('span', {}, m.name))]));
   }
 
   sizePicker(selected, onPick, disabled = false) {

@@ -13,9 +13,11 @@ npm run battle -- normal hard 3 45   # bot vs bot: levels, seeds, minutes
 npm run battle -- hard:reapers hard:legion 3 45   # the same with races
 ```
 
-Node 18 or later. There is nothing to install or build: Three.js 0.187 is in `vendor/`. Only the two Google Fonts load from the network, and the game falls back to system fonts without them. Online play also uses the services listed below. Open it through the server, because browsers do not load ES modules from `file://`.
+Use Node 18 or later. Three.js 0.187, the artwork and the fonts are bundled, so there is nothing to install or build. Online play uses the services listed below. Open the game through the server because browsers do not load ES modules from `file://`.
 
 ## Controls
+
+Choose **Live view** on the title screen to watch two computer commanders fight in the background. Choose it again to return to the cover art.
 
 | Input | Action |
 | --- | --- |
@@ -27,7 +29,7 @@ Node 18 or later. There is nothing to install or build: Three.js 0.187 is in `ve
 | Shift+1–9, then 1–9 | Save, recall a group. Groups also show as tabs above the unit panel |
 | `.` `U` `H` `Space` | Idle Dozer, whole army, HQ, last alert |
 | `P` `+` `-` `M` `Esc` | Pause, speed, sound, cancel or menu |
-| Touch | Tap to select and order, drag to pan, pinch to zoom. Swipe the row of commands, hold one to read about it. The box button lets you drag over a group, × deselects, + saves a group, the flag sets where new tanks gather |
+| Touch | Tap to select and order, drag to pan, pinch to zoom. Swipe through commands and queued units. Hold a command to read about it or tap a queued unit to cancel and refund it. The box button lets you drag over a group, × deselects, + saves a group, the flag sets where new tanks gather |
 
 ## Playing online
 
@@ -137,7 +139,7 @@ GitHub Pages serves the `main` branch as it is, so a push to `main` updates the 
 
 ## License
 
-[MIT](LICENSE). Three.js, in `vendor/`, is also MIT and keeps its own notice in `vendor/THREE-LICENSE`. Textures and skies in `assets/` are CC0. The music in `assets/music/` is **not** covered by the MIT license and is for non-commercial use only. See `assets/CREDITS.md`.
+[MIT](LICENSE). Three.js, in `vendor/`, is also MIT and keeps its own notice in `vendor/THREE-LICENSE`. Textures and skies in `assets/` are CC0. The bundled Barlow fonts use the [SIL Open Font License](assets/fonts/OFL.txt). The music in `assets/music/` is **not** covered by the MIT license and is for non-commercial use only. See [asset credits](assets/CREDITS.md).
 
 ## Gameplay
 

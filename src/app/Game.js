@@ -63,7 +63,7 @@ export class Game {
 
   /* ---- actions shared by buttons and keys ---- */
   setSpeed(d) { if (this.match.online) return; let i = SPEEDS.indexOf(this.speed); i = d === 0 ? (i + 1) % SPEEDS.length : clamp(i + d, 0, SPEEDS.length - 1); this.speed = SPEEDS[i]; document.getElementById('t-speed').textContent = `${this.speed}×`; }
-  togglePause() { if (this.match.online) { this.hud.toast('Online battles cannot be paused'); return; } this.paused = !this.paused; if (this.paused) this.hud.banner('Paused', 'Press P to carry on. You can still give orders.'); else document.getElementById('banner').className = ''; }
+  togglePause() { if (this.match.online) { this.hud.toast('Online battles cannot be paused'); return; } this.paused = !this.paused; this.hud.pause(this.paused); }
   toggleMute() { this.sound.setMuted(!this.sound.muted); document.getElementById('t-mute').innerHTML = icon(this.sound.muted ? 'mute' : 'sound'); }
   goHome() { const b = this.world.buildings.find((x) => x.owner === this.me && x.type === 'hq') ?? this.world.buildings.find((x) => x.owner === this.me); if (b) { this.view.rig.glide(b.x, b.z); this.selection.set([b]); } }
   goAlert() { if (this.alertAt) this.view.rig.glide(this.alertAt.x, this.alertAt.z); else this.goHome(); }

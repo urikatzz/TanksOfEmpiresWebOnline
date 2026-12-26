@@ -19,7 +19,7 @@ export class Minimap {
   update(dt) {
     for (const p of this.pings) p.t += dt; this.pings = this.pings.filter((p) => p.t < 3); if ((this.t -= dt) > 0) return; this.t = 0.1;
     const { game, S, canvas, scale } = this, { world, me, view } = game, g = canvas.getContext('2d'), vis = world.vision;
-    if (vis.version !== this.fogVersion) { this.fogVersion = vis.version; const d = this.fogData.data, a = vis.visible[me], e = vis.explored[me]; for (let i = 0; i < a.length; i++) { d[i * 4] = 20; d[i * 4 + 1] = 27; d[i * 4 + 2] = 18; d[i * 4 + 3] = a[i] ? 0 : e[i] ? 115 : 255; } this.fog.getContext('2d').putImageData(this.fogData, 0, 0); }
+    if (vis.version !== this.fogVersion) { this.fogVersion = vis.version; const d = this.fogData.data, a = vis.visible[me], e = vis.explored[me]; for (let i = 0; i < a.length; i++) { d[i * 4] = 11; d[i * 4 + 1] = 20; d[i * 4 + 2] = 30; d[i * 4 + 3] = a[i] ? 0 : e[i] ? 115 : 255; } this.fog.getContext('2d').putImageData(this.fogData, 0, 0); }
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.translate(canvas.width / 2, canvas.height / 2); g.rotate(Math.PI / 4); g.scale(scale, scale); g.translate(-S / 2, -S / 2); g.imageSmoothingEnabled = true; g.drawImage(this.base, 0, 0);
     const dot = { tree: '#2c4a26', ore: '#dfe6ec', vent: '#0c0b0a' }; for (const n of world.nodes) { if (n.derrick) continue; g.fillStyle = dot[n.type]; g.fillRect(n.cx, n.cz, n.size, n.size); if (n.type === 'vent') { g.fillStyle = '#e2ad45'; g.fillRect(n.cx + 0.4, n.cz + 0.4, 1.2, 1.2); } }
     g.drawImage(this.fog, 0, 0);

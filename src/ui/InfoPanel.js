@@ -1,4 +1,4 @@
-import { CALLS, NODES, TECHS } from '../core/config.js';
+import { CALLS, NODES, TECHS, UNITS } from '../core/config.js';
 import { TEAMS } from '../render/palette.js';
 import { targets } from './CommandCard.js';
 import { clock, escapeHtml, patch, TOUCH } from './dom.js';
@@ -37,7 +37,8 @@ export class InfoPanel {
   }
   one(e) {
     const { game } = this, own = e.owner === game.me, side = own ? '' : `${e.team === game.team ? 'Ally' : 'Enemy'}${game.world.players.length > 2 ? `, ${escapeHtml(e.player.name)}` : ''}. `;
-    return `<div class="one" style="--team:${TEAMS[e.player.color].css}"><div class="pic"><div class="face"><img alt="" src="${this.hud.pic(e.kind, e.type, e.player)}">${e.rank ? `<span class="rankup" title="Veteran">${icon('rank').repeat(e.rank)}</span>` : ''}</div>${health(e)}<div class="hpn">${Math.ceil(e.hp)}<i> / ${Math.round(e.maxHp)}</i></div></div>
+    const maxHp = Math.round(e.maxHp), hp = Math.min(Math.ceil(e.hp), maxHp);
+    return `<div class="one" style="--team:${TEAMS[e.player.color].css}"><div class="pic"><div class="face"><img alt="" src="${this.hud.pic(e.kind, e.type, e.player)}">${e.rank ? `<span class="rankup" title="Veteran">${icon('rank').repeat(e.rank)}</span>` : ''}</div>${health(e)}<div class="hpn">${hp}<i> / ${maxHp}</i></div></div>
       <div class="words"><h2>${e.def.name}</h2><p class="role">${side}${e.def.role}</p><div class="facts">${this.facts(e, own).map(([k, v]) => `<span>${k}<b>${v}</b></span>`).join('')}</div>${e.kind === 'building' && own ? this.work(e) : ''}</div></div>`;
   }
   /** The most useful numbers come first: phones show only four. */
@@ -56,9 +57,15 @@ export class InfoPanel {
     if (e.def.call) { const { name, charge } = CALLS[e.def.call], f = e.charge / charge; return `<p>${f < 1 ? `Filling up: ${Math.floor(f * 100)}%, ${clock(Math.ceil(charge - e.charge))} left` : `${name} ready. Press the button and pick a target`}</p><span class="bar" style="margin-top:8px"><span style="width:${(f * 100).toFixed(1)}%"></span></span>`; }
     const target = e.weapon?.forcedId && this.game.world.get(e.weapon.forcedId);
     if (target && !e.queue.length) return `<p>${e.weapon.targetId === target.id ? 'Shooting at' : 'Waiting for'} ${target.def.name ?? 'a sheep'}</p>`;
-    if (e.weapon && !e.def.trains) return `<p>${TOUCH ? 'Tap' : 'Right-click'} an enemy to choose what it shoots first.</p>`;
-    if (!e.queue.length) return e.def.trains ? `<p>${TOUCH ? 'Tap the flag button, then the ground,' : 'Right-click the ground'} to set where new tanks gather.</p>` : '';
-    const item = (q, i) => `<button class="key" data-q="${i}" title="Cancel and refund" aria-label="Cancel">${q.type === 'unit' ? `<img alt="" src="${this.hud.pic('unit', q.id)}">` : icon(q.type === 'age' ? 'age' : TECHS[q.id].icon)}${i ? '' : `<kbd>${Math.ceil(q.total - q.t)}</kbd><span class="bar"><span style="width:${((q.t / q.total) * 100).toFixed(1)}%"></span></span>`}</button>`;
-    return `<div class="queue">${e.queue.map(item).join('')}${e.stalled ? '<p>Tank limit: build Depots</p>' : ''}</div>`;
+    if (e.weapon && !e.def.trains) return `<p>${TOUCH ? 'Tap an enemy' : 'Right-click'} to focus fire.</p>`;
+    if (!e.queue.length) return e.def.trains ? `<p>${TOUCH ? 'Tap the flag, then a rally point.' : 'Right-click to set a rally point.'}</p>` : '';
+    const item = (q, i) => {
+      const name = q.type === 'unit' ? UNITS[q.id].name : q.type === 'age' ? 'age advancement' : TECHS[q.id].name;
+      const picture = q.type === 'unit' ? `<img alt="" src="${this.hud.pic('unit', q.id)}">` : icon(q.type === 'age' ? 'age' : TECHS[q.id].icon);
+      const progress = i ? '' : `<kbd>${Math.ceil(q.total - q.t)}</kbd><span class="bar"><span style="width:${((q.t / q.total) * 100).toFixed(1)}%"></span></span>`;
+      return `<button class="key" data-q="${i}" title="Cancel ${name} and refund" aria-label="Cancel ${name}, queue position ${i + 1}">${picture}${progress}</button>`;
+    };
+    const limit = e.player.popCap >= this.game.world.popLimit ? 'Tank limit reached' : 'Tank limit · Build Depots';
+    return `<div class="queue">${e.queue.map(item).join('')}</div>${e.stalled ? `<strong class="stalled">${limit}</strong>` : ''}`;
   }
 }

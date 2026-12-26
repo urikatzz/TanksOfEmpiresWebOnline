@@ -27,7 +27,7 @@ export class Hud {
     this.card = new CommandCard(this); this.info = new InfoPanel(this); this.quick = new QuickBar(this); this.wonders = new WonderClock(game, $('wonders')); this.calls = new CallClock(game, $('calls')); $('hud').hidden = false; this.refresh();
   }
   on(id, run) { $(id).onclick = () => { this.game.sound.ui('click'); run(); $(id).blur(); }; }
-  dispose() { $('hud').hidden = true; $('banner').className = ''; $('toasts').innerHTML = ''; $('grid').innerHTML = $('info').innerHTML = $('groups').innerHTML = ''; this.waiting(null); this.hideTip(); this.wonders.clear(); this.calls.clear(); }
+  dispose() { clearTimeout(this.bt); $('hud').hidden = true; $('banner').className = ''; $('toasts').innerHTML = ''; $('grid').innerHTML = $('info').innerHTML = $('groups').innerHTML = ''; this.waiting(null); this.hideTip(); this.wonders.clear(); this.calls.clear(); }
   /** Redraws on the next frame instead of the next tenth of a second. */
   refresh() { this.timer = 0; }
   hotkey(i, ev) { this.card.hotkey(i, ev); }
@@ -39,6 +39,13 @@ export class Hud {
   toast(text, bad = false) { const box = $('toasts'); if ([...box.children].some((p) => p.textContent === text)) return; const p = h('p', { class: bad ? 'bad' : '' }, text); box.append(p); while (box.children.length > TOASTS) box.firstChild.remove(); setTimeout(() => p.remove(), 2600); }
   waiting(text) { const w = $('waiting'); w.hidden = !text; w.textContent = text ?? ''; }
   banner(head, sub = '') { const b = $('banner'); b.replaceChildren(h('b', {}, head), h('span', {}, sub)); b.className = 'show'; clearTimeout(this.bt); this.bt = setTimeout(() => { b.className = ''; }, 3800); }
+  pause(paused) {
+    const button = $('t-pause'), action = paused ? 'Resume' : 'Pause';
+    button.classList.toggle('on', paused); button.setAttribute('aria-label', action); button.title = `${action} (P)`;
+    button.innerHTML = icon(paused ? 'resume' : 'pause');
+    if (paused) this.banner('Paused', `${TOUCH ? 'Tap Resume' : 'Press P'} to continue. You can still give orders.`);
+    else $('banner').className = '';
+  }
   alert() { const b = $('m-alert'); b.classList.remove('live'); void b.offsetWidth; b.classList.add('live'); b.onanimationend = () => b.classList.remove('live'); }
   /** While an order waits for its target, says what the next click or tap will do. */
   hint() {

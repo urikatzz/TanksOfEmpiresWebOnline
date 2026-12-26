@@ -1,9 +1,12 @@
 /** Hand-drawn 24x24 icons. Kept as path data so they inherit colour from CSS. */
 const P = {
-  timber: '<g><ellipse cx="6" cy="16" rx="3" ry="4" fill="#d9a866"/><path d="M6 12h13c1.6 0 3 1.800 3 4s-1.400 4-3 4H6c1.600 0 3-1.800 3-4s-1.400-4-3-4z" fill="#8a5a30"/><ellipse cx="6" cy="16" rx="1.200" ry="1.800" fill="#a9763f"/><path d="M8 4h11c1.500 0 2.500 1.500 2.500 3.500S20.500 11 19 11H8z" fill="#9a6838"/><ellipse cx="8" cy="7.500" rx="2.600" ry="3.500" fill="#e6bb7c"/></g>',
-  steel: '<g><path d="M3 18l3-6h7l3 6z" fill="#8d99a6"/><path d="M6 12h7l-1 2H5z" fill="#c9d3dc"/><path d="M9 11l3-6h7l3 6z" fill="#a4b0bc"/><path d="M12 5h7l-.900 2h-7.100z" fill="#e4ebf1"/><path d="M17 18l-2.500-5H19l3 5z" fill="#6f7b87"/></g>',
-  oil: '<g><path d="M12 2c4 5.500 6.500 8.800 6.500 12.500a6.500 6.500 0 0 1-13 0C5.500 10.800 8 7.500 12 2z" fill="#1d1b1a" stroke="#8b8478" stroke-width="1"/><path d="M8.500 14.500c0-2 1-3.700 2-5.200" stroke="#e8e0cf" stroke-width="1.600" fill="none" stroke-linecap="round"/></g>',
-  pop: '<path d="M3 15h18l-2 4H5zM6 10h9l2 4H5zM14 11h8v1.600h-8z" fill="currentColor"/>',
+  tank: '<path fill="currentColor" fill-rule="evenodd" d="M5 12l2-5h7l2 2h6v2h-7l1 1H5zm-2 1h16l2 2-3 5H5l-4-5zm3 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm5 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm5 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM8 4h5v2H8z"/>',
+  advance: '<path fill="currentColor" d="M1 4h5l6 8-6 8H1l6-8zm10 0h5l6 8-6 8h-5l6-8z"/>',
+  view: '<path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5" stroke="currentColor" stroke-width="2" fill="none"/><path fill="currentColor" d="M9 7l8 5-8 5z"/>',
+  resume: '<path d="M6 3l15 9L6 21z" fill="currentColor"/>',
+  timber: '<g transform="rotate(-18 12 12)"><path fill="#a25422" d="M4 12h15a4 4 0 0 1 0 8H4z"/><path fill="#e7a04e" d="M4 12h15a4 4 0 0 1 3 2H4z"/><circle cx="5" cy="16" r="4" fill="#ffc575"/><circle cx="5" cy="16" r="2" fill="#b36327"/><path fill="#c87331" d="M7 4h12a4 4 0 0 1 0 8H7z"/><path fill="#f7ae5e" d="M7 4h12a4 4 0 0 1 3.5 2H7z"/><circle cx="7" cy="8" r="4" fill="#ffd796"/><circle cx="7" cy="8" r="2" fill="#ba6a30"/><path stroke="#743b1d" d="M13 7h5m-3 9h5m-9 2h4"/></g>',
+  steel: '<path fill="#8fa5bc" d="M1 20l3-7h6l2 7zm12 0 2-7h6l2 7zM7 12l2-7h6l3 7z"/><path fill="#e3f4ff" d="M4 13h6l.6 2H3zm11 0h6l.8 2h-7.4zM9 5h6l.8 2H8.4z"/><path fill="#537292" d="M10 15l2 5H7zm11 0 2 5h-5zM15 7l3 5h-6z"/>',
+  oil: '<path fill="#121729" stroke="#8ad5fc" stroke-width="1.5" d="M12 1.5C10 5 4.5 11 4.5 15a7.5 7.5 0 0 0 15 0C19.5 11 14 5 12 1.5z"/><path fill="#316096" d="M10 20a5 5 0 0 0 7-6l-2-4q1 6-5 10z"/><path d="M8 16c-.6-2 .7-4.5 2-6" stroke="#e2f9ff" stroke-width="2" fill="none" stroke-linecap="round"/>',
   time: '<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm1 4v5.500l3.500 2-.900 1.600L11 13.500V7z" fill="currentColor"/>',
   shell: '<path d="M9 21V11c0-4 1.500-7 3-9 1.500 2 3 5 3 9v10zM8 18h8v1.600H8z" fill="currentColor"/>',
   plate: '<path d="M12 2l8 3v6c0 5.500-3.500 9-8 11-4.500-2-8-5.500-8-11V5zm0 3v14c3-1.700 5-4.300 5-8V7z" fill="currentColor"/>',
@@ -46,4 +49,4 @@ const P = {
   music: '<path d="M8 4l13-2v14.500a3.500 3 0 1 1-2.500-2.900V7.200L10.500 8.500v10a3.500 3 0 1 1-2.500-2.900z" fill="currentColor"/>',
   mute: '<path d="M3 9h4l6-5v16l-6-5H3zM16 9.400L17.400 8l2.100 2.100L21.600 8 23 9.400 20.900 11.500 23 13.600 21.600 15l-2.100-2.100L17.400 15 16 13.600l2.100-2.100z" fill="currentColor"/>',
 };
-export const icon = (name, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name] ?? ''}</svg>`;
+export const icon = (name, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[name === 'pop' ? 'tank' : name] ?? ''}</svg>`;

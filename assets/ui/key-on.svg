@@ -1,1 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b6a24"/><stop offset="0.12" stop-color="#5f4b20"/><stop offset="1" stop-color="#33301f"/></linearGradient></defs><path d="M6.5 0.5H41.5L47.5 6.5V41.5L41.5 47.5H6.5L0.5 41.5V6.5z" fill="url(#g)" stroke="#060807"/><path d="M7.6000000000000005 2.2H40.4L45.8 7.6000000000000005V40.4L40.4 45.8H7.6000000000000005L2.2 40.4V7.6000000000000005z" fill="none" stroke="#f6b83f" stroke-width="2" stroke-opacity="1"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#957449"/><stop offset=".12" stop-color="#614525"/><stop offset="1" stop-color="#352516"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#ffe099"/><stop offset="1" stop-color="#ffad25"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#face)" stroke="#070c12" d="M6 .5H46L47.5 2v40L42 47.5H2L.5 46V6z"/>
+  <path fill="none" stroke="url(#rim)" stroke-width="2.15" d="M6.5 2H45l1 1v38.5L41.5 46H3l-1-1V6.5z"/>
+</svg>

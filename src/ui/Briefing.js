@@ -37,6 +37,6 @@ export class Briefing {
   /** Open: the latest success and the next few things to do. Closed: one line with the next step. */
   draw() {
     const todo = STEPS.map((_, i) => i).filter((i) => !this.done.has(i)).slice(0, 3), rows = this.latest === undefined ? todo : [this.latest, ...todo], open = this.el.classList.contains('open');
-    this.el.innerHTML = `<button class="head" aria-expanded="${open}"><b>${open ? 'Field orders' : this.text(STEPS[todo[0]][0])}</b><span>${this.done.size}/${STEPS.length}</span>${icon('chevron')}</button><ol>${rows.map((n) => `<li class="${this.done.has(n) ? 'done' : n === todo[0] ? 'now' : ''}">${this.text(STEPS[n][0])}${n === todo[0] ? `<small>${wording(this.text(STEPS[n][1]))}</small>` : ''}</li>`).join('')}</ol>`;
+    this.el.innerHTML = `<button class="head" aria-expanded="${open}">${icon('rally', 'flag')}<b>${open ? 'Field orders' : this.text(STEPS[todo[0]][0])}</b><span>${this.done.size}/${STEPS.length}</span>${icon('chevron')}</button><ol>${rows.map((n) => `<li class="${this.done.has(n) ? 'done' : n === todo[0] ? 'now' : ''}">${this.text(STEPS[n][0])}${n === todo[0] ? `<small>${wording(this.text(STEPS[n][1]))}</small>` : ''}</li>`).join('')}</ol>`;
   }
 }

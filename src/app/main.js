@@ -25,9 +25,15 @@ function boot() {
   const firstGame = new FirstGame(), fade = new SceneFade(canvas, document.getElementById('overlay')); let portraits = null, scene = null, beat = null;
   const fit = () => { stage.resize(innerWidth, innerHeight); overlay.resize(); }; fit(); addEventListener('resize', fit);
   const pictures = () => (portraits ??= new Portraits());
-  const swap = (make) => { if (scene) fade.cover(() => stage.render()); scene?.dispose(); scene = null; beat?.stop(); beat = null; scene = make(); governor.reset(); fade.reveal(stage.ready(scene.world.map.def.biome)); };
+  const swap = (make) => {
+    if (scene && make) fade.cover(() => stage.render());
+    scene?.dispose(); scene = null; beat?.stop(); beat = null;
+    if (!make) return; // The illustrated menu needs no simulation or WebGL frames.
+    scene = make(); governor.reset(); fade.reveal(stage.ready(scene.world.map.def.biome));
+  };
   const show = (match, onExit) => { sound.enter('battle'); sound.unlock(); menu.hide(); closeDialog(); swap(() => new Game({ stage, overlay, sound, portraits: pictures(), canvas, onExit, guided: firstGame.claim() }, match)); window.game = scene; };
-  const home = () => { sound.enter('menu'); closeDialog(); swap(() => new Attract(stage)); menu.show(); };
+  const backdrop = () => swap(menu.live ? () => new Attract(stage) : null);
+  const home = () => { sound.enter('menu'); closeDialog(); backdrop(); menu.show(); };
 
   const play = (setup) => show(new BotMatch(setup), (again) => (again ? play(setup) : home()));
 
@@ -44,7 +50,7 @@ function boot() {
   addEventListener('pagehide', () => lobby.close());
 
   const volume = () => { sound.unlock(); openDialog(`<h2>Sound</h2>${volumeHtml(sound.volumes)}`, [['Done', closeDialog, true]], 'menu'); wireVolume(sound); };
-  const menu = new Menu(play, () => openDialog(HELP, [['Got it', closeDialog, true]]), volume, online, pictures);
+  const menu = new Menu(play, () => openDialog(HELP, [['Got it', closeDialog, true]]), volume, online, pictures, backdrop);
   /** An invite link opens the lobby and knocks straight away. */
   const invited = () => { const code = /^#join-/i.test(location.hash) && parseCode(location.hash); if (!code || scene instanceof Game) return; history.replaceState(null, '', location.pathname + location.search); lobby.leave(); online(); lobby.join(code); };
   addEventListener('hashchange', invited);

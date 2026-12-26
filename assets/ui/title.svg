@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="420" height="252" viewBox="0 0 420 252" role="img" aria-label="Tanks Empires">
+  <defs>
+    <linearGradient id="ivory" x2="0" y2="1">
+      <stop stop-color="#fffbec"/><stop offset=".7" stop-color="#f2ead8"/><stop offset="1" stop-color="#d6c8ae"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#ffda71"/><stop offset=".52" stop-color="#ffb635"/><stop offset="1" stop-color="#ee8719"/>
+    </linearGradient>
+    <linearGradient id="rule">
+      <stop stop-color="#febb4e" stop-opacity="0"/><stop offset="1" stop-color="#febb4e"/>
+    </linearGradient>
+    <!-- A sparse, irregular pattern of chips in the paint, clipped to the lettering. -->
+    <filter id="paint" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".36 .54" numOctaves="3" seed="26" result="grain"/>
+      <feColorMatrix in="grain" type="matrix" values="0 0 0 0 0.06  0 0 0 0 0.09  0 0 0 0 0.11  4.5 0 0 0 -3.02"/>
+      <feComposite in2="SourceGraphic" operator="atop"/>
+    </filter>
+    <g id="wing">
+      <path fill="url(#rule)" d="M0 17h114l2 2H0z"/>
+      <path fill="url(#gold)" d="M116 9h62l10 8h-62zm14 12h59l-2 7h-48zm14 11h42l-2 6h-32z"/>
+    </g>
+    <g id="words" fill-rule="evenodd">
+      <g fill="url(#ivory)" transform="translate(2 54)">
+        <path d="M0 0h77v23H53v85H24V23H0z"/>
+        <path d="M93 0h47l22 108h-29l-3-19h-27l-3 19H72zM107 68h19l-9-52z"/>
+        <path d="M168 0h27l26 58V0h24v108h-27l-26-56v56h-24z"/>
+        <path d="M254 0h28v43l22-43h30l-29 51 30 57h-32l-21-45v45h-28z"/>
+        <path d="M339 12l12-12h53l12 12v21h-28V21h-21v17l38 12 11 10v36l-12 12h-53l-12-12V74h28v13h21V69l-38-12-11-11z"/>
+      </g>
+      <g fill="url(#gold)" transform="translate(2 172)">
+        <path d="M0 0h53v17H21v13h26v16H21v14h32v17H0z"/>
+        <path d="M59 0h27l10 40 10-40h26v77h-19V35l-10 42H88L78 35v42H59z"/>
+        <path d="M140 0h47l10 10v32l-10 10h-26v25h-21zm21 16v20h15V16z"/>
+        <path d="M204 0h21v77h-21z"/>
+        <path d="M233 0h48l10 10v28l-9 9 12 30h-23l-10-28h-7v28h-21zm21 16v18h16V16z"/>
+        <path d="M300 0h53v17h-32v13h26v16h-26v14h32v17h-53z"/>
+        <path d="M360 9l9-9h38l9 9v15h-21v-9h-14v12l27 8 8 8v25l-9 9h-38l-9-9V52h21v10h14V49l-27-8-8-8z"/>
+      </g>
+    </g>
+  </defs>
+  <use xlink:href="#wing"/><use xlink:href="#wing" transform="translate(420 0) scale(-1 1)"/>
+  <path fill="url(#gold)" d="M210 0l6.4 14.6 16 1.5-12.1 10.6 3.6 15.7-13.9-8.2-13.9 8.2 3.6-15.7-12.1-10.6 16-1.5z"/>
+  <use xlink:href="#words" filter="url(#paint)"/>
+</svg>

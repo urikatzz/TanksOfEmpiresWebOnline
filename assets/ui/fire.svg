@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a72"/><stop offset="0.08" stop-color="#ec5f3c"/><stop offset="0.55" stop-color="#cf4326"/><stop offset="1" stop-color="#8f2713"/></linearGradient></defs><path d="M9.5 0.5H54.5L63.5 9.5V54.5L54.5 63.5H9.5L0.5 54.5V9.5z" fill="url(#g)" stroke="#2a0904"/><path d="M10.5 2.2H53.5L61.8 10.5V53.5L53.5 61.8H10.5L2.2 53.5V10.5z" fill="none" stroke="#ffc0a0" stroke-width="1.2" stroke-opacity="0.7"/><path d="M12 5H52L59 12V52L52 59H12L5 52V12z" fill="none" stroke="#7a1f0e" stroke-width="1" stroke-opacity="0.7"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="face" x2="0" y2="1">
+      <stop stop-color="#ffdf88"/><stop offset=".1" stop-color="#ffcb55"/><stop offset=".78" stop-color="#ffa923"/><stop offset="1" stop-color="#f28b11"/>
+    </linearGradient>
+  </defs>
+  <path fill="#90460d" stroke="#3b2107" d="M10 .5H62l1.5 1.5v52L54 63.5H2L.5 62V10z"/>
+  <path fill="url(#face)" stroke="#ffdd89" stroke-width="1.3" d="M10 1.6h51l1.4 1.4v49L54 60.4H3L1.6 59V10z"/>
+  <path fill="none" stroke="#ad5916" stroke-opacity=".45" d="M12 4h48v47l-7 7H4V12z"/>
+  <path fill="#ffedaa" d="M11 2h40L11 4l-8 8z"/>
+</svg>
