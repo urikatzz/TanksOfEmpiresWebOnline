@@ -120,6 +120,7 @@ export class GatherOrder extends Order {
   capacity(u) { return HARVEST.capacity * (u.def.haul ?? 1) * u.player.mods.capacity; }
   claim(u, w) {
     let n = w.get(this.id);
+    if (n?.spent) n = null;
     const walledIn = n && !u.mover.busy && this.phase === 'go' && !w.nav.touches(w.nav.regionAt(u.x, u.z), n.rect());
     if (!n || walledIn || (n.workers.size >= n.def.workers && !n.workers.has(u.id))) n = w.economy.nearestNode(this.type, this.x, this.z, 16, u);
     if (!n) return null;
@@ -152,7 +153,7 @@ export class GatherOrder extends Order {
     u.face = atan2(n.x - u.x, n.z - u.z);
     const take = Math.min(n.amount, HARVEST.rate * u.player.mods.harvest * dt);
     n.amount -= take; u.cargo.amount += take;
-    if (n.amount <= 0) w.remove(n);
+    if (n.amount <= 0) w.economy.exhaust(n);
     if (u.cargo.amount >= this.capacity(u)) this.phase = 'return';
     return false;
   }

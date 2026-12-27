@@ -310,9 +310,10 @@ export const RACES = {
   },
 };
 
+/** `regrow`: gains `rate` a second whenever it is not full. Once mined out it has to reach `ripe` before anybody can work it again. */
 export const NODES = {
   tree: { resource: 'timber', amount: 70, workers: 2, name: 'Timber' },
-  ore: { resource: 'steel', amount: 420, workers: 3, name: 'Iron ore' },
+  ore: { resource: 'steel', amount: 420, workers: 3, name: 'Iron ore', regrow: { rate: 0.25, ripe: 50 } },
   vent: { resource: 'oil', amount: Infinity, workers: 0, name: 'Oil seep' },
 };
 

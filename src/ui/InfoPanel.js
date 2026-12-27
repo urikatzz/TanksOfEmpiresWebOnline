@@ -32,8 +32,8 @@ export class InfoPanel {
       <div class="many">${cards.map((u) => `<button class="well" data-u="${u.id}" aria-label="${u.def.name}"><img alt="" src="${this.hud.pic(u.kind, u.type, u.player)}">${health(u)}</button>`).join('')}${sel.length > fit ? `<span class="well more">+${sel.length - cards.length}</span>` : ''}</div>`;
   }
   node(e) {
-    const d = NODES[e.type], { race } = this.game.player, text = e.type === 'vent' ? `Never runs dry. Select a Dozer${THEN_CLICK} to build an Oil Derrick.` : `Holds ${d.resource}. Select Dozers${THEN_CLICK} to harvest.`;
-    return `<h2>${d.name}</h2><p>${race.inOwnWords(text)}</p>${e.type === 'vent' ? '' : `<div class="facts"><span>Remaining<b>${Math.ceil(e.amount)}</b></span></div>`}`;
+    const d = NODES[e.type], { race } = this.game.player, text = e.type === 'vent' ? `Never runs dry. Select a Dozer${THEN_CLICK} to build an Oil Derrick.` : e.spent ? `Mined out. It grows back slowly and can be harvested again in about ${Math.ceil((d.regrow.ripe - e.amount) / d.regrow.rate)} seconds.` : `Holds ${d.resource}${d.regrow ? ', and slowly grows back' : ''}. Select Dozers${THEN_CLICK} to harvest.`;
+    return `<h2>${d.name}</h2><p>${race.inOwnWords(text)}</p>${e.type === 'vent' ? '' : `<div class="facts"><span>Remaining<b>${Math.ceil(e.amount)}${d.regrow ? ` / ${e.full}` : ''}</b></span></div>`}`;
   }
   one(e) {
     const { game } = this, own = e.owner === game.me, side = own ? '' : `${e.team === game.team ? 'Ally' : 'Enemy'}${game.world.players.length > 2 ? `, ${escapeHtml(e.player.name)}` : ''}. `;

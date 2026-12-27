@@ -43,10 +43,12 @@ export function natureMaterial({ sway = 0, stone = null, leaves = false, snow = 
 
 /** Side of the squares that plants and rocks are grouped by. Squares outside the picture are not drawn. */
 const PLOT = 44;
+/** What is left of a mined-out deposit, as a share of its full size, and how often deposits are resized. */
+const STUMP = 0.32, RESIZE_EVERY = 0.25;
 /** How far a felled tree may reach out of its square. */
 const FALL_ROOM = 2.5;
 
-/** Instanced forests, ore, seeps, boulders and grass. Reacts when a node is used up. */
+/** Instanced forests, ore, seeps, boulders and grass. Reacts when a node is used up or grows back. */
 export class NatureView {
   constructor(world, biomeName, biome) {
     this.world = world; this.group = new THREE.Group(); this.where = new Map(); this.falling = [];
@@ -59,6 +61,7 @@ export class NatureView {
     models.forEach((g, i) => this.scatter(g, treeMat, sorted[i], () => ({ s: rng.range(0.92, 1.38), j: 0.24, lean: 0.07 }), rng));
     this.scatter(oreModel(biomeName), rockMat, by.ore, () => ({ s: rng.range(1.05, 1.4), j: 0.1, lean: 0.1 }), rng);
     this.scatter(ventModel(), natureMaterial({ stone: groundTextures(biome.ground) }), by.vent, () => ({ s: 1, j: 0, lean: 0 }), rng);
+    this.ore = by.ore.map((n) => ({ n, t: this.where.get(n.id), size: 1 })); this.resizeIn = 0;
     this.boulders(world.map, biome, rockMat, rng);
     this.grass(world.map, biome, rng);
     for (const v of by.vent) this.flatten(v.cx, v.cz, v.size);
@@ -120,7 +123,16 @@ export class NatureView {
     }
   }
 
+  /** Deposits shrink while they are mined and swell again as they grow back. */
+  resize() {
+    for (const o of this.ore) {
+      const size = STUMP + (1 - STUMP) * Math.sqrt(o.n.amount / o.n.full); if (Math.abs(size - o.size) < 0.012) continue;
+      o.size = size; this.place(o.t, 0, 0, size);
+    }
+  }
+
   update(dt) {
+    if ((this.resizeIn -= dt) <= 0) { this.resizeIn = RESIZE_EVERY; this.resize(); }
     for (const f of this.falling) {
       f.age += dt;
       if (f.tree) { const k = Math.min(1, f.age / 0.75); this.place(f.t, k * k * 1.5, Math.max(0, f.age - 1.2) * 0.5, f.age > 2 ? 0 : 1); } else this.place(f.t, 0, 0, Math.max(0, 1 - f.age * 3));

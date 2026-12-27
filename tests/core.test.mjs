@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Bot } from '../src/ai/Bot.js';
-import { BUILDINGS, CALLS, POP_LIMIT, RACES, TECHS, TICK, UNITS } from '../src/core/config.js';
+import { BUILDINGS, CALLS, NODES, POP_LIMIT, RACES, TECHS, TICK, UNITS } from '../src/core/config.js';
 import { raceOf } from '../src/core/Race.js';
 import { generateMap, MAPS } from '../src/core/MapGenerator.js';
 import { NavGrid } from '../src/core/NavGrid.js';
@@ -43,6 +43,23 @@ test('dozers harvest both resources and bank them', () => {
   w.commands.gather(d.slice(0, 2), w.economy.nearestNode('ore', d[0].x, d[0].z, 40)); w.commands.gather(d.slice(2), w.economy.nearestNode('tree', d[0].x, d[0].z, 40));
   run(w, 60);
   assert.ok(w.players[0].res.steel > start.steel + 60); assert.ok(w.players[0].res.timber > start.timber + 60);
+});
+
+test('iron ore grows back after it was mined out, trees do not', () => {
+  const w = make(), d = mine(w, 'dozer'), at = (type) => w.economy.nearestNode(type, d[0].x, d[0].z, 40), ore = at('ore'), tree = at('tree'), { rate, ripe } = NODES.ore.regrow;
+  const others = w.nodes.filter((n) => n.type === 'ore' && n !== ore); for (const n of others) n.spent = true; // nowhere else to go
+  ore.amount = tree.amount = 5; w.commands.gather(d.slice(0, 2), ore); w.commands.gather(d.slice(2, 4), tree); run(w, 25);
+  assert.equal(w.get(tree.id), null); assert.equal(w.get(ore.id), ore); assert.ok(ore.spent && ore.amount < ripe); assert.equal(w.nav.free(ore.cx, ore.cz), false, 'keeps its place');
+  assert.equal(ore.workers.size, 0); assert.ok(d.slice(0, 2).every((u) => u.idle && u.cargo.amount === 0), 'brought the last load home');
+  assert.equal(at('ore'), null); assert.match(w.commands.gather([d[0]], ore).reason, /growing back/); assert.ok(d[0].idle);
+  run(w, (ripe - ore.amount) / rate + 0.2); assert.equal(ore.spent, false); assert.equal(at('ore'), ore);
+  const before = w.players[0].res.steel; assert.ok(w.commands.gather([d[0]], ore).ok); run(w, 40); assert.ok(w.players[0].res.steel > before + 10);
+});
+
+test('ore never grows past what it held at first, and workers leave a spent deposit for the next', () => {
+  const w = make(), d = mine(w, 'dozer'), ore = w.economy.nearestNode('ore', d[0].x, d[0].z, 40), full = ore.full; ore.amount = full - 1; run(w, 10); assert.equal(ore.amount, full);
+  ore.amount = 2; w.commands.gather([d[0]], ore); run(w, 30); assert.ok(ore.spent); assert.equal(d[0].order?.name, 'gather'); assert.notEqual(d[0].order.id, ore.id);
+  assert.ok(w.commands.gather([d[1]], ore).ok); run(w, 1); assert.notEqual(d[1].order.id, ore.id);
 });
 
 test('building costs resources, takes time, and raises the tank limit', () => {

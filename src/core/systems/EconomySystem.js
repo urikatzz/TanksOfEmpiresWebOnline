@@ -4,7 +4,7 @@ import { atan2, cos, hypot, sin } from '../dmath.js';
 
 const MEND_EVERY = 0.5;
 
-/** Resources, construction, production queues, research and passive repair. */
+/** Resources and their regrowth, construction, production queues, research and passive repair. */
 export class EconomySystem {
   constructor(world) { this.world = world; this.mendIn = MEND_EVERY; }
 
@@ -27,7 +27,23 @@ export class EconomySystem {
       const rate = u.player.mods.regen + u.rank * 0.8;
       if (rate) u.hp = Math.min(u.maxHp, u.hp + rate * dt);
     }
+    this.regrow(dt);
     if ((this.mendIn -= dt) <= 0) { this.mendIn += MEND_EVERY; this.mend(MEND_EVERY); }
+  }
+
+  /** Whoever took the last of it calls this. What grows back keeps its place, so nothing can be built on it meanwhile. */
+  exhaust(n) {
+    if (!n.def.regrow) { this.world.remove(n); return; }
+    n.amount = 0; n.spent = true;
+  }
+
+  regrow(dt) {
+    for (const n of this.world.nodes) {
+      const { regrow } = n.def;
+      if (!regrow || n.amount >= n.full) continue;
+      n.amount = Math.min(n.full, n.amount + regrow.rate * dt);
+      if (n.amount >= regrow.ripe) n.spent = false;
+    }
   }
 
   /** War Rigs patch up friends on the ground around them, even under fire. Two rigs are no faster than one. */
@@ -115,7 +131,7 @@ export class EconomySystem {
     const { nav } = this.world, region = u ? nav.regionAt(u.x, u.z) : 0;
     for (const n of this.world.nodes) {
       if (type ? n.type !== type : n.type === 'vent') continue;
-      if (!n.def.workers) continue;
+      if (!n.def.workers || n.spent) continue;
       const d = hypot(n.x - x, n.z - z);
       if (d > radius || (n.workers.size >= n.def.workers && !n.workers.has(u?.id))) continue;
       if (u && !this.world.vision.isExplored(u.owner, n.x, n.z)) continue;

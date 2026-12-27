@@ -77,7 +77,10 @@ export class Commands {
     return check;
   }
   hasNitro(u) { return !!u.def.momentum && u.player.mods.nitro > 0; }
-  gather(units, node, append) { return this.assign(units, (u) => (u.def.worker && node.def.workers ? new GatherOrder(node) : null), append); }
+  gather(units, node, append) {
+    const check = this.checkGather(units, node, append);
+    return check.ok ? this.assign(units, (u) => (u.def.worker && node.def.workers ? new GatherOrder(node) : null), append) : check;
+  }
   service(units, target, append) { return this.assign(units, (u) => (u.def.worker && u !== target ? new ServiceOrder(target.id) : null), append); }
 
   /** Why a building cannot go here, or null if it can. */
@@ -107,6 +110,8 @@ export class Commands {
 
   /* The check* methods answer "would this work right now?" without doing anything. */
   checkAttack(units, target) { return !units.length || units.some((u) => u.weapon?.canHit(target)) ? OK : no(target.def.fly ? 'These tanks cannot hit aircraft' : 'These tanks cannot hit that'); }
+  /** Workers sent to a mined-out deposit take one beside it. A queued order may find it grown back by then. */
+  checkGather(units, node, append) { return append || !node.spent || units.some((u) => this.world.economy.nearestNode(node.type, node.x, node.z, 16, u)) ? OK : no('This deposit is still growing back'); }
   checkAim(buildings, target) {
     if (buildings.some((b) => this.canAim(b, target))) return OK;
     return no(buildings.some((b) => b.complete && b.weapon?.canHit(target)) ? 'Out of range' : target.def.fly ? 'These guns cannot hit aircraft' : 'These guns cannot hit that');

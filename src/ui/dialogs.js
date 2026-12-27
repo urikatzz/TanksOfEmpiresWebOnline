@@ -25,6 +25,7 @@ export function closeDialog() {
 const list = (rows) => `<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`, keys = (...k) => k.map((x) => `<kbd>${x}</kbd>`).join(' ');
 const BASICS = [
   ['Dozers and Scrappers', `Harvest timber and ore, build and repair. ${TOUCH ? 'Tap' : 'Right-click'} trees, ore, a seep, a site or a damaged tank.`],
+  ['Iron ore', 'Deposits slowly grow back. One that is mined out can be harvested again after about three minutes, but a fresh one holds far more, so keep expanding. Trees do not grow back.'],
   ['Oil', 'Comes from Derricks built on black seeps. It never runs out.'],
   ['Sheep', `Each one is worth 1 oil. Run it over, or select tanks and ${TOUCH ? 'tap' : 'right-click'} it to shoot.`],
   ['Tank limit', 'Supply Depots raise it, up to 200 each. Big tanks count for more than one. To free up room, select some of your own and use Destroy.'],

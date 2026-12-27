@@ -77,7 +77,7 @@ Scouts, Flame Tanks and towers stop bikes. Harpoon Trikes stop heavy tanks. Tita
 
 ## Rules worth knowing
 
-- **Resources.** Dozers harvest timber and steel. Oil comes from Derricks on black seeps and never runs out. Running over or shooting a sheep pays 1 oil; right-click or tap one with tanks selected to shoot it. Yards also trickle a little steel, so a match cannot deadlock when the ore is gone.
+- **Resources.** Dozers harvest timber and steel. Iron ore slowly grows back (`regrow` in `config.js`): a deposit that is mined out stays on the map, can be harvested again after about three minutes, and takes 28 to fill up completely, so new deposits are still worth fighting for. Trees do not grow back. Oil comes from Derricks on black seeps and never runs out. Running over or shooting a sheep pays 1 oil; right-click or tap one with tanks selected to shoot it. Yards also trickle a little steel, so a match cannot deadlock when all ore is mined out.
 - **Winning.** Destroy the last enemy HQ, or hold a Colossus (Fusion Age) for 4 minutes.
 - **Teams.** Allies share sight and can repair each other's tanks and buildings. A team is beaten when it has no HQ left, and surrenders once every person on it has. The tank limit is 200 each, in 1 against 1 and in 2 against 2. Allied bots help defend your base and join your attacks.
 - **Counters.** Hunters beat Heavies; Scouts and Flames beat Hunters and Artillery; Artillery and Flames beat buildings.

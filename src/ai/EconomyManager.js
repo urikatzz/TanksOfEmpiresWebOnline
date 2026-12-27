@@ -52,7 +52,7 @@ export class EconomyManager {
     const { world: w, done, id, seen } = this.bot, drops = done.filter((b) => b.def.dropoff);
     let best = null, bs = Infinity;
     for (const n of w.nodes) {
-      if (n.type !== type || n.workers.size >= n.def.workers || !w.vision.isExplored(id, n.x, n.z)) continue;
+      if (n.type !== type || n.spent || n.workers.size >= n.def.workers || !w.vision.isExplored(id, n.x, n.z)) continue;
       let home = Infinity;
       for (const b of drops) home = Math.min(home, hypot(b.x - n.x, b.z - n.z) - b.radius);
       if (home > 26) continue;

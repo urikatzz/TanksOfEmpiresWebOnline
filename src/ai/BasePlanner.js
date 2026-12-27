@@ -111,10 +111,10 @@ export class BasePlanner {
   /** When the ore near home runs dry, claim the nearest deposit that is still ours to take. */
   expand() {
     const { bot } = this, w = bot.world, drops = bot.done.filter((b) => b.def.dropoff);
-    const near = w.nodes.filter((n) => n.type === 'ore' && drops.some((b) => hypot(b.x - n.x, b.z - n.z) < 13)).length;
+    const near = w.nodes.filter((n) => n.type === 'ore' && !n.spent && drops.some((b) => hypot(b.x - n.x, b.z - n.z) < 13)).length;
     if (near > 3) return false;
     const far = (n) => hypot(n.x - bot.home.x, n.z - bot.home.z) + Math.max(0, 40 - hypot(n.x - bot.enemyHome.x, n.z - bot.enemyHome.z)) * 2;
-    const free = w.nodes.filter((n) => n.type === 'ore' && bot.ours(n) && w.vision.isExplored(bot.id, n.x, n.z) && !drops.some((b) => hypot(b.x - n.x, b.z - n.z) < 13) && !bot.seen.some((e) => e.weapon && hypot(e.x - n.x, e.z - n.z) < 12));
+    const free = w.nodes.filter((n) => n.type === 'ore' && !n.spent && bot.ours(n) && w.vision.isExplored(bot.id, n.x, n.z) && !drops.some((b) => hypot(b.x - n.x, b.z - n.z) < 13) && !bot.seen.some((e) => e.weapon && hypot(e.x - n.x, e.z - n.z) < 12));
     if (!free.length) return false;
     const best = free.reduce((a, b) => (far(a) < far(b) ? a : b));
     this.yardAt = { x: best.x, z: best.z };

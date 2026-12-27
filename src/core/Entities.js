@@ -107,6 +107,7 @@ export class ResourceNode {
     this.amount = this.full = amount;
     this.workers = new Set();
     this.derrick = 0;
+    this.spent = false; // mined out, and not grown back far enough yet
     this.alive = true;
   }
   rect() { return { x0: this.cx, z0: this.cz, x1: this.cx + this.size - 1, z1: this.cz + this.size - 1 }; }

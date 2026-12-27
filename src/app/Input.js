@@ -155,7 +155,7 @@ export class Input {
     let color = 0x8fdf7a;
     if (foe) { const r = this.fireAt(t, append); if (!r.ok) { hud.refuse(r); return; } if (dozers.length) c.move(dozers, p.x, p.z, append); color = 0xff5a40; }
     else if (t?.kind === 'node' && dozers.length) {
-      if (t.type === 'vent') { const r = c.build(dozers, 'derrick', t.cx, t.cz, append); if (!r.ok) { hud.refuse(r); return; } sound.ui('place'); } else c.gather(dozers, t, append);
+      if (t.type === 'vent') { const r = c.build(dozers, 'derrick', t.cx, t.cz, append); if (!r.ok) { hud.refuse(r); return; } sound.ui('place'); } else { const r = c.gather(dozers, t, append); if (!r.ok) { hud.refuse(r); return; } }
       if (army.length) c.move(army, p.x, p.z, append); color = 0xe2ad45;
     } else if (t && t.team === this.game.team && dozers.length && (t.kind === 'building' ? !t.complete || t.hp < t.maxHp : t.hp < t.maxHp && !sel.has(t))) { c.service(dozers, t, append); if (army.length) c.move(army, p.x, p.z, append); color = 0xe2ad45; }
     else c.move(units, p.x, p.z, append);
