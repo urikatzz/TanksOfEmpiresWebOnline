@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Bot } from '../src/ai/Bot.js';
-import { BUILDINGS, TICK, UNITS } from '../src/core/config.js';
+import { BUILDINGS, RACES, TICK, UNITS } from '../src/core/config.js';
 import { ROCK, WATER } from '../src/core/MapGenerator.js';
+import { raceOf } from '../src/core/Race.js';
 import { World } from '../src/core/World.js';
 
 const make = (o = {}) => new World({ seed: 3, mapId: 'valley', players: [{ name: 'A', color: 'blue' }, { name: 'B', color: 'red' }], ...o });
@@ -36,7 +37,7 @@ test('air and ground do not push each other around', () => {
 
 test('only guns with an air rating can hit aircraft', () => {
   const hits = (t) => (t.weapon?.bonus.air ?? 0) > 0, pick = (table) => Object.keys(table).filter((t) => hits(table[t]));
-  assert.deepEqual(pick(UNITS), ['scout', 'tesla', 'sidecar']); assert.deepEqual(pick(BUILDINGS), ['hq', 'tower', 'flak', 'arctower']);
+  assert.deepEqual(pick(UNITS), ['scout', 'flaktank', 'tesla', 'sidecar', 'flakbike']); assert.deepEqual(pick(BUILDINGS), ['hq', 'tower', 'flak', 'arctower']);
   for (const type of ['battle', 'heavy', 'artillery', 'flame', 'hunter', 'titan']) {
     const w = make(), f = field(w), gun = put(w, type, 0, f.x, f.z), foe = put(w, 'hornet', 1, f.x + 3, f.z); foe.weapon = null; see(w);
     assert.equal(w.commands.attack([gun], foe).ok, false, type); w.commands.attackMove([gun], f.x + 6, f.z); run(w, 6);
@@ -60,6 +61,44 @@ test('a Flak Tower ignores ground tanks and shoots down aircraft', () => {
   const w = make(), f = field(w), t = w.addBuilding('flak', 0, Math.floor(f.x), Math.floor(f.z), true), tank = put(w, 'battle', 1, f.x + 5, f.z); tank.weapon = null; run(w, 5);
   assert.equal(tank.hp, tank.maxHp);
   const foe = put(w, 'hornet', 1, f.x + 5, f.z + 1); run(w, 8); assert.equal(foe.alive, false); assert.ok(t.alive);
+});
+
+const FLAK = ['flaktank', 'flakbike'];
+test('each race has a unit made to shoot down aircraft, as soon as there are any', () => {
+  const trained = (r) => r.buildMenu.flatMap((t) => r.building(t).trains ?? []), first = Math.min(...FLYERS.map((t) => UNITS[t].age));
+  for (const id of Object.keys(RACES)) { const own = trained(raceOf(id)).filter((t) => FLAK.includes(t)); assert.equal(own.length, 1, id); assert.ok(UNITS[own[0]].age <= first, id); }
+  for (const t of FLAK) for (const f of FLYERS) assert.ok(UNITS[t].weapon.range > UNITS[f].weapon.range, `${f} out-ranges ${t}`);
+});
+
+test('mobile flak beats its price in aircraft, and loses to tanks', () => {
+  for (const type of FLAK) for (const flyer of FLYERS) {
+    const w = make(), f = field(w), price = (t) => UNITS[t].cost.steel + UNITS[t].cost.oil, n = Math.max(1, Math.floor((price(flyer) * 2) / price(type)));
+    const guns = Array.from({ length: n }, (_, i) => put(w, type, 0, f.x + i, f.z)), foes = [0, 1].map((i) => put(w, flyer, 1, f.x + i, f.z + 9)); see(w);
+    w.commands.attackMove(guns, f.x, f.z + 9); w.commands.attackMove(foes, f.x, f.z); run(w, 40); assert.ok(guns.some((u) => u.alive) && !foes.some((u) => u.alive), `${type} against ${flyer}`);
+  }
+  for (const type of FLAK) { const w = make(), f = field(w), gun = put(w, type, 0, f.x, f.z), foe = put(w, 'battle', 1, f.x + 4, f.z); see(w); w.commands.attack([gun], foe); run(w, 60); assert.ok(!gun.alive && foe.alive, type); }
+});
+
+test('mobile flak stops for ground tanks too, but shoots at aircraft first', () => {
+  for (const type of FLAK) {
+    const w = make(), f = field(w), gun = put(w, type, 0, f.x, f.z), tank = put(w, 'battle', 1, f.x + 3, f.z), foe = put(w, 'hornet', 1, f.x, f.z + 5); tank.weapon = foe.weapon = null; tank.hp = tank.maxHp = foe.hp = foe.maxHp = 9999; see(w);
+    assert.equal(w.weapons.findTarget(gun, gun.range), foe, type); run(w, 4); assert.ok(foe.hp < foe.maxHp, type); assert.equal(tank.hp, tank.maxHp, type);
+    w.remove(foe); w.commands.attackMove([gun], f.x + 12, f.z); run(w, 4); assert.ok(tank.hp < tank.maxHp, type);
+  }
+});
+
+test('flak that bursts in the air spares what is below, and the other way round', () => {
+  const w = make(), f = field(w), gun = put(w, 'flaktank', 0, f.x - 4, f.z), above = put(w, 'hornet', 1, f.x, f.z), wing = put(w, 'hornet', 1, f.x + 1, f.z), below = put(w, 'battle', 1, f.x + 0.4, f.z), beside = put(w, 'battle', 1, f.x + 1.5, f.z); for (const u of [above, wing, below, beside]) u.weapon = null; see(w);
+  gun.weapon.forcedId = above.id; w.weapons.fire(gun, above); for (let i = 0; i < 20; i++) w.weapons.fly(TICK); assert.ok(above.hp < above.maxHp && wing.hp < wing.maxHp); assert.equal(below.hp, below.maxHp); assert.equal(beside.hp, beside.maxHp);
+  const hp = [above.hp, wing.hp]; w.weapons.fire(gun, below); for (let i = 0; i < 20; i++) w.weapons.fly(TICK); assert.ok(below.hp < below.maxHp && beside.hp < beside.maxHp); assert.deepEqual([above.hp, wing.hp], hp);
+});
+
+test('bots of both races train mobile flak only once they have seen aircraft', () => {
+  for (const [race, type] of [['legion', 'flaktank'], ['reapers', 'flakbike']]) {
+    const w = make({ players: [{ name: 'A', color: 'blue' }, { name: 'B', color: 'red', race }] }), bot = new Bot(w, 1, 'hard'), { army } = bot, types = raceOf(race).building('heavyworks').trains, picks = () => new Set(Array.from({ length: 200 }, () => army.choose(types)));
+    run(w, 3, bot); // long enough for a first look around
+    assert.ok(!picks().has(type), race); army.memory.air = 6; assert.ok(picks().has(type), race);
+  }
 });
 
 test('a guard gives up on an aircraft it cannot reach', () => {

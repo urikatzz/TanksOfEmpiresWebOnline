@@ -92,6 +92,13 @@ export const UNITS = {
     speed: 2.4, turn: 2.6, radius: 0.6, sight: 9.5, age: 2, from: 'heavyworks', turreted: false,
     weapon: shell({ damage: 50, reload: 2.7, range: 8.2, speed: 34, bonus: { light: 0.55, medium: 1.1, heavy: 1.75, structure: 0.35 } }),
   },
+  /** The guns reach a little further than any aircraft can shoot. On the ground they only sting, so it needs an escort. */
+  flaktank: {
+    name: 'Flak Tank', role: 'Shoots down flying tanks, bombers and transports. Barely scratches anything on the ground',
+    cost: { timber: 0, steel: 100, oil: 45 }, time: 17, pop: 2, hp: 230, armor: 'medium',
+    speed: 2.9, turn: 3.0, radius: 0.58, sight: 10, age: 2, from: 'heavyworks', turreted: true,
+    weapon: shell({ damage: 9, reload: 0.6, range: 7.8, speed: 32, splash: 0.9, barrels: 2, bonus: { light: 0.35, medium: 0.25, heavy: 0.12, structure: 0.1, air: 1.5 } }),
+  },
   heavy: {
     name: 'Heavy Tank', role: 'Thick armour that holds the line',
     cost: { timber: 0, steel: 190, oil: 100 }, time: 27, pop: 3, hp: 620, armor: 'heavy',
@@ -155,6 +162,13 @@ export const UNITS = {
     speed: 3.6, turn: 3.6, radius: 0.54, sight: 9.5, age: 2, from: 'heavyworks', turreted: true, tactic: 'circle', momentum: { damage: 0.25, dodge: 0.2 },
     weapon: shell({ damage: 36, reload: 2.5, range: 7, speed: 26, snare: { slow: 0.5, time: 3 }, bonus: { light: 0.55, medium: 1.05, heavy: 1.75, structure: 0.35 } }),
   },
+  /** The Reapers' answer to the Flak Tank: weaker guns that make up for it at speed. */
+  flakbike: {
+    name: 'Flak Bike', role: 'Shoots down flying tanks and bombers while riding rings below them. Barely scratches anything on the ground',
+    cost: { timber: 0, steel: 90, oil: 40 }, time: 16, pop: 2, hp: 165, armor: 'light',
+    speed: 4.1, turn: 4.2, radius: 0.54, sight: 10, age: 2, from: 'heavyworks', turreted: true, tactic: 'circle', momentum: { damage: 0.3, dodge: 0.2 },
+    weapon: shell({ damage: 7, reload: 0.6, range: 7.2, speed: 32, splash: 0.9, barrels: 2, bonus: { light: 0.35, medium: 0.25, heavy: 0.12, structure: 0.1, air: 1.5 } }),
+  },
   quad: {
     name: 'Rocket Quad', role: 'Fires a salvo at buildings, then drives off to reload',
     cost: { timber: 0, steel: 150, oil: 110 }, time: 26, pop: 3, hp: 220, armor: 'medium',
@@ -199,7 +213,7 @@ export const BUILDINGS = {
     size: 2, hp: 1100, cost: { timber: 80, steel: 90, oil: 0 }, time: 18, age: 2, sight: 11,
     weapon: shell({ damage: 17, reload: 0.8, range: 10, high: 18, speed: 32, splash: 1.2, barrels: 2, bonus: { air: 1.4 } }),
   },
-  heavyworks: { name: 'Heavy Works', role: 'Builds Flame Tanks, Hunters, Heavies and Artillery', size: 4, hp: 2300, cost: { timber: 220, steel: 160, oil: 0 }, time: 34, age: 2, sight: 7, trains: ['flame', 'hunter', 'heavy', 'artillery'] },
+  heavyworks: { name: 'Heavy Works', role: 'Builds Flame Tanks, Hunters, Flak Tanks, Heavies and Artillery', size: 4, hp: 2300, cost: { timber: 220, steel: 160, oil: 0 }, time: 34, age: 2, sight: 7, trains: ['flame', 'hunter', 'flaktank', 'heavy', 'artillery'] },
   airfield: { name: 'Airfield', role: 'Builds flying tanks: Hornets and Skybreakers', size: 4, hp: 1700, cost: { timber: 200, steel: 170, oil: 60 }, time: 32, age: 2, sight: 8, trains: ['hornet', 'skybreaker'] },
   armory: { name: 'Armory', role: 'Researches guns, armour and engines', size: 3, hp: 1400, cost: { timber: 180, steel: 110, oil: 0 }, time: 26, age: 2, sight: 6, techs: ['shells1', 'shells2', 'shells3', 'plating1', 'plating2', 'plating3', 'engines', 'optics', 'crews'] },
   arctower: {
@@ -280,7 +294,7 @@ export const TECHS = {
 export const RACES = {
   legion: {
     name: 'Iron Legion', blurb: 'Balanced tanks with thick armour, artillery and aircraft', worker: 'dozer', scout: 'scout', salvage: 0, without: ['jumptower'], buildings: {},
-    unlocks: [null, '', 'Heavy Works, Armory, Airfield, Gun Tower, Flak Tower, Flame Tank, Hunter, Hornet', 'Heavy Tank, Artillery, Skybreaker, Arc Tower, Bomber Command', 'Titan Forge, Tesla Tank, Titan, The Colossus'],
+    unlocks: [null, '', 'Heavy Works, Armory, Airfield, Gun Tower, Flak Tower, Flame Tank, Hunter, Flak Tank, Hornet', 'Heavy Tank, Artillery, Skybreaker, Arc Tower, Bomber Command', 'Titan Forge, Tesla Tank, Titan, The Colossus'],
   },
   reapers: {
     name: 'Road Reapers', blurb: 'Fast, fragile bikers. Hit harder at speed and strip steel from every kill', worker: 'scrapper', scout: 'dirtbike', salvage: 0.25, without: ['airfield', 'bomber'], raids: true,
@@ -289,10 +303,10 @@ export const RACES = {
       yard: { role: 'Drop-off point for Scrappers. Also recycles a trickle of steel', techs: ['claws1', 'claws2', 'claws3', 'hoppers', 'drills', 'strip1', 'strip2'] },
       armory: { role: 'Researches speed, nitro, fire and harpoons', techs: ['throttle1', 'throttle2', 'throttle3', 'riders1', 'riders2', 'nitro', 'trophies', 'barbs', 'napalm', 'racks', 'cages', 'workshop'] },
       factory: { name: 'Chop Shop', role: 'Builds Dirt Bikes and Sidecars', trains: ['dirtbike', 'sidecar'] },
-      heavyworks: { name: 'Burnout Yard', role: 'Builds Torch Bikes, Harpoon Trikes and Rocket Quads', trains: ['torch', 'trike', 'quad'] },
+      heavyworks: { name: 'Burnout Yard', role: 'Builds Torch Bikes, Harpoon Trikes, Flak Bikes and Rocket Quads', trains: ['torch', 'trike', 'flakbike', 'quad'] },
       lab: { name: 'Rig Foundry', role: 'Builds War Rigs', trains: ['warrig'] },
     },
-    unlocks: [null, '', 'Burnout Yard, Armory, Gun Tower, Flak Tower, Torch Bike, Harpoon Trike', 'Rocket Quad, Arc Tower, Jump Tower', 'Rig Foundry, War Rig, The Colossus'],
+    unlocks: [null, '', 'Burnout Yard, Armory, Gun Tower, Flak Tower, Torch Bike, Harpoon Trike, Flak Bike', 'Rocket Quad, Arc Tower, Jump Tower', 'Rig Foundry, War Rig, The Colossus'],
   },
 };
 

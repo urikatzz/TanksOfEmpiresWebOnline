@@ -141,6 +141,21 @@ export const BIKES = {
     return { body: b.build({ ground: 0.18 }), crew: c.build({ ground: 0.05 }), turret: t.build({ ground: 0.01 }), barrel: g.build({ ground: 0.01 }), pivot: [0, 0.52, -0.44], muzzle: [0, 0.36, 0.95], exhaust: [0.17, 0.28, -0.5], ruts: [-0.7, 0.7] };
   },
 
+  /** A long bike held level by a wheel on either side, so that two heavy guns can point at the sky without tipping it over. */
+  flakbike(s) {
+    const b = new GeoKit(), c = new GeoKit(), t = new GeoKit(), g = new GeoKit(), BRASS = 0xb08a42;
+    chopper(b, s, { base: 0.58, r: 0.23, w: 0.13, seat: 0.46 }); rider(c, s, 0, 0.5, 0.08); trick(b, s, 0.2, 0.44, 0.7);
+    for (const d of [-1, 1]) b.wheel({ x: d * 0.44, z: -0.34, r: 0.19, w: 0.12, side: d }).box(0.15, 0.03, 0.34, d * 0.44, 0.41, -0.34, s.team, { b: 0.01 }).cyl(0.024, 0.024, 0.4, d * 0.22, 0.24, -0.24, s.gun, { axis: 'x', seg: 6, metal: 0.6 }).cyl(0.024, 0.024, 0.4, d * 0.22, 0.24, -0.44, s.gun, { axis: 'x', seg: 6, metal: 0.6 }).box(0.13, 0.15, 0.26, d * 0.25, 0.3, -0.34, s.canvas, { b: 0.02 });
+    b.box(0.42, 0.05, 0.46, 0, 0.47, -0.36, s.dark, { b: 0.015 });
+    t.cyl(0.08, 0.13, 0.2, 0, 0, 0, s.dark, { seg: 10 }); for (const d of [-1, 1]) t.box(0.03, 0.2, 0.16, d * 0.09, 0.16, 0, s.light, { b: 0.008 }).box(0.17, 0.26, 0.025, d * 0.25, 0.16, 0.14, d > 0 ? s.team : s.light, { rx: -0.35, b: 0.008 });
+    // Two long barrels fed from drums, and a ring to aim through.
+    const e = -0.65, at = (d) => [0.3 + Math.sin(-e) * d, Math.cos(e) * d]; g.box(0.3, 0.12, 0.24, 0, 0.24, 0, s.dark, { rx: e, b: 0.02 });
+    for (const x of [-0.12, 0.12]) { const [y, z] = at(0.4), [ty, tz] = at(0.84); g.cyl(0.024, 0.036, 0.84, x, y, z, s.gun, { axis: 'z', rx: e, seg: 9, metal: 0.6 }).cyl(0.05, 0.034, 0.12, x, ty, tz, s.gun, { axis: 'z', rx: e, seg: 9, metal: 0.5 }).cyl(0.1, 0.1, 0.08, x * 1.9, 0.33, 0, BRASS, { axis: 'x', seg: 12, metal: 0.8 }); }
+    { const [y, z] = at(0.3); g.torus(0.06, 0.009, 0, y + 0.12, z - 0.08, CHROME, { upright: true, metal: 0.9, seg: 14 }); }
+    const [my, mz] = at(0.92);
+    return { body: b.build({ ground: 0.15 }), crew: c.build({ ground: 0.05 }), turret: t.build({ ground: 0.01 }), barrel: g.build({ ground: 0.01 }), pivot: [0, 0.52, -0.36], muzzle: [0, my, mz], barrelGap: 0.12, exhaust: [0.12, 0.24, -0.74], ruts: [-0.8, 0, 0.8] };
+  },
+
   quad(s) {
     const b = new GeoKit(), c = new GeoKit(), t = new GeoKit(), g = new GeoKit();
     for (const d of [-1, 1]) for (const z of [-0.46, 0.46]) b.wheel({ x: d * 0.42, z, r: 0.25, w: 0.2, side: d }).box(0.26, 0.04, 0.46, d * 0.41, 0.5, z, s.paint, { b: 0.012 }).cyl(0.025, 0.025, 0.3, d * 0.24, 0.27, z, s.gun, { axis: 'x', rz: d * 0.2, seg: 6, metal: 0.6 });

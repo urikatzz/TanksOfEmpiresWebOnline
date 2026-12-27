@@ -51,6 +51,8 @@ export class ArmyManager {
     const weight = {
       scout: 0.7 + (m.light / total) * 1.2 + (m.air / total) * 5, battle: 1.7 + (m.light / total),
       flame: 0.8 + (m.light / total) * 1.5, hunter: 0.8 + (m.heavy / total) * 4 + (m.medium / total) * 1.2,
+      // Next to useless on the ground: only trained once aircraft have been seen, and a few are enough.
+      flaktank: (have('flaktank') < 3 ? 6 : 0.2) * (m.air / total), flakbike: (have('flakbike') < 3 ? 6 : 0.2) * (m.air / total),
       heavy: 1.6 + (m.medium / total) * 1.5, artillery: have('artillery') < 4 ? 1 : 0.05,
       tesla: 1.4 + (m.light + m.medium) / total + (m.air / total) * 3, titan: have('titan') < 4 ? 1.7 : 0.4,
       hornet: have('hornet') < 8 ? 0.8 + m.light / total : 0.1, skybreaker: have('skybreaker') < 5 ? 1.4 : 0.1,

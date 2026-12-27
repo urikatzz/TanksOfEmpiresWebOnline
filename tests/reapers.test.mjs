@@ -83,7 +83,7 @@ test('a Reaper bot grows through the ages and fields its whole roster', () => {
   const w = make({ seed: 5 }), bots = [new Bot(w, 0, 'hard'), new Bot(w, 1, 'normal')], seen = new Set(); w.players[0].incomeScale = 2;
   w.events.on('trained', ({ unit: u }) => { if (u.owner === 0) seen.add(u.type); }); run(w, 900, ...bots);
   for (const t of ['dirtbike', 'sidecar', 'torch', 'trike']) assert.ok(seen.has(t), `${t} missing from ${[...seen]}`);
-  for (const t of seen) assert.ok(['scrapper', 'dirtbike', 'sidecar', 'torch', 'trike', 'quad', 'warrig'].includes(t), t);
+  for (const t of seen) assert.ok(['scrapper', 'dirtbike', 'sidecar', 'torch', 'trike', 'flakbike', 'quad', 'warrig'].includes(t), t);
 });
 
 /** Gives a player finished research. */

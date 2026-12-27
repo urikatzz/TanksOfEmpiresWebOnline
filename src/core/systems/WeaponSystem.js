@@ -6,6 +6,7 @@ import { cos, hypot, sin } from '../dmath.js';
 const TURRET_TURN = 3.8;
 /** Shells and rockets find the target they were fired at. Lobbed ones come down where they were aimed. */
 const homes = (p) => p.kind !== 'arc';
+const aloft = (t) => armorClass(t) === 'air';
 
 /** Aiming, firing, projectiles in flight and damage. */
 export class WeaponSystem {
@@ -88,7 +89,7 @@ export class WeaponSystem {
   fire(e, t) {
     const w = this.world, d = e.weapon.def, dist = hypot(t.x - e.x, t.z - e.z);
     w.events.emit('fire', { shooter: e, target: t, kind: d.kind });
-    if (d.kind === 'flame') { this.splash(t.x, t.z, d.splash, d, e, t); w.damage(t, this.amount(e, d, t), e); return; }
+    if (d.kind === 'flame') { this.splash(t.x, t.z, d.splash, d, e, t, aloft(t)); w.damage(t, this.amount(e, d, t), e); return; }
     if (d.kind === 'tesla') { this.chain(e, t, d); return; }
     const barrels = (d.barrels ?? 1) + (d.kind === 'arc' ? e.player.mods.rockets : 0);
     for (let i = 0; i < barrels; i++) {
@@ -99,7 +100,7 @@ export class WeaponSystem {
         if (t.kind === 'unit') { tx += sin(t.heading) * t.mover.speed * time * 0.6; tz += cos(t.heading) * t.mover.speed * time * 0.6; }
         tx += (w.rng.next() - 0.5) * 1.3; tz += (w.rng.next() - 0.5) * 1.3;
       }
-      this.projectiles.push({ kind: d.kind, sx: e.x, sz: e.z, tx, tz, targetId: t.id, shooter: e, def: d, t: -i * 0.12, time: Math.max(0.06, time), side: barrels > 1 ? (i * 2) / (barrels - 1) - 1 : 0, dead: false });
+      this.projectiles.push({ kind: d.kind, sx: e.x, sz: e.z, tx, tz, targetId: t.id, aloft: aloft(t), shooter: e, def: d, t: -i * 0.12, time: Math.max(0.06, time), side: barrels > 1 ? (i * 2) / (barrels - 1) - 1 : 0, dead: false });
     }
   }
 
@@ -112,8 +113,8 @@ export class WeaponSystem {
       if (p.t < p.time) continue;
       p.dead = true;
       w.events.emit('impact', { x: p.tx, z: p.tz, kind: p.kind, splash: p.def.splash, target: t, shooter: p.shooter, shot: p });
-      if (homes(p)) { if (t) this.strike(p, t); if (p.def.splash) this.splash(p.tx, p.tz, p.def.splash, p.def, p.shooter, t); }
-      else this.splash(p.tx, p.tz, p.def.splash, p.def, p.shooter, null);
+      if (homes(p)) { if (t) this.strike(p, t); if (p.def.splash) this.splash(p.tx, p.tz, p.def.splash, p.def, p.shooter, t, p.aloft); }
+      else this.splash(p.tx, p.tz, p.def.splash, p.def, p.shooter, null, p.aloft);
     }
     this.projectiles = this.projectiles.filter((p) => !p.dead);
   }
@@ -141,8 +142,9 @@ export class WeaponSystem {
     for (const t of hit) { w.damage(t, this.amount(e, d, t) * power, e); power *= 0.67; }
   }
 
-  splash(x, z, r, d, shooter, except) {
-    const w = this.world, hits = [], hurts = (t) => d.bonus[armorClass(t)] > 0;
+  /** A blast up in the air leaves the ground alone and the other way round. Without `high` it hurts whatever the gun can hit. */
+  splash(x, z, r, d, shooter, except, high = null) {
+    const w = this.world, hits = [], hurts = (t) => d.bonus[armorClass(t)] > 0 && (high === null || high === aloft(t));
     w.movement.hash.query(x, z, r + 1.2, (u) => { if (u.team !== shooter.team && u !== except && u.alive && hurts(u) && edgeDistance(x, z, u) < r) hits.push(u); });
     for (const b of w.buildings) if (b.team !== shooter.team && b !== except && hurts(b) && edgeDistance(x, z, b) < r * 0.6) hits.push(b);
     for (const t of hits) w.damage(t, this.amount(shooter, d, t) * (except ? 0.45 : 1 - 0.5 * (edgeDistance(x, z, t) / r)), shooter);

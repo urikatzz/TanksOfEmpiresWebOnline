@@ -61,7 +61,7 @@ export class BattleView {
       if (kind === 'flame') { fx.flame(...this.muzzle(s), ...this.centre(t)); return; }
       if (kind === 'tesla') return;
       if (kind === 'rocket') { fx.launch(...this.muzzle(s), s.weapon.aim); this.rattle(s.x, s.z, 0.07); return; }
-      const power = { scout: 0.55, titan: 2, artillery: 1.8, heavy: 1.4, hunter: 1.3, hornet: 0.6, skybreaker: 1.4, flak: 0.8, dirtbike: 0.4, sidecar: 0.55, trike: 0.9, quad: 0.8, warrig: 1.5 }[s.type] ?? 1;
+      const power = { scout: 0.55, titan: 2, artillery: 1.8, heavy: 1.4, hunter: 1.3, hornet: 0.6, skybreaker: 1.4, flak: 0.8, flaktank: 0.6, flakbike: 0.55, dirtbike: 0.4, sidecar: 0.55, trike: 0.9, quad: 0.8, warrig: 1.5 }[s.type] ?? 1;
       for (const side of s.weapon.def.barrels ? [-1, 1] : [0]) fx.muzzle(...this.muzzle(s, side), s.weapon.aim, power);
       if (power > 1.3) { if (!s.def.fly) fx.dust(s.x, s.z, 0.8, 0.4); this.rattle(s.x, s.z, power * 0.09); }
     });
