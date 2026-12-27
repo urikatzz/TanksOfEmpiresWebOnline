@@ -21,9 +21,9 @@ const RETURN = 80, CARCASSES = 120;
  * Events: `killed` {sheep, by}, then `crushed` {sheep, unit, side} or `blasted` {sheep}; `bleat` {sheep}.
  */
 export class Herd {
-  /** `free(x, z)` tells whether nothing stands there. */
-  constructor(map, free, seed = map.seed) {
-    this.map = map; this.free = free; this.rng = new Rng(seed + 77); this.events = new EventBus(); this.sheep = []; this.byId = new Map(); this.dead = []; this.flocks = [];
+  /** `free(x, z)` tells whether nothing stands there. `rest` is how many seconds a flock that is gone stays away. */
+  constructor(map, free, seed = map.seed, rest = RETURN) {
+    this.rest = rest; this.map = map; this.free = free; this.rng = new Rng(seed + 77); this.events = new EventBus(); this.sheep = []; this.byId = new Map(); this.dead = []; this.flocks = [];
     // Flocks come in pairs, turned 180 degrees like the map itself, so both sides find the same oil. Some graze near each base from the start.
     for (const b of map.bases.slice(0, map.bases.length / 2)) this.settlePair((x, z) => { const d = hypot(x - b.x, z - b.z); return d > 8 && d < 17; });
     for (let n = Math.round((map.size * map.size) / LAND / 2); n > 0; n--) this.settlePair();
@@ -72,7 +72,7 @@ export class Herd {
     for (const s of this.sheep) { if (s.alive) this.watch(s, near, dt); if (s.alive) this.live(s, dt); }
     this.spread(dt);
     if (this.sheep.some((s) => !s.alive)) this.sheep = this.sheep.filter((s) => s.alive);
-    for (const f of this.flocks) if (!f.count && (f.gone += dt) > RETURN && !this.resettle(f, unseen)) f.gone = RETURN - 10;
+    for (const f of this.flocks) if (!f.count && (f.gone += dt) > this.rest && !this.resettle(f, unseen)) f.gone = this.rest - 10;
   }
 
   /** Looks out for vehicles, sometimes too late. */

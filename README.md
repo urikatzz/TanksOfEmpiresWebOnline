@@ -1,6 +1,6 @@
 # Tanks Empires
 
-A real-time strategy game for the browser: you against the bot, 2 against 2 with a bot ally, or online with friends. Harvest, build a base, advance through four ages and flatten the enemy Command HQ. Lead the tanks of the Iron Legion or the bikes of the Road Reapers.
+A real-time strategy game for the browser: you against the bot, 2 against 2 with a bot ally, or online with friends. Harvest, build a base, advance through four ages and flatten the enemy Command HQ. Or race the clock in a sheep hunt. Lead the tanks of the Iron Legion or the bikes of the Road Reapers.
 
 **[Play it in your browser](https://urikatzz.github.io/TanksOfEmpiresWebOnline/)**
 
@@ -17,7 +17,7 @@ Use Node 18 or later. Three.js 0.187, the artwork and the fonts are bundled, so 
 
 ## Controls
 
-Choose **Live view** on the title screen to watch two computer commanders fight in the background. Choose it again to return to the cover art.
+Choose **Live view** on the title screen to watch two computer commanders fight in the background. Choose it again to return to the cover art. **Watch the film** plays a 45-second battle between the two armies.
 
 | Input | Action |
 | --- | --- |
@@ -79,6 +79,7 @@ Scouts, Flame Tanks and towers stop bikes. Harpoon Trikes stop heavy tanks. Tita
 
 - **Resources.** Dozers harvest timber and steel. Iron ore slowly grows back (`regrow` in `config.js`): a deposit that is mined out stays on the map, can be harvested again after about three minutes, and takes 28 to fill up completely, so new deposits are still worth fighting for. Trees do not grow back. Oil comes from Derricks on black seeps and never runs out. Running over or shooting a sheep pays 1 oil; right-click or tap one with tanks selected to shoot it. Yards also trickle a little steel, so a match cannot deadlock when all ore is mined out.
 - **Winning.** Destroy the last enemy HQ, or hold a Colossus (Fusion Age) for 4 minutes.
+- **Sheep hunt.** Pick 5, 10 or 15 minutes as the goal, in the battle setup or as the host of an online room. The side that kills the most sheep in that time wins; with a tie the next sheep decides. Every sheep counts, whether shot, run over or bombed, and allies share one score. Everything else works as usual, so you can also fight, and losing the last HQ loses at once. Tanks sent after a sheep go on to the next one nearby by themselves and shoot back at tanks in range. Flocks come back after 20 seconds instead of 80, and sheep in sight show as white dots on the minimap.
 - **Teams.** Allies share sight and can repair each other's tanks and buildings. A team is beaten when it has no HQ left, and surrenders once every person on it has. The tank limit is 200 each, in 1 against 1 and in 2 against 2. Allied bots help defend your base and join your attacks.
 - **Counters.** Hunters beat Heavies; Scouts and Flames beat Hunters and Artillery; Artillery and Flames beat buildings.
 - **Towers take orders.** They shoot by themselves, but can be told what to shoot first. The order stands until the target is destroyed or *Fire at will* is pressed. While the target is out of range they defend themselves as usual. Enemy buildings out of range are refused, because they will never come closer.
@@ -98,6 +99,7 @@ src/net/     online play: lobby, direct connection, lockstep
 src/ui/      HUD, minimap, menus, and their styles in css/
 src/audio/   synthesized sound, and the music
 src/app/     wiring: game loop, input, selection
+tools/film/  the C++ program that paints the film on the title screen
 ```
 
 - The simulation runs at a fixed 20 ticks per second. Rendering interpolates between ticks, so game speed does not depend on frame rate.
@@ -117,6 +119,7 @@ src/app/     wiring: game loop, input, selection
 - Panels are redrawn about eight times a second through `patch` in `ui/dom.js`, which changes only what differs. Replacing a button while it is being pressed would lose the click.
 - The metal frames are small SVGs in `assets/ui/`, stretched with `border-image`.
 - **Music follows the fighting.** The title screen has a song of its own, `assets/music/menu.mp3`, which `Theme` streams and repeats; it starts with the page where the browser allows that, and otherwise with the first click or key. In battle, `Soundtrack` tracks how many shots are being fired. A single shot by the player at anything of the enemy's is enough to start the battle music, and shots at sheep never count. `Score` crossfades two loops by it, `assets/music/calm.mp3` and `battle.mp3`. Every match starts the calm loop from the top, and `Opening` lets it begin quiet and muffled and reach full strength over 75 seconds. While they load, or if either is missing, `March` generates music in code instead. A new recording also needs its exact length in `LOOPS` and must repeat its first half second at the end.
+- **The film is painted in C++, not recorded.** `tools/film/make.sh` rebuilds `assets/film/legions.mp4`; it needs a C++17 compiler, ffmpeg and Node 22.15 or later, and takes a few minutes. `export-models.mjs` writes out the game's own models, `battle.h` is the script of 13 shots, cut on the bars of `battle.mp3`, and `renderer.h` paints them with [AnyStyle](https://github.com/artdanish88/aivza-anystyle). The same script tells `sound.h` which effect to make and when. Every frame depends only on its time, so `film picture MODELS FONT OUT.mp4 FROM TO` repaints a single shot. In the game, `ui/Cinema.js` shows the film; it is downloaded only when opened, and the title song waits until it is over.
 - Effects and music have their own volume, set in the battle menu or under Sound on the title screen, and kept in the browser by `Volumes`.
 - **The picture adapts to hold 60 frames a second.** `QualityGovernor` lowers the resolution first and the quality level after that, and raises both again after a quiet spell. Shaders for a new level are compiled in the background before it is used. Phones start at a level of their own, `handheld`. Phones whose screens run at 120 Hz or more draw every second picture, to save battery and heat. See [docs/performance.md](docs/performance.md) for measurements.
 - **Nothing should be made in the middle of a battle that can be made before it.** `Warmup` compiles shaders and builds the starting models while loading, and the models of the next age while it is being researched. `GeoKit` makes each bolt or wheel disc once and places copies.
@@ -131,6 +134,7 @@ src/app/     wiring: game loop, input, selection
 - High and medium quality add ambient occlusion (`render/AmbientOcclusion.js`), haze and sunbeams; low leaves them out.
 - Sunbeams (`render/SunShafts.js`) fall through gaps in the clouds in clear weather and fade as a storm blows in. The camera never sees the sun, so they stand in the world instead of spreading from a point on the screen, and buildings and trees cut into them.
 - **Sheep are part of the battle**, because each one killed pays oil (`SHEEP` in `config.js`). `core/Herd.js` decides what they do, `HerdSystem` lets vehicles and blasts reach them and pays whoever did it, and `render/HerdView.js` draws them, their blood and the wheel tracks through it. Flocks start in mirrored pairs so both sides find the same number, and new ones appear only where no player is looking. Vehicles are not slowed down. A sheep can be the target of an attack order like any tank, with a negative id, but no gun picks one by itself. Stains made out of the player's sight only appear once they look there, so they do not give an enemy away.
+- **The sheep hunt is a rule on top of the battle.** `World` takes `hunt`, the minutes, and then owns a `SheepHunt` (`core/systems/`) with the clock and the score; without it `world.hunt` is null. An attack order on a sheep becomes a `HuntOrder`, which works through a flock. A bot's `HuntParty` sends a share of its tanks (`hunters` in `DIFFICULTY`) after sheep it can see. The room sends the minutes to all guests, and lengths and flock timing are in `HUNT` in `config.js`.
 - `tests/scene.html?map=mesa&time=520&at=fight&zoom=26&quality=high` draws the same battle from the same camera every time. Call `measure()` in the console for the cost of a frame in milliseconds.
 - `tests/gallery.html?age=4&color=red` shows every model side by side.
 
@@ -140,7 +144,7 @@ GitHub Pages serves the `main` branch as it is, so a push to `main` updates the 
 
 ## License
 
-[MIT](LICENSE). Three.js, in `vendor/`, is also MIT and keeps its own notice in `vendor/THREE-LICENSE`. Textures and skies in `assets/` are CC0. The bundled Barlow fonts use the [SIL Open Font License](assets/fonts/OFL.txt). The music in `assets/music/` is **not** covered by the MIT license and is for non-commercial use only. See [asset credits](assets/CREDITS.md).
+[MIT](LICENSE). Three.js, in `vendor/`, is also MIT and keeps its own notice in `vendor/THREE-LICENSE`. Textures and skies in `assets/` are CC0. The bundled Barlow fonts use the [SIL Open Font License](assets/fonts/OFL.txt). The music in `assets/music/` is **not** covered by the MIT license and is for non-commercial use only, and so is the film in `assets/film/`, which contains it. AnyStyle, in `tools/film/anystyle.h`, is MIT and keeps its notice in `tools/film/ANYSTYLE-LICENSE`. See [asset credits](assets/CREDITS.md).
 
 ## Gameplay
 

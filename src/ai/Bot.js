@@ -5,6 +5,7 @@ import { AirSupport } from './AirSupport.js';
 import { ArmyManager } from './ArmyManager.js';
 import { BasePlanner } from './BasePlanner.js';
 import { EconomyManager } from './EconomyManager.js';
+import { HuntParty } from './HuntParty.js';
 import { RaidParty } from './RaidParty.js';
 import { Throttle } from './Throttle.js';
 
@@ -24,6 +25,7 @@ export class Bot {
     this.planner = new BasePlanner(this);
     this.army = new ArmyManager(this);
     this.raid = this.me.race.raids && !this.level.probes ? new RaidParty(this) : null;
+    this.hunt = world.hunt ? new HuntParty(this) : null;
     this.support = new AirSupport(this);
     this.throttle = new Throttle(this);
   }
@@ -35,6 +37,7 @@ export class Bot {
     this.economy.think();
     this.planner.think();
     this.raid?.think();
+    this.hunt?.think();
     this.army.think();
     this.support.think();
     this.throttle.think();
@@ -56,7 +59,7 @@ export class Bot {
     this.buildings = w.buildings.filter((b) => b.owner === this.id);
     this.done = this.buildings.filter((b) => b.complete);
     this.dozers = w.units.filter((u) => u.owner === this.id && u.def.worker);
-    this.tanks = w.units.filter((u) => u.owner === this.id && !u.def.worker && !this.raid?.has(u) && !this.support.has(u)); // raiders and jumpers answer to their own leaders
+    this.tanks = w.units.filter((u) => u.owner === this.id && !u.def.worker && !this.raid?.has(u) && !this.hunt?.has(u) && !this.support.has(u)); // raiders, hunters and jumpers answer to their own leaders
     this.seen = w.units.filter((u) => u.team !== this.team && w.vision.canSee(this.id, u));
     this.targets = w.buildings.filter((b) => b.team !== this.team && b.seenBy[this.id]);
     this.hq = this.done.find((b) => b.type === 'hq') ?? null;

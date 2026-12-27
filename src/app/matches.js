@@ -32,11 +32,11 @@ function introduce(players, me) {
  * between two ticks we are, and how many seconds of battle went by.
  */
 export class BotMatch {
-  constructor({ level, map, color, size = '2', race, foe = 'any' }) {
+  constructor({ level, map, color, size = '2', race, foe = 'any', hunt = '0' }) {
     // An ally may be anybody; the choice of opponent is for the enemy team.
     const seats = [{ kind: 'person', name: 'You', race: draw(race) }, ...Array.from({ length: +size - 1 }, (_, i) => ({ kind: 'bot', level, race: draw(i + 1 < +size / 2 ? 'any' : foe) }))], players = lineUp(seats, 0, color);
     this.online = false; this.me = 0; this.intro = introduce(players, 0);
-    this.world = new World({ seed: (Math.random() * 1e9) | 0, mapId: map, players });
+    this.world = new World({ seed: (Math.random() * 1e9) | 0, mapId: map, players, hunt: +hunt });
     this.commands = this.world.commands; this.crew = crewFor(this.world, seats); this.acc = 0;
   }
   advance(dt) {
@@ -56,7 +56,7 @@ export class OnlineMatch {
     const { seats, me } = session, players = lineUp(seats, me, color); this.online = true; this.session = session; this.me = me; this.intro = introduce(players, me);
     /** With four seats a bot can fill in, so the battle survives anyone but the host. */
     this.team = seats.length > 2; this.isHost = me === session.host;
-    this.world = new World({ seed: session.seed, mapId: session.map, players }); this.crew = crewFor(this.world, seats);
+    this.world = new World({ seed: session.seed, mapId: session.map, players, hunt: session.hunt }); this.crew = crewFor(this.world, seats);
     /** Set by Game. onWait(names or null), onStandIn(name), onEnd(why), onRefused({reason, short}). */
     this.onWait = this.onStandIn = this.onEnd = this.onRefused = () => {};
     this.lockstep = new Lockstep({ world: this.world, me, people: session.people, host: session.host, delay: session.delay, send: (t) => session.send(t), advance: () => this.crew.step(),

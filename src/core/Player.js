@@ -18,7 +18,7 @@ export class Player {
     this.techs = new Set();
     this.researching = new Set();
     this.defeated = false;
-    this.stats = { killed: 0, lost: 0, razed: 0, trained: 0, built: 0, gathered: { timber: 0, steel: 0, oil: 0 } };
+    this.stats = { killed: 0, lost: 0, razed: 0, trained: 0, built: 0, sheep: 0, gathered: { timber: 0, steel: 0, oil: 0 } };
     this.recomputeModifiers();
   }
 

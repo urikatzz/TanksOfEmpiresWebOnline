@@ -14,7 +14,7 @@ test('rooms: seats, readiness and who may do what', () => {
 });
 
 test('a guest ignores a battle or a room that makes no sense', () => {
-  const net = makeNet(), { rooms: [, g], ends: [[a]] } = gather({ net, guests: 1 }), seats = [{ kind: 'person', name: 'H', host: true }, { kind: 'person', name: 'G' }], ok = { k: 'start', n: 1, seed: 1, map: 'valley', delay: 3, seats, you: 1 };
+  const net = makeNet(), { rooms: [, g], ends: [[a]] } = gather({ net, guests: 1 }), seats = [{ kind: 'person', name: 'H', host: true }, { kind: 'person', name: 'G' }], ok = { k: 'start', n: 1, seed: 1, map: 'valley', hunt: 0, delay: 3, seats, you: 1 };
   a.send(ok); net.settle(); assert.equal(g.session, null, 'not ready yet'); g.setReady(true); net.settle();
   for (const bad of [{ seats: [] }, { seats: [seats[0], { kind: 'bot', level: '__proto__' }] }, { you: 0 }, { you: 9 }, { delay: 0 }, { delay: 1e9 }, { map: 'constructor' }, { seed: 'x' }]) { a.send({ ...ok, ...bad }); net.settle(); assert.equal(g.session, null, JSON.stringify(bad)); }
   a.send(ok); net.settle(); assert.ok(g.session);

@@ -16,7 +16,7 @@ const STEPS = [
   ['Field 5 fighting tanks', 'The enemy will visit soon', (g) => army(g) >= 5],
   ['Reach the Blitz Age', 'Advance at the Command HQ', (g) => g.player.age >= 2],
   [(g) => `Build an Armory and ${title(g, 'heavyworks')}`, 'Better tanks, better guns', (g) => own(g, 'armory') > 0 && own(g, 'heavyworks') > 0],
-  ['Destroy the enemy Command HQ', 'Attack-move with Q and bring friends', () => false],
+  [(g) => (g.world.hunt ? 'Kill more sheep than the enemy' : 'Destroy the enemy Command HQ'), (g) => (g.world.hunt ? 'Right-click one with tanks selected. They go on to the next by themselves' : 'Attack-move with Q and bring friends'), () => false],
 ];
 
 const wording = (t) => (TOUCH ? t.replace('Drag a box over them, right-click', 'Tap the box button, drag over them, then tap').replace('Right-click', 'Tap').replace(/, then press Q| and press Q| with Q/, ', then use the buttons') : t);

@@ -15,6 +15,8 @@ export const WONDER_SECONDS = 240;
 export const START = { resources: { timber: 260, steel: 260, oil: 140 }, workers: 5, scouts: 1 };
 /** What running over or blowing up a sheep pays. */
 export const SHEEP = { oil: 1 };
+/** The sheep hunt: how long one may last, when the last call comes, and how soon a flock that is gone turns up again elsewhere. */
+export const HUNT = { minutes: [5, 10, 15], warning: 60, restock: 20 };
 
 export const HARVEST = { capacity: 16, rate: 1.55, reach: 0.95 };
 export const REPAIR = { hpPerSecond: 22, steelPerHp: 0.12 };
@@ -319,11 +321,11 @@ export const NODES = {
 
 /**
  * Bot tuning. The bot plays through the same command API as the human; only Brutal
- * gets an economic edge, and the menu says so.
+ * gets an economic edge, and the menu says so. `hunters` is the share of the tanks sent after sheep in a sheep hunt.
  */
 export const DIFFICULTY = {
-  easy: { name: 'Recruit', blurb: 'Builds slowly and sends small raids. Start here', think: 2.2, dozers: [0, 9, 13, 16, 18], income: 0.8, probes: true, firstWave: 560, waveSize: 5, waveGrowth: 2.5, factories: 1, airfields: 0, wells: [0, 1, 2, 3, 4], ageDelay: 1.5, techs: false },
-  normal: { name: 'Officer', blurb: 'A steady opponent that expands and counters you', think: 1.1, dozers: [0, 14, 20, 25, 28], income: 1, firstWave: 350, waveSize: 7, waveGrowth: 4, factories: 2, airfields: 1, wells: [0, 1, 3, 4, 6], ageDelay: 1.1, techs: true },
-  hard: { name: 'General', blurb: 'Out-builds you, then arrives all at once', think: 0.55, dozers: [0, 17, 27, 34, 38], income: 1, firstWave: 400, waveSize: 28, waveGrowth: 9, factories: 3, airfields: 1, wells: [0, 1, 3, 5, 7], staging: true, ageDelay: 1, techs: true },
-  brutal: { name: 'Warlord', blurb: 'The General, with 30% extra income', think: 0.4, dozers: [0, 20, 28, 34, 38], income: 1.3, firstWave: 300, waveSize: 20, waveGrowth: 11, factories: 4, airfields: 2, wells: [0, 1, 4, 6, 8], staging: true, ageDelay: 0.9, techs: true },
+  easy: { name: 'Recruit', blurb: 'Builds slowly and sends small raids. Start here', think: 2.2, dozers: [0, 9, 13, 16, 18], income: 0.8, probes: true, firstWave: 560, waveSize: 5, waveGrowth: 2.5, factories: 1, airfields: 0, wells: [0, 1, 2, 3, 4], ageDelay: 1.5, techs: false, hunters: 0.3 },
+  normal: { name: 'Officer', blurb: 'A steady opponent that expands and counters you', think: 1.1, dozers: [0, 14, 20, 25, 28], income: 1, firstWave: 350, waveSize: 7, waveGrowth: 4, factories: 2, airfields: 1, wells: [0, 1, 3, 4, 6], ageDelay: 1.1, techs: true, hunters: 0.5 },
+  hard: { name: 'General', blurb: 'Out-builds you, then arrives all at once', think: 0.55, dozers: [0, 17, 27, 34, 38], income: 1, firstWave: 400, waveSize: 28, waveGrowth: 9, factories: 3, airfields: 1, wells: [0, 1, 3, 5, 7], staging: true, ageDelay: 1, techs: true, hunters: 0.6 },
+  brutal: { name: 'Warlord', blurb: 'The General, with 30% extra income', think: 0.4, dozers: [0, 20, 28, 34, 38], income: 1.3, firstWave: 300, waveSize: 20, waveGrowth: 11, factories: 4, airfields: 2, wells: [0, 1, 4, 6, 8], staging: true, ageDelay: 0.9, techs: true, hunters: 0.7 },
 };

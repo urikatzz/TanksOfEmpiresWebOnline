@@ -1,4 +1,5 @@
 import { DEFAULT_RACE } from '../core/Race.js';
+import { isHunt } from '../core/systems/SheepHunt.js';
 import { Heartbeat } from './Heartbeat.js';
 import { Peer } from './Peer.js';
 import { Relay } from './Relay.js';
@@ -50,21 +51,21 @@ export class Lobby {
   }
 
   /* ---- the public list ---- */
-  announce() { const { code, map, size, seats } = this.room; this.listed = true; this.relay?.send(LOBBY, { code, name: this.name, map, size, free: seats.filter((s) => s.kind === 'open').length, v: BUILD }); }
+  announce() { const { code, map, hunt, size, seats } = this.room; this.listed = true; this.relay?.send(LOBBY, { code, name: this.name, map, hunt, size, free: seats.filter((s) => s.kind === 'open').length, v: BUILD }); }
   unlist() { if (this.listed) this.relay?.send(LOBBY, { gone: this.room.code }); this.listed = false; }
   heard(m) {
     if (typeof m.gone === 'string') { if (this.rooms.delete(m.gone)) this.changed(); return; }
-    const code = parseCode(m.code); if (!code || m.v !== BUILD || !isMap(m.map) || !SIZES.includes(m.size) || !Number.isInteger(m.free) || m.free < 1 || m.free >= m.size || code === this.room?.code) return;
+    const code = parseCode(m.code); if (!code || m.v !== BUILD || !isMap(m.map) || !isHunt(m.hunt) || !SIZES.includes(m.size) || !Number.isInteger(m.free) || m.free < 1 || m.free >= m.size || code === this.room?.code) return;
     const old = this.rooms.get(code), now = performance.now(); if (!old && this.rooms.size >= MAX_LISTED) return;
-    const next = { code, name: cleanName(m.name), map: m.map, size: m.size, free: m.free, heard: now, since: old?.since ?? now }; this.rooms.set(code, next);
-    if (!old || ['name', 'map', 'size', 'free'].some((k) => old[k] !== next[k])) this.changed();
+    const next = { code, name: cleanName(m.name), map: m.map, hunt: m.hunt, size: m.size, free: m.free, heard: now, since: old?.since ?? now }; this.rooms.set(code, next);
+    if (!old || ['name', 'map', 'hunt', 'size', 'free'].some((k) => old[k] !== next[k])) this.changed();
   }
 
   /* ---- hosting ---- */
   /** True while the room still wants more people. */
   get recruiting() { return !!(this.phase === 'room' && this.room?.host && this.room.hasSpace && !this.room.session); }
-  async host(map, size, isPublic) {
-    const room = this.room = new HostRoom({ code: randomCode(), name: this.name, race: this.race, map, size, isPublic, onChange: () => this.roomChanged(), onStart: (s) => this.onStart(s), onNotice: (t) => this.onNotice(t) });
+  async host(map, size, isPublic, hunt = 0) {
+    const room = this.room = new HostRoom({ code: randomCode(), name: this.name, race: this.race, map, size, hunt, isPublic, onChange: () => this.roomChanged(), onStart: (s) => this.onStart(s), onNotice: (t) => this.onNotice(t) });
     this.phase = 'room'; this.announceAt = 0; this.changed();
     [room.topic, room.secret] = await Promise.all([roomTopic(BASE, room.code), Secret.create()]);
     if (this.room === room) this.roomChanged();

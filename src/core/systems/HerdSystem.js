@@ -12,7 +12,7 @@ export class HerdSystem {
     events.on('fire', ({ shooter: s }) => herd.bang(s.x, s.z, 0, 3.5));
     events.on('impact', ({ x, z, splash, shooter }) => herd.bang(x, z, splash > 0.6 ? splash * 0.7 : 0, 4, shooter));
     events.on('destroyed', ({ entity: e, attacker }) => herd.bang(e.x, e.z, e.def.fly ? 0 : e.radius * 1.2, 7, attacker));
-    herd.events.on('killed', ({ by }) => by?.player.earn('oil', SHEEP.oil));
+    herd.events.on('killed', ({ by }) => { if (!by) return; by.player.earn('oil', SHEEP.oil); by.player.stats.sheep++; });
   }
   update(dt) { this.world.herd.update(dt, this.near, this.unseen); }
 }

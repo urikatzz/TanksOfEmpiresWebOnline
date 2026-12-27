@@ -79,6 +79,17 @@
 .calls .ready .bar > span { background: var(--green); }
 .calls .aiming { border-image-source: var(--selected); border-image-slice: 12 fill; }
 
+/* The scoreboard of a sheep hunt sits below the age, over the battlefield. */
+#hunt { position: absolute; z-index: 1; top: calc(var(--st) + var(--edge) + 72px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; padding: 7px 18px 9px; white-space: nowrap; }
+#hunt[hidden] { display: none; }
+#hunt span { display: flex; align-items: baseline; gap: 8px; flex: 1 1 0; min-width: 88px; }
+#hunt .ours { justify-content: flex-end; }
+#hunt small { font-size: 14px; color: var(--dim); }
+#hunt b { font: 700 24px/1 var(--display); color: var(--green); }
+#hunt .theirs b { color: var(--warning); }
+#hunt time { font: 700 28px/1 var(--display); color: var(--brass); }
+#hunt.urgent time { animation: tick 1s infinite; }
+
 /* Announcements and order prompts. */
 #banner {
   position: absolute; top: 17%; left: 50%; transform: translateX(-50%); padding: 13px 40px 16px; text-align: center;
@@ -276,6 +287,11 @@
   .tools time { padding: 7px 10px; font-size: 18px; border: 1px solid transparent; border-image: var(--well); }
   .tools .key { width: 44px; height: 44px; }
 
+  #hunt { position: static; transform: none; align-self: center; margin-top: 4px; gap: 10px; padding: 4px 12px 5px; }
+  #hunt span { min-width: 0; gap: 6px; }
+  #hunt small { font-size: 12px; }
+  #hunt b { font-size: 18px; }
+  #hunt time { font-size: 20px; }
   .flanks { padding-top: 5px; gap: 5px; }
   #briefing { width: auto; max-width: min(268px, 64vw); }
   #briefing .head { min-height: 38px; padding: 7px 12px; gap: 6px; }

@@ -2,6 +2,7 @@ import { DIFFICULTY, RACES } from '../core/config.js';
 import { MAPS } from '../core/MapGenerator.js';
 import { Rng } from '../core/math.js';
 import { DEFAULT_RACE, isRace } from '../core/Race.js';
+import { isHunt } from '../core/systems/SheepHunt.js';
 import { MAX_ORDERS } from './Lockstep.js';
 import { cleanName } from './protocol.js';
 
@@ -38,8 +39,8 @@ class Session {
  * sits where, so all copies hear about everything in the same order.
  */
 export class HostRoom {
-  constructor({ code, name, race, map, size = 2, isPublic, onChange = () => {}, onStart = () => {}, onNotice = () => {} }) {
-    Object.assign(this, { code, map, isPublic, onChange, onStart, onNotice }); this.host = true; this.session = null; this.matches = 0; this.links = new Set();
+  constructor({ code, name, race, map, size = 2, hunt = 0, isPublic, onChange = () => {}, onStart = () => {}, onNotice = () => {} }) {
+    Object.assign(this, { code, map, hunt, isPublic, onChange, onStart, onNotice }); this.host = true; this.session = null; this.matches = 0; this.links = new Set();
     this.seats = [{ kind: 'person', name: cleanName(name), race: raceOr(race), ready: true, host: true }, ...Array.from({ length: size - 1 }, open)];
   }
   get size() { return this.seats.length; }
@@ -51,8 +52,10 @@ export class HostRoom {
   /* ---- arranging the battle ---- */
   /** After a change to the battle itself everybody has to agree again. */
   rearranged() { for (const l of this.guests) l.seat.ready = false; this.changed(); }
-  changed() { const seats = this.seats.map(({ link, ...s }) => s); for (const l of this.guests) l.peer.send({ k: 'room', map: this.map, isPublic: this.isPublic, seats, you: this.seats.indexOf(l.seat) }); this.onChange(); }
+  changed() { const seats = this.seats.map(({ link, ...s }) => s); for (const l of this.guests) l.peer.send({ k: 'room', map: this.map, hunt: this.hunt, isPublic: this.isPublic, seats, you: this.seats.indexOf(l.seat) }); this.onChange(); }
   setMap(map) { if (isMap(map) && map !== this.map) { this.map = map; this.rearranged(); } }
+  /** Minutes of a sheep hunt, or 0 for an ordinary battle. */
+  setHunt(minutes) { if (isHunt(minutes) && minutes !== this.hunt) { this.hunt = minutes; this.rearranged(); } }
   setSize(size) {
     if (!SIZES.includes(size) || size === this.size || this.guests.length >= size) return;
     const people = this.seats.filter((s) => s.kind === 'person'); this.seats = Array.from({ length: size }, (_, i) => people[i] ?? open()); this.rearranged();
@@ -99,7 +102,7 @@ export class HostRoom {
     const trips = this.guests.map((l) => l.peer.rtt / 2).sort((a, b) => b - a), trip = trips[0] + (trips[1] ?? 0);
     const delay = Math.min(MAX_DELAY, Math.max(MIN_DELAY, Math.ceil((trip + 50) / 100) + 1));
     const rng = new Rng(seed); this.seats.forEach((s, i) => { if (s.kind === 'open') this.seats[i] = bot(FILL_IN, rng.pick(Object.keys(RACES))); });
-    const setup = { n: ++this.matches, seed, map: this.map, delay, seats: this.seats.map(({ link, ...s }) => ({ ...s })) };
+    const setup = { n: ++this.matches, seed, map: this.map, hunt: this.hunt, delay, seats: this.seats.map(({ link, ...s }) => ({ ...s })) };
     for (const l of this.guests) { l.player = this.seats.indexOf(l.seat); l.next = delay; l.seat.ready = false; l.peer.send({ k: 'start', ...setup, you: l.player }); }
     const me = this.mine;
     this.session = new Session(setup, me, {
@@ -123,7 +126,7 @@ export class HostRoom {
 /** A guest's side of a room: a picture of what the host says, plus a few requests. */
 export class GuestRoom {
   constructor({ code, name, race, peer, onChange = () => {}, onStart = () => {}, onClosed = () => {} }) {
-    Object.assign(this, { code, peer, onChange, onStart, onClosed }); this.host = false; this.session = null; this.seats = []; this.mine = -1; this.map = 'valley'; this.isPublic = false;
+    Object.assign(this, { code, peer, onChange, onStart, onClosed }); this.host = false; this.session = null; this.seats = []; this.mine = -1; this.map = 'valley'; this.hunt = 0; this.isPublic = false;
     peer.onMessage = (m) => this.heard(m); peer.onClose = () => this.closed('lost'); peer.send({ k: 'hello', name, race });
   }
   get size() { return this.seats.length; }
@@ -134,12 +137,12 @@ export class GuestRoom {
       const s = this.session; if (!s || m.n !== s.n || m.p === s.me || !s.people.includes(m.p)) return;
       if (m.k === 'turn') s.onTurn(m.p, { t: m.t, c: m.c, s: m.s }); else s.onGone(m.p, 'left', m.from);
     } else if (m.k === 'room') {
-      const seats = readSeats(m.seats); if (!seats || !isMap(m.map) || seats[m.you]?.kind !== 'person' || seats[m.you].host) return;
-      Object.assign(this, { seats, mine: m.you, map: m.map, isPublic: m.isPublic === true }); this.onChange();
+      const seats = readSeats(m.seats); if (!seats || !isMap(m.map) || !isHunt(m.hunt) || seats[m.you]?.kind !== 'person' || seats[m.you].host) return;
+      Object.assign(this, { seats, mine: m.you, map: m.map, hunt: m.hunt, isPublic: m.isPublic === true }); this.onChange();
     } else if (m.k === 'start') {
       const seats = readSeats(m.seats), whole = [m.n, m.seed, m.delay].every(Number.isInteger);
-      if (!this.ready || !seats || !whole || !isMap(m.map) || m.delay < MIN_DELAY || m.delay > MAX_DELAY || seats.some((s) => s.kind === 'open') || seats[m.you]?.kind !== 'person' || seats[m.you].host) return;
-      this.session = new Session({ n: m.n, seed: m.seed, map: m.map, delay: m.delay, seats }, m.you, { send: (turn) => this.peer.send({ k: 'turn', n: m.n, ...turn }), drop() {} });
+      if (!this.ready || !seats || !whole || !isMap(m.map) || !isHunt(m.hunt) || m.delay < MIN_DELAY || m.delay > MAX_DELAY || seats.some((s) => s.kind === 'open') || seats[m.you]?.kind !== 'person' || seats[m.you].host) return;
+      this.session = new Session({ n: m.n, seed: m.seed, map: m.map, hunt: m.hunt, delay: m.delay, seats }, m.you, { send: (turn) => this.peer.send({ k: 'turn', n: m.n, ...turn }), drop() {} });
       this.onStart(this.session);
     } else if (m.k === 'bye' || m.k === 'no') { this.peer.close(); this.closed(m.k === 'bye' ? 'left' : String(m.why)); }
   }

@@ -26,8 +26,8 @@ export function makeNet(seed = 1) {
   return net;
 }
 /** A host and some guests in one room, everybody seated. */
-export function gather({ net, size = 4, guests = 1, map = 'valley', lag = [1, 4], onStart = () => {} }) {
-  const notices = [], host = new HostRoom({ code: 'ABCDEF', name: 'P0', map, size, isPublic: true, onStart: (s) => onStart(0, s), onNotice: (t) => notices.push(t) }), ends = [], rooms = [host], closed = [];
+export function gather({ net, size = 4, guests = 1, map = 'valley', hunt = 0, lag = [1, 4], onStart = () => {} }) {
+  const notices = [], host = new HostRoom({ code: 'ABCDEF', name: 'P0', map, size, hunt, isPublic: true, onStart: (s) => onStart(0, s), onNotice: (t) => notices.push(t) }), ends = [], rooms = [host], closed = [];
   for (let i = 1; i <= guests; i++) { const [a, b] = pipe(net, lag); ends.push([a, b]); rooms.push(new GuestRoom({ code: 'ABCDEF', name: `P${i}`, peer: b, onStart: (s) => onStart(i, s), onClosed: (why) => { closed[i] = why; rooms[i].session?.onEnd(why); } })); host.admit(a); net.settle(); }
   return { host, rooms, ends, notices, closed };
 }
@@ -36,9 +36,9 @@ export function gather({ net, size = 4, guests = 1, map = 'valley', lag = [1, 4]
  * `events` maps battle seconds to things that happen, given ({rooms, ends, people}). `meddle(i, message)` may alter
  * what guest i sends. Returns one entry per person still playing.
  */
-export function party({ seed, map = 'valley', guests = 1, bots = {}, skill = 'normal', minutes = 12, lag = [1, 4], events = {}, meddle = null, sits = {}, races = {} }) {
+export function party({ seed, map = 'valley', hunt = 0, guests = 1, bots = {}, skill = 'normal', minutes = 12, lag = [1, 4], events = {}, meddle = null, sits = {}, races = {} }) {
   const net = makeNet(seed), people = [], log = [];
-  const room = gather({ net, guests, map, lag, onStart: (i, session) => {
+  const room = gather({ net, guests, map, hunt, lag, onStart: (i, session) => {
     const match = new OnlineMatch(session, ['blue', 'green', 'gold', 'violet'][i]), eyes = Object.create(match.world, { commands: { value: match.commands } });
     // Copies are compared at the same battle times, not whenever each happens to stop.
     const marks = [], step = match.crew.step.bind(match.crew); let ticks = 0; match.crew.step = () => { step(); if (++ticks % 400 === 0) marks.push(checksum(match.world)); };

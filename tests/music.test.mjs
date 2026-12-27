@@ -94,4 +94,11 @@ test('the song pauses while the page is hidden, and only comes back on the title
   const late = song(), tab = new Theme(context(), {}, late); tab.hush(true); tab.play(); assert.ok(late.paused); tab.hush(false); assert.ok(!late.paused); // opened in a background tab
 });
 
+test('the song makes way for a film, whatever else happens meanwhile, and then goes on', () => {
+  const s = song(), theme = new Theme(context(), {}, s); theme.play(); theme.makeWay(true); assert.ok(s.paused);
+  theme.start(); theme.hush(true); theme.hush(false); assert.ok(s.paused); // a click, or a look at another tab
+  theme.makeWay(false); assert.ok(!s.paused);
+  theme.makeWay(true); theme.stop(); clearTimeout(theme.rest); theme.makeWay(false); assert.ok(s.paused); // a battle has begun
+});
+
 test('a browser that refuses to play does no harm', async () => { const s = song(false); new Theme(context(), {}, s).play(); await new Promise((r) => setTimeout(r)); assert.ok(s.paused); });

@@ -1,4 +1,4 @@
-import { POP_LIMIT, START, TICK } from './config.js';
+import { HUNT, POP_LIMIT, START, TICK } from './config.js';
 import { Commands } from './Commands.js';
 import { Building, ResourceNode, Unit } from './Entities.js';
 import { Herd } from './Herd.js';
@@ -11,6 +11,7 @@ import { CallSystem } from './systems/CallSystem.js';
 import { EconomySystem, VictorySystem } from './systems/EconomySystem.js';
 import { FireSystem } from './systems/FireSystem.js';
 import { HerdSystem } from './systems/HerdSystem.js';
+import { SheepHunt } from './systems/SheepHunt.js';
 import { MovementSystem } from './systems/MovementSystem.js';
 import { VisionSystem } from './systems/VisionSystem.js';
 import { WeaponSystem } from './systems/WeaponSystem.js';
@@ -21,7 +22,8 @@ import { atan2, cos, sin } from './dmath.js';
  * listen to `events` to find out what happened.
  */
 export class World {
-  constructor({ seed = 1, mapId = 'valley', players }) {
+  /** `hunt` is how many minutes a sheep hunt lasts, or 0 for an ordinary battle. */
+  constructor({ seed = 1, mapId = 'valley', players, hunt = 0 }) {
     this.map = generateMap({ seed, mapId, teamSize: players.length / 2 });
     this.popLimit = POP_LIMIT;
     this.rng = new Rng(seed ^ 0x5bd1e995);
@@ -42,10 +44,11 @@ export class World {
     this.economy = new EconomySystem(this);
     this.vision = new VisionSystem(this);
     this.victory = new VictorySystem(this);
+    this.hunt = hunt ? new SheepHunt(this, hunt) : null;
 
     for (const r of this.map.resources) this.addNode(r);
     this.map.bases.forEach((b, i) => this.settle(this.players[i], b));
-    this.herd = new Herd(this.map, (x, z) => this.nav.freeAt(x, z)); // after the bases, so no sheep stands inside one
+    this.herd = new Herd(this.map, (x, z) => this.nav.freeAt(x, z), this.map.seed, hunt ? HUNT.restock : undefined); // after the bases, so no sheep stands inside one
     this.herding = new HerdSystem(this);
     this.economy.update(0);
     this.vision.refresh();
@@ -134,6 +137,7 @@ export class World {
     this.calls.update(TICK);
     this.economy.update(TICK);
     this.vision.update(TICK);
+    this.hunt?.update(TICK);
     this.victory.update(TICK);
   }
 

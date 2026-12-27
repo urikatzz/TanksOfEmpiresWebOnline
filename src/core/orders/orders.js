@@ -64,6 +64,53 @@ export class AttackOrder extends Order {
   end(u) { u.mover.stop(); if (u.weapon) u.weapon.forcedId = 0; }
 }
 
+/** How far from the last sheep a hunter looks for the next, how often it checks for armed enemies, and how long it tries for one sheep. */
+const FLOCK = 12, WATCH = 0.5, GIVE_UP = 15;
+
+/**
+ * Used in a sheep hunt: shoots one sheep after another until none is left nearby. Hunters of one team pick different
+ * sheep. Armed enemies that come into range are dealt with first. With other orders queued, one sheep is enough.
+ */
+export class HuntOrder extends Order {
+  constructor(sheep) { super(); this.name = 'hunt'; this.id = sheep.id; this.x = sheep.x; this.z = sheep.z; this.quarry = 0; this.foe = 0; this.task = null; this.watch = 0; }
+  start(u, w) { const first = w.get(this.id); this.chase(u, w, first && !this.taken(first, u) ? first : this.nearby(u, w) ?? first); }
+  update(u, w, dt) {
+    if ((this.watch -= dt) <= 0) { this.watch = WATCH; if (!this.foe) this.answer(u, w); }
+    if (!this.task) return true;
+    const late = !this.foe && w.time > this.until;
+    if (!this.task.update(u, w) && !late) return false;
+    this.task.end(u);
+    if (this.foe) { this.foe = 0; this.chase(u, w, w.get(this.quarry) ?? this.nearby(u, w)); } else {
+      if (u.queue.length) return true;
+      if (late) this.skipped = this.quarry;
+      this.x = u.x; this.z = u.z; this.chase(u, w, this.nearby(u, w));
+    }
+    return !this.task;
+  }
+  end(u) { this.task?.end(u); }
+
+  chase(u, w, sheep) {
+    this.quarry = sheep?.id ?? 0; this.task = sheep ? new AttackOrder(sheep.id) : null; this.until = w.time + GIVE_UP;
+    if (sheep) sheep.hunter = u;
+  }
+  answer(u, w) {
+    const t = w.weapons.findTarget(u, u.range); if (t?.kind !== 'unit' || !t.weapon) return;
+    this.task?.end(u); this.foe = t.id; this.task = new AttackOrder(t.id, { x: u.x, z: u.z, r: 9 });
+  }
+  /** Somebody else on our side is already after it. */
+  taken(s, u) { const h = s.hunter; return !!h && h !== u && h.alive && h.team === u.team && h.order?.quarry === s.id; }
+  /** The nearest sheep in sight that this unit can get to, or null. */
+  nearby(u, w) {
+    const region = u.def.fly ? 0 : w.nav.regionAt(u.x, u.z); let best = null, near = FLOCK;
+    for (const s of w.herd.sheep) {
+      const d = hypot(s.x - this.x, s.z - this.z);
+      if (d >= near || !s.alive || s.id === this.skipped || this.taken(s, u) || !w.vision.canSee(u.owner, s) || (region && w.nav.regionAt(s.x, s.z) !== region)) continue;
+      near = d; best = s;
+    }
+    return best;
+  }
+}
+
 /** Advances to a point, stopping to destroy anything hostile on the way. */
 export class AttackMoveOrder extends Order {
   constructor(x, z) { super(); this.name = 'attackMove'; this.x = x; this.z = z; this.fight = null; this.scan = 0; }

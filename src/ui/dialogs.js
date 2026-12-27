@@ -28,6 +28,7 @@ const BASICS = [
   ['Iron ore', 'Deposits slowly grow back. One that is mined out can be harvested again after about three minutes, but a fresh one holds far more, so keep expanding. Trees do not grow back.'],
   ['Oil', 'Comes from Derricks built on black seeps. It never runs out.'],
   ['Sheep', `Each one is worth 1 oil. Run it over, or select tanks and ${TOUCH ? 'tap' : 'right-click'} it to shoot.`],
+  ['Sheep hunt', 'A battle with a clock: 5, 10 or 15 minutes, picked before you start. The side that kills the most sheep wins, and with a tie the next sheep decides. Tanks sent after a sheep go on to the next one nearby and shoot back at tanks in range. White dots on the small map are sheep you can see. You can still fight, and whoever loses the last HQ loses at once.'],
   ['Tank limit', 'Supply Depots raise it, up to 200 each. Big tanks count for more than one. To free up room, select some of your own and use Destroy.'],
   ['Ages', 'Advance at the HQ. New tanks and buildings unlock, and all tanks get tougher.'],
   ['Counters', 'Hunters beat Heavies. Scouts and Flames beat Hunters and Artillery. Artillery and Flames beat buildings.'],
@@ -50,7 +51,7 @@ const BASICS = [
   ['Box button', 'Then drag over a group to select it'], ['× button', 'Deselect'], ['+ button', 'Save the selected tanks as a group. Tap the group to recall it, hold it to replace it'], ['Flag button', 'Sets where new tanks gather'],
 ];
 /** The field manual: three pages, switched without any script. */
-export const HELP = `<h2>Field manual</h2><p class="lead">Destroy every enemy Command HQ. Your side is beaten when its last one falls.</p><div class="tabs">
+export const HELP = `<h2>Field manual</h2><p class="lead">Destroy every enemy Command HQ. Your side is beaten when its last one falls. In a sheep hunt, kill the most sheep before time runs out.</p><div class="tabs">
 ${[['Controls', TOUCH ? FINGERS : MOUSE], ['Basics', BASICS], ['Armies', ARMIES]].map(([name, rows], i) => `<input type="radio" name="manual" id="manual-${i}" ${i ? '' : 'checked'}><label for="manual-${i}">${name}</label><div class="page">${list(rows)}</div>`).join('')}</div>`;
 
 const BROKEN = {
@@ -61,8 +62,8 @@ const STATS = [['Tanks destroyed', (s) => s.killed], ['Tanks lost', (s) => s.los
 
 /** `winner` is a team, or null when the connection decided. */
 export function reportHtml(world, me, winner, reason) {
-  const own = world.players[me], won = winner === own.team, side = (t) => world.players.filter((p) => (p.team === own.team) === t && p !== own), players = [own, ...side(true), ...side(false)], foes = side(false).map((p) => escapeHtml(p.name)).join(' and '), many = players.length > 2;
-  const how = { left: `${foes} left the battle.`, surrender: won ? `${foes} surrendered.` : many ? 'Your team surrendered.' : 'You surrendered.', wonder: won ? 'The Colossus stood. Nobody argues with it.' : 'The enemy Colossus outlasted you.', conquest: won ? 'Their last Command HQ is rubble.' : many ? 'Your team has no Command HQ left.' : 'Your last Command HQ has fallen.' };
+  const own = world.players[me], won = winner === own.team, side = (t) => world.players.filter((p) => (p.team === own.team) === t && p !== own), players = [own, ...side(true), ...side(false)], stats = world.hunt ? [['Sheep killed', (s) => s.sheep], ...STATS] : STATS, score = world.hunt && `${world.hunt.score(own.team)} sheep to ${world.hunt.score(1 - own.team)}`, foes = side(false).map((p) => escapeHtml(p.name)).join(' and '), many = players.length > 2;
+  const how = { hunt: `Time is up: ${score}.`, left: `${foes} left the battle.`, surrender: won ? `${foes} surrendered.` : many ? 'Your team surrendered.' : 'You surrendered.', wonder: won ? 'The Colossus stood. Nobody argues with it.' : 'The enemy Colossus outlasted you.', conquest: won ? 'Their last Command HQ is rubble.' : many ? 'Your team has no Command HQ left.' : 'Your last Command HQ has fallen.' };
   const title = winner !== null ? (won ? 'Victory' : 'Defeat') : reason === 'dropped' ? 'You were disconnected' : 'Battle broken off';
-  return `<h2 class="${winner === null ? '' : won ? 'won' : 'beaten'}">${title}</h2><p class="lead">${winner === null ? BROKEN[reason] ?? BROKEN.lost : how[reason]} The war took ${clock(world.time)}.</p><table class="${many ? 'wide' : ''}"><tr><th></th>${players.map((p) => `<th class="${p.team === own.team ? 'friend' : ''}" style="--team:${TEAMS[p.color].css}">${p === own ? 'You' : escapeHtml(p.name)}</th>`).join('')}</tr>${STATS.map(([label, get]) => `<tr><td>${label}</td>${players.map((p) => `<td>${get(p.stats)}</td>`).join('')}</tr>`).join('')}</table>`;
+  return `<h2 class="${winner === null ? '' : won ? 'won' : 'beaten'}">${title}</h2><p class="lead">${winner === null ? BROKEN[reason] ?? BROKEN.lost : how[reason]} The war took ${clock(world.time)}.</p><table class="${many ? 'wide' : ''}"><tr><th></th>${players.map((p) => `<th class="${p.team === own.team ? 'friend' : ''}" style="--team:${TEAMS[p.color].css}">${p === own ? 'You' : escapeHtml(p.name)}</th>`).join('')}</tr>${stats.map(([label, get]) => `<tr><td>${label}</td>${players.map((p) => `<td>${get(p.stats)}</td>`).join('')}</tr>`).join('')}</table>`;
 }

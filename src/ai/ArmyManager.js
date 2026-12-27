@@ -9,7 +9,7 @@ export class ArmyManager {
     this.bot = bot;
     this.wave = 0; this.nextWave = bot.level.firstWave;
     this.state = 'muster'; this.squad = []; this.goal = null;
-    this.underAttack = false; this.scoutLeg = 0;
+    this.underAttack = this.outgunned = false; this.scoutLeg = 0;
     this.memory = { light: 0, medium: 0, heavy: 0, air: 0 }; // fading impression of the enemy's tanks
   }
 
@@ -100,7 +100,7 @@ export class ArmyManager {
   defend() {
     const { bot } = this, w = bot.world;
     const threats = this.raiders(bot.buildings, 11), useful = (u) => u.weapon && threats.some((e) => u.weapon.canHit(e));
-    this.underAttack = threats.length > 0;
+    this.underAttack = threats.length > 0; this.outgunned = strength(threats) > strength(bot.tanks);
     if (!threats.length) return this.helpAlly();
     const big = strength(threats), t = threats[0];
     // A lone raider does not recall an army that is already fighting far away.

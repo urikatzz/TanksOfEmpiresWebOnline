@@ -24,7 +24,7 @@ export class Game {
     sound.ear = (x, z) => { const r = this.view.rig, dx = x - r.x, dz = z - r.z; return { gain: clamp(1.15 - Math.hypot(dx, dz) / (r.d * 1.1), 0, 1) * clamp(1.25 - r.d / 90, 0.5, 1), pan: ((dx - dz) * 0.707) / (r.d * 0.8) }; };
     this.listen(this.world.events); sound.attach(this.world.events, me, this.view);
     const b = this.world.map.bases[me]; const tall = Math.max(1, 1.05 / stage.camera.aspect); // portrait screens start further out
-    this.view.rig.jump(b.x, b.z, 44 * tall); this.view.rig.gd = 27 * tall; this.hud.banner(this.world.map.def.name, match.intro);
+    this.view.rig.jump(b.x, b.z, 44 * tall); this.view.rig.gd = 27 * tall; const { hunt } = this.world; this.hud.banner(hunt ? `Sheep hunt, ${hunt.minutes} minutes` : this.world.map.def.name, hunt ? `Most sheep wins. ${match.intro}` : match.intro);
     if (match.online) {
       match.onWait = (names) => this.hud.waiting(names && `Waiting for ${names}…`); match.onRefused = (r) => this.hud.refuse(r); match.onEnd = (why) => { if (!this.over) this.finish(why === 'left' ? this.team : null, why); };
       match.onStandIn = (name) => { this.hud.toast(`${name} is gone. A bot takes over`, true); this.hud.refresh(); };
@@ -43,6 +43,8 @@ export class Game {
     ev.on('called', ({ flight: f }) => this.incoming(f));
     ev.on('damaged', ({ target: t, attacker }) => { if (!ours(t) || !attacker || ours(attacker) || t.kind === 'plane') return; if (mine(t)) this.alarm(t); else if (t.kind === 'building') this.allyAlarm(t); });
     ev.on('destroyed', ({ entity: e }) => { if (e.kind === 'plane' && (mine(e) || !ours(e))) hud.toast(`${mine(e) ? 'Our' : 'Enemy'} ${e.def.name.toLowerCase()} shot down`, mine(e)); if (mine(e) && e.kind === 'building') { hud.toast(`${e.def.name} lost`, true); this.view.hurt = 1; } });
+    ev.on('lastMinute', () => { hud.banner('One minute left', 'Most sheep wins'); sound.ui('alarm'); });
+    ev.on('overtime', () => { hud.banner('It is a tie', 'The next sheep decides'); sound.ui('alarm'); });
     ev.on('gameOver', ({ winner, reason }) => this.finish(winner, reason));
   }
   alarm(t) {

@@ -24,6 +24,7 @@ export class Minimap {
     const dot = { tree: '#2c4a26', ore: '#dfe6ec', vent: '#0c0b0a' }, SPENT = '#69737a'; for (const n of world.nodes) { if (n.derrick) continue; g.fillStyle = n.spent ? SPENT : dot[n.type]; g.fillRect(n.cx, n.cz, n.size, n.size); if (n.type === 'vent') { g.fillStyle = '#e2ad45'; g.fillRect(n.cx + 0.4, n.cz + 0.4, 1.2, 1.2); } }
     g.drawImage(this.fog, 0, 0);
     for (const b of world.buildings) if (view.sees(b)) { g.fillStyle = '#12170e'; g.fillRect(b.cx - 0.5, b.cz - 0.5, b.size + 1, b.size + 1); g.fillStyle = TEAMS[b.player.color].css; g.fillRect(b.cx, b.cz, b.size, b.size); }
+    if (world.hunt) { g.fillStyle = '#fff6dc'; for (const s of world.herd.sheep) if (view.visibleAt(s.x, s.z)) g.fillRect(s.x - 0.5, s.z - 0.5, 1, 1); }
     for (const u of world.units) if (view.sees(u)) { const r = u.def.worker ? 0.8 : 1.15; g.fillStyle = game.selection.has(u) ? '#fff' : TEAMS[u.player.color].css; g.fillRect(u.x - r, u.z - r, r * 2, r * 2); }
     const q = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => view.pickGround(x, y)); g.strokeStyle = '#fff'; g.lineWidth = 1; g.beginPath(); q.forEach((p, i) => (i ? g.lineTo(p.x, p.z) : g.moveTo(p.x, p.z))); g.closePath(); g.stroke();
     for (const p of this.pings) { g.strokeStyle = p.color; g.lineWidth = 1.6; g.beginPath(); g.arc(p.x, p.z, 2 + ((p.t * 14) % 14), 0, 7); g.stroke(); }
