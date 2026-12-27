@@ -5,7 +5,6 @@ import { parseCode } from '../net/protocol.js';
 import { Portraits } from '../render/Portraits.js';
 import { Stage } from '../render/Stage.js';
 import { closeDialog, HELP, openDialog } from '../ui/dialogs.js';
-import { Cinema } from '../ui/Cinema.js';
 import { LobbyScreen } from '../ui/LobbyScreen.js';
 import { Menu } from '../ui/Menu.js';
 import { TOUCH } from '../ui/dom.js';
@@ -51,8 +50,7 @@ function boot() {
   addEventListener('pagehide', () => lobby.close());
 
   const volume = () => { sound.unlock(); openDialog(`<h2>Sound</h2>${volumeHtml(sound.volumes)}`, [['Done', closeDialog, true]], 'menu'); wireVolume(sound); };
-  const cinema = new Cinema(sound);
-  const menu = new Menu(play, () => openDialog(HELP, [['Got it', closeDialog, true]]), volume, online, () => cinema.open(), pictures, backdrop);
+  const menu = new Menu(play, () => openDialog(HELP, [['Got it', closeDialog, true]]), volume, online, pictures, backdrop);
   /** An invite link opens the lobby and knocks straight away. */
   const invited = () => { const code = /^#join-/i.test(location.hash) && parseCode(location.hash); if (!code || scene instanceof Game) return; history.replaceState(null, '', location.pathname + location.search); lobby.leave(); online(); lobby.join(code); };
   addEventListener('hashchange', invited);

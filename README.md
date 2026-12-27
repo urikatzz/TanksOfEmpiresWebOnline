@@ -17,7 +17,7 @@ Use Node 18 or later. Three.js 0.187, the artwork and the fonts are bundled, so 
 
 ## Controls
 
-Choose **Live view** on the title screen to watch two computer commanders fight in the background. Choose it again to return to the cover art. **Watch the film** plays a 45-second battle between the two armies.
+Choose **Live view** on the title screen to watch two computer commanders fight in the background. Choose it again to return to the cover art.
 
 | Input | Action |
 | --- | --- |
@@ -99,7 +99,6 @@ src/net/     online play: lobby, direct connection, lockstep
 src/ui/      HUD, minimap, menus, and their styles in css/
 src/audio/   synthesized sound, and the music
 src/app/     wiring: game loop, input, selection
-tools/film/  the C++ program that paints the film on the title screen
 ```
 
 - The simulation runs at a fixed 20 ticks per second. Rendering interpolates between ticks, so game speed does not depend on frame rate.
@@ -119,7 +118,6 @@ tools/film/  the C++ program that paints the film on the title screen
 - Panels are redrawn about eight times a second through `patch` in `ui/dom.js`, which changes only what differs. Replacing a button while it is being pressed would lose the click.
 - The metal frames are small SVGs in `assets/ui/`, stretched with `border-image`.
 - **Music follows the fighting.** The title screen has a song of its own, `assets/music/menu.mp3`, which `Theme` streams and repeats; it starts with the page where the browser allows that, and otherwise with the first click or key. In battle, `Soundtrack` tracks how many shots are being fired. A single shot by the player at anything of the enemy's is enough to start the battle music, and shots at sheep never count. `Score` crossfades two loops by it, `assets/music/calm.mp3` and `battle.mp3`. Every match starts the calm loop from the top, and `Opening` lets it begin quiet and muffled and reach full strength over 75 seconds. While they load, or if either is missing, `March` generates music in code instead. A new recording also needs its exact length in `LOOPS` and must repeat its first half second at the end.
-- **The film is painted in C++, not recorded.** `tools/film/make.sh` rebuilds `assets/film/legions.mp4`; it needs a C++17 compiler, ffmpeg and Node 22.15 or later, and takes a few minutes. `export-models.mjs` writes out the game's own models, `battle.h` is the script of 13 shots, cut on the bars of `battle.mp3`, and `renderer.h` paints them with [AnyStyle](https://github.com/artdanish88/aivza-anystyle). The same script tells `sound.h` which effect to make and when. Every frame depends only on its time, so `film picture MODELS FONT OUT.mp4 FROM TO` repaints a single shot. In the game, `ui/Cinema.js` shows the film; it is downloaded only when opened, and the title song waits until it is over.
 - Effects and music have their own volume, set in the battle menu or under Sound on the title screen, and kept in the browser by `Volumes`.
 - **The picture adapts to hold 60 frames a second.** `QualityGovernor` lowers the resolution first and the quality level after that, and raises both again after a quiet spell. Shaders for a new level are compiled in the background before it is used. Phones start at a level of their own, `handheld`. Phones whose screens run at 120 Hz or more draw every second picture, to save battery and heat. See [docs/performance.md](docs/performance.md) for measurements.
 - **Nothing should be made in the middle of a battle that can be made before it.** `Warmup` compiles shaders and builds the starting models while loading, and the models of the next age while it is being researched. `GeoKit` makes each bolt or wheel disc once and places copies.
@@ -144,7 +142,7 @@ GitHub Pages serves the `main` branch as it is, so a push to `main` updates the 
 
 ## License
 
-[MIT](LICENSE). Three.js, in `vendor/`, is also MIT and keeps its own notice in `vendor/THREE-LICENSE`. Textures and skies in `assets/` are CC0. The bundled Barlow fonts use the [SIL Open Font License](assets/fonts/OFL.txt). The music in `assets/music/` is **not** covered by the MIT license and is for non-commercial use only, and so is the film in `assets/film/`, which contains it. AnyStyle, in `tools/film/anystyle.h`, is MIT and keeps its notice in `tools/film/ANYSTYLE-LICENSE`. See [asset credits](assets/CREDITS.md).
+[MIT](LICENSE). Three.js, in `vendor/`, is also MIT and keeps its own notice in `vendor/THREE-LICENSE`. Textures and skies in `assets/` are CC0. The bundled Barlow fonts use the [SIL Open Font License](assets/fonts/OFL.txt). The music in `assets/music/` is **not** covered by the MIT license and is for non-commercial use only. See [asset credits](assets/CREDITS.md).
 
 ## Gameplay
 

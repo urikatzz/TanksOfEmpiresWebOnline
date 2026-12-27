@@ -29,10 +29,6 @@ export class Sound {
   }
   /** Where the player is, 'menu' or 'battle': each has its own music. A battle straight after another starts its music over. */
   enter(place) { if (place === this.place && place === 'menu') return; this.place = place; this.music?.enter(place); }
-  /** Quiets the menu's song while a film brings its own sound. */
-  makeWay(on) { this.music?.theme.makeWay(on); }
-  /** How loud a film plays, from 0 to 1. It has effects and music in one, so the louder of the two settings counts. */
-  get filmVolume() { return clamp(Math.max(this.volumes.effects, this.volumes.music), 0, 1); }
   setMuted(m) { this.muted = m; if (this.ctx) this.master.gain.linearRampToValueAtTime(m ? 0 : 0.6, this.ctx.currentTime + 0.1); }
 
   /** `kind` is 'effects' or 'music', `v` runs from 0 to 1. */

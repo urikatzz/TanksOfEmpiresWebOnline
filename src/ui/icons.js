@@ -3,7 +3,6 @@ const P = {
   tank: '<path fill="currentColor" fill-rule="evenodd" d="M5 12l2-5h7l2 2h6v2h-7l1 1H5zm-2 1h16l2 2-3 5H5l-4-5zm3 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm5 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm5 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM8 4h5v2H8z"/>',
   advance: '<path fill="currentColor" d="M1 4h5l6 8-6 8H1l6-8zm10 0h5l6 8-6 8h-5l6-8z"/>',
   view: '<path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5" stroke="currentColor" stroke-width="2" fill="none"/><path fill="currentColor" d="M9 7l8 5-8 5z"/>',
-  film: '<path fill="currentColor" fill-rule="evenodd" d="M2 4h20v16H2zm2 2v2h2V6zm0 5v2h2v-2zm0 5v2h2v-2zm14-10v2h2V6zm0 5v2h2v-2zm0 5v2h2v-2zM9.500 8v8l6-4z"/>',
   resume: '<path d="M6 3l15 9L6 21z" fill="currentColor"/>',
   timber: '<g transform="rotate(-18 12 12)"><path fill="#a25422" d="M4 12h15a4 4 0 0 1 0 8H4z"/><path fill="#e7a04e" d="M4 12h15a4 4 0 0 1 3 2H4z"/><circle cx="5" cy="16" r="4" fill="#ffc575"/><circle cx="5" cy="16" r="2" fill="#b36327"/><path fill="#c87331" d="M7 4h12a4 4 0 0 1 0 8H7z"/><path fill="#f7ae5e" d="M7 4h12a4 4 0 0 1 3.5 2H7z"/><circle cx="7" cy="8" r="4" fill="#ffd796"/><circle cx="7" cy="8" r="2" fill="#ba6a30"/><path stroke="#743b1d" d="M13 7h5m-3 9h5m-9 2h4"/></g>',
   steel: '<path fill="#8fa5bc" d="M1 20l3-7h6l2 7zm12 0 2-7h6l2 7zM7 12l2-7h6l3 7z"/><path fill="#e3f4ff" d="M4 13h6l.6 2H3zm11 0h6l.8 2h-7.4zM9 5h6l.8 2H8.4z"/><path fill="#537292" d="M10 15l2 5H7zm11 0 2 5h-5zM15 7l3 5h-6z"/>',
