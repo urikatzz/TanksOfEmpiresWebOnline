@@ -10,7 +10,7 @@ const IN = 0.4, OUT = 0.5, GONE = 2.5;
  */
 export class Theme {
   constructor(ctx, out, song = new Audio(FILE)) {
-    this.ctx = ctx; this.song = song; this.wanted = false; this.hidden = false; this.rest = 0; song.loop = true;
+    this.ctx = ctx; this.song = song; this.wanted = false; this.hidden = false; this.waiting = false; this.rest = 0; song.loop = true;
     this.gain = ctx.createGain(); this.gain.gain.value = 0; ctx.createMediaElementSource(song).connect(this.gain).connect(out);
   }
   play() {
@@ -20,6 +20,8 @@ export class Theme {
   stop() { if (!this.wanted) return; this.wanted = false; this.gain.gain.setTargetAtTime(0, this.ctx.currentTime, OUT); this.rest = setTimeout(() => this.song.pause(), GONE * 1000); }
   /** Phones would play on after the player has switched to another app. */
   hush(hidden) { this.hidden = hidden; if (hidden) this.song.pause(); else if (this.wanted) this.start(); }
+  /** Silent for as long as a film is playing, then on from where it was. */
+  makeWay(on) { this.waiting = on; if (on) this.song.pause(); else if (this.wanted) this.start(); }
   /** Before the first click most browsers refuse, and without the file there is nothing to play. The menu is quiet then. */
-  start() { if (!this.hidden) this.song.play().catch(() => {}); }
+  start() { if (!this.hidden && !this.waiting) this.song.play().catch(() => {}); }
 }

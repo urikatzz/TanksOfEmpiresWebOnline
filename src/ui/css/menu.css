@@ -61,13 +61,13 @@
   #home .big { min-height: clamp(44px, 13vh, 54px); font-size: 23px; margin-bottom: 0; }
   #go-view { font-size: 14px; padding-inline: 11px; min-height: 40px; }
 }
-@media (max-height: 310px) and (orientation: landscape) {
+@media (max-height: 380px) and (orientation: landscape) {
   #menu[data-page=home] { grid-template-columns: 224px; row-gap: 7px; padding-block: 5px calc(var(--sb) + 5px); }
   .title { width: min(82%, 64vh); }
-  #home { grid-template-columns: 1.2fr 1fr; width: 100%; }
-  #home .big, #go-online { grid-column: 1 / -1; }
-  #home :is(#go-help, #go-sound) { display: flex; justify-content: center; gap: 5px; padding: 0 3px; font-size: 14px; }
-  #go-help::after, #go-sound::after { display: none; }
+  #home { grid-template-columns: 1fr 1.15fr; width: 100%; }
+  #home .big { grid-column: 1 / -1; }
+  #home .flat { display: flex; justify-content: center; gap: 5px; padding: 0 3px; font-size: 14px; white-space: nowrap; }
+  #home .flat::after { display: none; }
 }
 @media (max-aspect-ratio: 11/10) and (min-height: 521px), (orientation: portrait) {
   #menu { --art: url(../../../assets/ui/front-portrait.webp); --position: center 52%; --shade: linear-gradient(#06101a30, transparent 28% 55%, #06101ac4 86%); }
@@ -79,7 +79,7 @@
   .title { width: min(84%, 38vh); }
   #home { width: 100%; grid-template-columns: 1.2fr 1fr; gap: clamp(6px, 1vh, 11px); }
   #home .flat, #home .big { padding: 0 7%; font-size: clamp(19px, 2.8vh, 25px); min-height: clamp(43px, 6.4vh, 64px); }
-  #home .big, #go-online, #go-view { grid-column: 1 / -1; }
+  #home .big, #go-online, #go-film, #go-view { grid-column: 1 / -1; }
   #home .big { min-height: clamp(50px, 7.7vh, 80px); font-size: clamp(25px, 3.6vh, 34px); margin: 0; }
   #home :is(#go-help, #go-sound) { display: flex; justify-content: center; gap: 10px; padding: 0 5px; font-size: clamp(16px, 2.4vh, 21px); }
   #go-help::after, #go-sound::after { display: none; }
@@ -233,6 +233,24 @@ select.field option { background: var(--iron); }
 .volume input::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 30px; border: 1px solid #14100a; border-radius: 3px; background: linear-gradient(#ffdc86, #ffac24); box-shadow: 0 2px 4px #0009; }
 .volume input::-moz-range-thumb { width: 18px; height: 28px; border: 1px solid #14100a; border-radius: 3px; background: linear-gradient(#ffdc86, #ffac24); box-shadow: 0 2px 4px #0009; }
 .volume input:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+/* The film gets as much room as its shape and the button below it allow. */
+#dialog .cinema { width: min(100%, 1240px, (100vh - 210px) * 16 / 9 + 56px); }
+#dialog .cinema .body { padding: 22px 28px 0; overflow: hidden; }
+#dialog .cinema h2 { font-size: 30px; margin-bottom: 12px; }
+#dialog .cinema .row { padding: 12px 28px 22px; justify-content: center; }
+#dialog video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #050608; }
+@media (max-width: 700px) {
+  #dialog .cinema .body { padding: 14px 12px 0; }
+  #dialog .cinema h2 { font-size: 23px; margin-bottom: 10px; }
+  #dialog .cinema .row { padding: 10px 12px 14px; }
+}
+@media (max-height: 550px) {
+  #dialog .cinema { width: min(100%, (100vh - 112px) * 16 / 9 + 24px); }
+  #dialog .cinema .body { padding: 12px 12px 0; }
+  #dialog .cinema h2 { position: absolute; clip-path: inset(50%); } /* still read out, but the picture needs the room */
+  #dialog .cinema .row { padding: 8px 12px 10px; }
+  #dialog .cinema .big { min-height: 44px; padding-block: 6px; margin: 0; font-size: 18px; }
+}
 #dialog table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 #dialog td, #dialog th { padding: 8px 10px; text-align: right; font-size: 17px; }
 #dialog td:first-child, #dialog th:first-child { text-align: left; }

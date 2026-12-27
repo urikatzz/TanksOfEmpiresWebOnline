@@ -11,7 +11,7 @@ const KEY = 'tanks-of-empires/setup', FACE = { legion: 'heavy', reapers: 'sideca
 /** The title screen and the match setup behind it. Remembers the last choices in this browser. */
 export class Menu {
   /** `pictures` gives the portrait maker on demand: it needs the graphics card, so nobody waits for it on the title screen. */
-  constructor(onStart, onHelp, onSound, onOnline, pictures, onBackdrop) {
+  constructor(onStart, onHelp, onSound, onOnline, onFilm, pictures, onBackdrop) {
     this.root = document.getElementById('menu'); this.form = document.getElementById('setup'); this.pictures = pictures; let saved = {}; try { saved = JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { /* storage is optional */ }
     const pick = { level: DIFFICULTY[saved.level] ? saved.level : 'easy', map: MAPS[saved.map] ? saved.map : 'valley', color: TEAMS[saved.color] && !TEAMS[saved.color].enemy ? saved.color : 'blue', size: saved.size === '4' ? '4' : '2', race: isRace(saved.race) ? saved.race : DEFAULT_RACE, foe: isRace(saved.foe) ? saved.foe : 'any', hunt: GOALS.map(String).includes(saved.hunt) ? saved.hunt : '0' };
     const radio = (name, v, label, cls = '', extra = '') => `<input type="radio" name="${name}" id="${name}-${v}" value="${v}" ${pick[name] === v ? 'checked' : ''}><label class="${cls}" for="${name}-${v}" ${extra}>${label}</label>`;
@@ -19,6 +19,7 @@ export class Menu {
     document.getElementById('home').innerHTML = `
       <button class="big" id="go-battle">${icon('tank')}Battle${icon('advance')}</button>
       <button class="flat" id="go-online">${icon('online')}Play online</button>
+      <button class="flat" id="go-film">${icon('film')}Watch the film</button>
       <button class="flat" id="go-help">${icon('book')}How to play</button>
       <button class="flat" id="go-sound">${icon('sound')}Sound</button>
       <button id="go-view" aria-pressed="false" title="Show a live battle in the background">${icon('view')}Live view</button>`;
@@ -32,7 +33,7 @@ export class Menu {
       <footer class="go"><p id="summary"></p><button class="big">Roll out${icon('advance')}</button></footer>`;
     this.notes = Object.fromEntries([...this.form.querySelectorAll('[data-note]')].map((p) => [p.dataset.note, p])); this.form.onchange = () => this.describe(); this.describe();
     this.form.onsubmit = (e) => { e.preventDefault(); const v = this.read(); try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* fine */ } onStart(v); };
-    const on = (id, f) => { document.getElementById(id).onclick = f; }; on('go-battle', () => this.open('setup')); on('go-back', () => this.open('home')); on('go-help', onHelp); on('go-sound', onSound); on('go-online', onOnline);
+    const on = (id, f) => { document.getElementById(id).onclick = f; }; on('go-battle', () => this.open('setup')); on('go-back', () => this.open('home')); on('go-help', onHelp); on('go-sound', onSound); on('go-online', onOnline); on('go-film', onFilm);
     on('go-view', (e) => {
       this.root.classList.toggle('live');
       e.currentTarget.setAttribute('aria-pressed', String(this.live));
