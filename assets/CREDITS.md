@@ -26,7 +26,6 @@ The game and film use [CC0](https://creativecommons.org/publicdomain/zero/1.0/) 
 - squash, place, built — [Hammer on Wood](https://freesound.org/people/L.i.Z.e.L.l.E_+/sounds/707864/) by L.i.Z.e.L.l.E_+
 - rocket — [firework_rocket_ignition.ogg](https://freesound.org/people/derplayer/sounds/587173/) by derplayer
 - rocket, burst, bomb — [Sharp Explosion 4 (of 5)](https://freesound.org/people/Rudmer_Rotteveel/sounds/336011/) by Rudmer_Rotteveel
-- bleat — [Sheep baaing 5 - Norwegian sheep expressing itself concisely](https://freesound.org/people/michaelperfect/sounds/710300/) by michaelperfect
 - planes — [Bi-plane flyby.wav](https://freesound.org/people/itinerantmonk108/sounds/648720/) by itinerantmonk108
 - siren — [Air raid siren (Prague)](https://freesound.org/people/nooly/sounds/382611/) by nooly
 - whistle — [Whistle and Explosion Single_Firework](https://freesound.org/people/Rudmer_Rotteveel/sounds/336008/) by Rudmer_Rotteveel

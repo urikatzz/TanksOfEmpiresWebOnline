@@ -21,7 +21,8 @@ test('every effect loads once and repeated shots share a buffer but have separat
   const effects = new Effects(ctx, {});
   await effects.ready;
   assert.deepEqual(requests.sort(), files.filter(f => f.endsWith('.mp3')).sort());
-  assert.equal(effects.buffers.size, 31);
+  assert.equal(effects.buffers.size, 30);
+  assert.equal(effects.buffers.has('bleat'), false);
   effects.play('cannon');
   effects.play('cannon');
   ctx.currentTime = 0.1;
