@@ -19,13 +19,37 @@ const FIELD = {
   bomb: [0.57, 0.06], canopy: [0.23, 0.08, 0.5], chop: [0.11, 0.24], clank: [0.09, 0.24],
 };
 
+// Relative trims compensate for differences in recorded loudness before random variation.
+const TAKES = {
+  scout: { scout: 1, scout2: 1, scout3: 1.12 },
+  cannon: { cannon: 0.74, cannon2: 1.12, cannon3: 1.4 },
+  heavy: { heavy: 1, heavy2: 1.15, heavy3: 0.97 },
+  flame: { flame: 1, flame2: 0.41, flame3: 0.8 },
+  arc: { arc: 0.84, arc2: 1.23, arc3: 1.32 },
+  rocket: { rocket: 0.65, rocket2: 1.3, rocket3: 1.3 },
+  hit: { hit: 1, hit2: 0.72, hit3: 0.54 },
+  boom: { boom: 0.9, boom2: 0.61, boom3: 1.14 },
+  burst: { burst: 0.62, burst2: 1.2, burst3: 1.58 },
+  bomb: { bomb: 1, bomb2: 0.7, bomb3: 0.66 },
+};
+const DEBRIS = { debris1: 0.7, debris2: 1, debris3: 1 };
+const BLASTS = new Set(['boom', 'burst', 'bomb']);
+const between = (min, max) => min + Math.random() * (max - min);
+
+function pick(options, previous) {
+  const choices = options.length > 1 ? options.filter(value => value !== previous) : options;
+  return choices[Math.floor(Math.random() * choices.length)];
+}
+
 export class Effects {
   constructor(ctx, output) {
     this.ctx = ctx;
     this.output = output;
     this.buffers = new Map();
     this.last = new Map();
-    this.ready = Promise.all([...Object.keys(UI), ...Object.keys(FIELD)].map(name => this.load(name)));
+    const files = new Set([...Object.keys(UI), ...Object.keys(FIELD), ...Object.keys(DEBRIS)]);
+    for (const takes of Object.values(TAKES)) for (const file of Object.keys(takes)) files.add(file);
+    this.ready = Promise.all([...files].map(name => this.load(name)));
   }
 
   async load(name) {
@@ -38,29 +62,56 @@ export class Effects {
     }
   }
 
+  // Only pick decoded clips. A slow or missing alternate must never silence the others.
+  take(takes, previous) {
+    return pick(Object.keys(takes).filter(file => this.buffers.has(file)), previous);
+  }
+
+  voice(file, destination, rate, time) {
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.buffers.get(file);
+    source.playbackRate.value = rate;
+    source.connect(destination);
+    source.start(time);
+  }
+
   play(name, gain = 1, pan = 0) {
-    const buffer = this.buffers.get(name);
-    if (!buffer) return; // Never replay stale events after a slow download.
-    const [level, gap, delay = 0] = FIELD[name] ?? [UI[name], 0.05];
     const now = this.ctx.currentTime;
     const previous = this.last.get(name);
-    if (previous && now - previous.time < gap) return;
+    const [level, gap, delay = 0] = FIELD[name] ?? [UI[name], 0.05];
+    if (!level || (previous && now - previous.time < gap)) return;
 
-    // Choose uniformly while skipping the last pitch used for this effect.
-    let pitch = Math.floor(Math.random() * (PITCHES.length - (previous ? 1 : 0)));
-    if (previous && pitch >= previous.pitch) pitch++;
-    this.last.set(name, { time: now, pitch });
+    const takes = TAKES[name];
+    const file = takes ? this.take(takes, previous?.file) : name;
+    if (!this.buffers.has(file)) return;
+    const pitch = pick(PITCHES, previous?.pitch);
+    const debris = BLASTS.has(name) && this.take(DEBRIS, previous?.debris);
+    this.last.set(name, { time: now, file, pitch, debris });
 
-    const source = this.ctx.createBufferSource(), volume = this.ctx.createGain();
-    source.buffer = buffer;
-    source.playbackRate.value = PITCHES[pitch];
-    volume.gain.value = level * gain;
-    source.connect(volume);
+    const volume = this.ctx.createGain();
+    volume.gain.value = level * gain * between(0.92, 1.08);
     if (pan && this.ctx.createStereoPanner) {
       const stereo = this.ctx.createStereoPanner();
       stereo.pan.value = Math.max(-0.8, Math.min(0.8, pan));
       volume.connect(stereo).connect(this.output);
     } else volume.connect(this.output);
-    source.start(now + delay);
+
+    // Share the slight brightness change and spatial position across the whole event.
+    const tone = this.ctx.createBiquadFilter();
+    tone.type = 'highshelf';
+    tone.frequency.value = 3200;
+    tone.gain.value = between(-0.7, 0.7);
+    tone.connect(volume);
+    const main = this.ctx.createGain();
+    main.gain.value = takes?.[file] ?? 1;
+    main.connect(tone);
+    this.voice(file, main, pitch, now + delay);
+
+    if (debris) {
+      const scatter = this.ctx.createGain();
+      scatter.gain.value = DEBRIS[debris] * between(0.13, 0.26);
+      scatter.connect(tone);
+      this.voice(debris, scatter, between(0.84, 1.12), now + delay + between(0.09, 0.32));
+    }
   }
 }
