@@ -9,7 +9,11 @@ MUSIC_FROM=41.679
 
 node "$here/export-models.mjs" "$work/models.bin"
 c++ -std=c++17 -O3 -ffast-math -march=native -pthread "$here/film.cpp" -o "$work/film"
-"$work/film" sound "$work/models.bin" "$work/effects.wav"
+for clip in "$root/assets/effects/"*.mp3 "$here/ambience/"*.mp3; do
+  name=$(basename "$clip" .mp3)
+  ffmpeg -y -v error -i "$clip" -ar 48000 -ac 1 -f f32le "$work/$name.pcm"
+done
+"$work/film" sound "$work/models.bin" "$work/effects.wav" "$work"
 "$work/film" picture "$work/models.bin" "$here/BarlowCondensed-Bold.ttf" "$work/picture.mp4"
 
 # The music steps back a little whenever something blows up.
