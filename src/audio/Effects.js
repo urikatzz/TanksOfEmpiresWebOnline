@@ -1,6 +1,9 @@
 const FOLDER = new URL('../../assets/effects/', import.meta.url);
 
-// Interface cues have a fixed pitch. Load these first for immediate feedback.
+// Seven subtle pitch choices, in quarter-semitone steps around the original.
+const PITCHES = [-3, -2, -1, 0, 1, 2, 3].map(step => 2 ** (step / 48));
+
+// Load interface cues first for immediate feedback.
 const UI = {
   click: 0.19, select: 0.2, order: 0.12, error: 0.14, place: 0.35, built: 0.25,
   ready: 0.17, tech: 0.19, alarm: 0.14, age: 0.32, win: 0.38, lose: 0.42,
@@ -40,12 +43,17 @@ export class Effects {
     if (!buffer) return; // Never replay stale events after a slow download.
     const [level, gap, delay = 0] = FIELD[name] ?? [UI[name], 0.05];
     const now = this.ctx.currentTime;
-    if (now - (this.last.get(name) ?? -Infinity) < gap) return;
-    this.last.set(name, now);
+    const previous = this.last.get(name);
+    if (previous && now - previous.time < gap) return;
+
+    // Choose uniformly while skipping the last pitch used for this effect.
+    let pitch = Math.floor(Math.random() * (PITCHES.length - (previous ? 1 : 0)));
+    if (previous && pitch >= previous.pitch) pitch++;
+    this.last.set(name, { time: now, pitch });
 
     const source = this.ctx.createBufferSource(), volume = this.ctx.createGain();
     source.buffer = buffer;
-    if (FIELD[name]) source.playbackRate.value = 0.95 + Math.random() * 0.1;
+    source.playbackRate.value = PITCHES[pitch];
     volume.gain.value = level * gain;
     source.connect(volume);
     if (pan && this.ctx.createStereoPanner) {
