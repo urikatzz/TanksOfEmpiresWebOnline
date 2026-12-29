@@ -9,9 +9,12 @@ import { Minimap } from '../ui/Minimap.js';
 import { graphicsHtml, wireGraphics } from '../ui/graphics.js';
 import { volumeHtml, wireVolume } from '../ui/volume.js';
 import { Input } from './Input.js';
+import { Routes } from './Routes.js';
 import { Selection, trainsArmy } from './Selection.js';
 
 const SPEEDS = [1, 1.5, 2, 3];
+/** Colours of a route by order, the same as the ring that answers the click. */
+const GO = 0x8fdf7a, FIGHT = 0xff5a40, WORK = 0xe2ad45, ROUTE = { move: GO, attack: FIGHT, attackMove: FIGHT, patrol: FIGHT, hunt: FIGHT, gather: WORK, service: WORK };
 
 /** One match on screen: the view, the HUD, input and sound around a BotMatch or an OnlineMatch. */
 export class Game {
@@ -19,7 +22,7 @@ export class Game {
   constructor({ stage, overlay, sound, graphics, portraits, canvas, onExit, guided = false }, match) {
     Object.assign(this, { stage, overlay, sound, graphics, portraits, onExit, match, me: match.me, world: match.world, commands: match.commands }); const { me } = this;
     this.player = this.world.players[me]; this.team = this.player.team;
-    this.view = new BattleView(stage, this.world, me); this.selection = new Selection(this.world, me);
+    this.view = new BattleView(stage, this.world, me); this.selection = new Selection(this.world, me); this.routes = new Routes(this.world);
     this.speed = 1; this.paused = false; this.modal = false; this.alpha = 1; this.alertAt = null; this.lastAlert = -99; this.over = false;
     this.input = new Input(this, canvas); this.hud = new Hud(this); this.minimap = new Minimap(document.getElementById('minimap'), this); this.briefing = guided ? new Briefing(this) : null;
     sound.ear = (x, z) => { const r = this.view.rig, dx = x - r.x, dz = z - r.z; return { gain: clamp(1.15 - Math.hypot(dx, dz) / (r.d * 1.1), 0, 1) * clamp(1.25 - r.d / 90, 0.5, 1), pan: ((dx - dz) * 0.707) / (r.d * 0.8) }; };
@@ -111,6 +114,7 @@ export class Game {
     for (const e of [...this.selection.items, ...(this.input.hovered && !this.selection.has(this.input.hovered) ? [this.input.hovered] : [])]) {
       if (e.kind === 'unit') { const s = units.view(e); m.ring(s.x, s.z, e.radius * 1.3, hue(e), e.def.fly ? s.y : undefined); } else if (e.kind === 'building') { m.square(e, buildings.views.get(e.id)?.y ?? 0, hue(e)); if (e.weapon && this.selection.has(e)) m.range(e.x, e.z, e.range + e.radius * 0.5, 0xf1e7c9); } else m.ring(e.x, e.z, e.size * 0.6, 0xe2ad45);
     }
+    this.markRoutes();
     // What the selected towers were told to shoot, as long as it is in sight.
     for (const id of new Set(this.selection.guns.map((b) => b.weapon.forcedId))) {
       const t = id && this.world.get(id); if (!t || !this.view.sees(t)) continue;
@@ -118,6 +122,11 @@ export class Game {
     }
     const { mode, caller, mouse } = this.input; if (mode === 'call' && mouse.inside) { const p = this.view.pickGround(...this.input.ndc(mouse.x, mouse.y)), ok = this.world.commands.checkCallIn(caller, p.x, p.z).ok; m.zone(CALLS[caller.def.call], p.x, p.z, Math.atan2(p.x - caller.x, p.z - caller.z), ok ? 0xffc04a : 0xff5a45); }
     const t = this.input.placing; if (t && BUILDINGS[t].weapon && this.view.ghost) { const p = this.view.ghost.g.position; m.range(p.x, p.z, BUILDINGS[t].weapon.range + 1, 0xf1e7c9); }
+  }
+  /** The way our selected units will take, through every order given with Shift. */
+  markRoutes() {
+    const { markers: m, units } = this.view;
+    for (const { order, points, stop } of this.routes.of(this.selection.units, (u) => units.view(u))) { const color = ROUTE[order.name] ?? GO; m.route(points, color); m.stop(stop.x, stop.z, Math.max(0.4, stop.radius * 1.2), color); }
   }
   dispose() { this.match.dispose(); this.input.dispose(); this.hud.dispose(); this.view.dispose(); this.overlay.clear(); closeDialog(); document.getElementById('briefing').hidden = true; }
 }

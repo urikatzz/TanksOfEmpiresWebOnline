@@ -11,10 +11,18 @@ class Order {
   start() {}
   update() { return true; }
   end() {}
+  /** Where this order leads, next stop first, for showing it to its player. Must not change anything. */
+  stops() { return []; }
 }
 
 const pointGoal = (x, z) => ({ x0: Math.floor(x), z0: Math.floor(z), x1: Math.floor(x), z1: Math.floor(z), px: x, pz: z });
 const entityGoal = (e) => (roams(e) ? pointGoal(e.x, e.z) : e.rect());
+
+/** A stop is a place, the size of what stands there (0 for bare ground), and the goal a unit would be sent to. */
+const stopAt = (x, z) => ({ x, z, radius: 0, goal: pointGoal(x, z) });
+const stopBy = (e) => ({ x: e.x, z: e.z, radius: e.radius, goal: entityGoal(e) });
+/** Targets out of sight are left out: showing them would give away where they went. */
+const stopsByTarget = (u, w, id) => { const t = w.get(id); return t && w.vision.canSee(u.owner, t) ? [stopBy(t)] : []; };
 
 /** Drives until within `range` of a target. Returns true once there. */
 function approach(unit, target, range, world) {
@@ -33,6 +41,7 @@ export class MoveOrder extends Order {
   start(u, w) { w.movement.go(u, pointGoal(this.x, this.z)); }
   update(u) { return !u.mover.busy; }
   end(u) { u.mover.stop(); }
+  stops() { return [stopAt(this.x, this.z)]; }
 }
 
 const PATIENCE = 4;
@@ -62,6 +71,7 @@ export class AttackOrder extends Order {
     return false;
   }
   end(u) { u.mover.stop(); if (u.weapon) u.weapon.forcedId = 0; }
+  stops(u, w) { return stopsByTarget(u, w, this.id); }
 }
 
 /** How far from the last sheep a hunter looks for the next, how often it checks for armed enemies, and how long it tries for one sheep. */
@@ -88,6 +98,7 @@ export class HuntOrder extends Order {
     return !this.task;
   }
   end(u) { this.task?.end(u); }
+  stops(u, w) { return stopsByTarget(u, w, this.quarry || this.id); }
 
   chase(u, w, sheep) {
     this.quarry = sheep?.id ?? 0; this.task = sheep ? new AttackOrder(sheep.id) : null; this.until = w.time + GIVE_UP;
@@ -136,6 +147,7 @@ export class AttackMoveOrder extends Order {
     return !u.mover.busy;
   }
   end(u) { this.fight?.end(u); u.mover.stop(); }
+  stops() { return [stopAt(this.x, this.z)]; }
 }
 
 export class PatrolOrder extends Order {
@@ -146,6 +158,7 @@ export class PatrolOrder extends Order {
     return false;
   }
   end(u) { this.leg?.end(u); }
+  stops() { return [this.legs[this.i], this.legs[this.i ^ 1]].map(([x, z]) => stopAt(x, z)); }
 }
 
 /** Stand fast: shoot what comes into range, never move. */
@@ -205,6 +218,10 @@ export class GatherOrder extends Order {
     return false;
   }
   end(u, w) { w.get(this.id)?.workers.delete(u.id); u.mover.stop(); u.face = null; }
+  stops(u, w) {
+    const node = w.get(this.id), drop = this.phase === 'return' && w.economy.nearestDropoff(u);
+    return [...(drop ? [stopBy(drop)] : []), node ? stopBy(node) : stopAt(this.x, this.z)];
+  }
 }
 
 /** Finish a foundation, or repair something friendly that is damaged. */
@@ -237,4 +254,5 @@ export class ServiceOrder extends Order {
     if (!node && u.lastNode) node = w.economy.nearestNode(u.lastNode.type, u.lastNode.x, u.lastNode.z, 16, u);
     if (node) u.queue.push(new GatherOrder(node));
   }
+  stops(u, w) { return stopsByTarget(u, w, this.id); }
 }

@@ -23,12 +23,19 @@ function chevron() {
 }
 const flat = (g) => g.rotateX(-Math.PI / 2);
 
+/** Routes: length of a dash, from one dash to the next, and its width. */
+const DASH = 0.55, STEP = 1, WIDTH = 0.13;
+
 export class Markers {
   constructor(map) {
     this.map = map; this.group = new THREE.Group();
     this.rings = new DecalPool(flat(new THREE.RingGeometry(0.9, 1, 32)), 260); this.squares = new DecalPool(brackets(), 60); this.ranges = new DecalPool(flat(new THREE.RingGeometry(0.985, 1, 72)), 12); this.arrows = new DecalPool(chevron(), 24);
-    this.group.add(this.rings.mesh, this.squares.mesh, this.ranges.mesh, this.arrows.mesh);
+    // Routes have pools of their own, so that long ones never use up the selection rings.
+    this.dashes = new DecalPool(flat(new THREE.PlaneGeometry(1, 1)), 5000); this.stops = new DecalPool(flat(new THREE.RingGeometry(0.72, 1, 24)), 240);
+    this.pools = [this.dashes, this.stops, this.rings, this.squares, this.ranges, this.arrows]; for (const p of this.pools) this.group.add(p.mesh);
     this.pings = [];
+    /** Set by the view. Dashes outside the picture are skipped, so the pool only has to hold what can be seen. */
+    this.inView = () => true;
   }
   ping(x, z, color) { this.pings.push({ x, z, color, t: 0 }); }
   ring(x, z, r, color, y = this.map.heightAt(x, z) + 0.06) { this.rings.put(x, y, z, r, color); }
@@ -40,10 +47,21 @@ export class Markers {
     for (let i = -1; i <= 1; i++) this.arrows.put(x + sn * i * def.length * 0.28, y, z + cs * i * def.length * 0.28, 1.1, color, heading, gain);
   }
   range(x, z, r, color) { this.ranges.put(x, this.map.heightAt(x, z) + 0.15, z, r, color); }
+  /** A dashed line along `points`. Dashes are counted from the far end, so they lie still while the unit drives over them. */
+  route(points, color) {
+    let next = STEP;
+    for (let i = points.length - 1; i > 0; i--) {
+      const a = points[i], b = points[i - 1], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz), turn = Math.atan2(dx, dz);
+      for (; next < d; next += STEP) { const x = a.x + (dx * next) / d, z = a.z + (dz * next) / d, y = this.map.heightAt(x, z) + 0.08; if (this.inView(x, y, z)) this.dashes.put(x, y, z, WIDTH, color, turn, 1, DASH); }
+      next -= d;
+    }
+  }
+  /** Where a leg of a route ends. */
+  stop(x, z, r, color) { this.stops.put(x, this.map.heightAt(x, z) + 0.08, z, r, color); }
   update(dt) {
     for (const p of this.pings) { p.t += dt; const k = p.t / 0.55; this.ring(p.x, p.z, 0.9 * (1 - k) + 0.12, p.color); if (k > 0.25) this.ring(p.x, p.z, 0.9 * (1.25 - k) + 0.1, p.color); }
     this.pings = this.pings.filter((p) => p.t < 0.55);
-    this.rings.flush(); this.squares.flush(); this.ranges.flush(); this.arrows.flush();
+    for (const p of this.pools) p.flush();
   }
-  dispose() { for (const d of [this.rings, this.squares, this.ranges, this.arrows]) { d.mesh.geometry.dispose(); d.mesh.material.dispose(); } }
+  dispose() { for (const d of this.pools) { d.mesh.geometry.dispose(); d.mesh.material.dispose(); } }
 }

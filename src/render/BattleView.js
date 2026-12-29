@@ -40,7 +40,7 @@ export class BattleView {
     this.calls = new CallView(world, this.fx, this.markers, this.army, { visible: (x, z) => this.visibleAt(x, z), ours: (f) => !this.fogOn || f.team === world.players[viewerId].team, rattle: (x, z, k) => this.rattle(x, z, k) });
     this.rockets = new Rockets(world, this.fx, this.army, { visible: (x, z) => this.visibleAt(x, z), muzzle: (e) => this.muzzle(e), centre: (e) => this.centre(e) });
     this.weather = new Weather(biome.weather, this.fx, stage);
-    this.fx.inView = (x, y, z) => this.rig.inView(x, y, z, EFFECT_MARGIN);
+    this.fx.inView = (x, y, z) => this.rig.inView(x, y, z, EFFECT_MARGIN); this.markers.inView = (x, y, z) => this.rig.inView(x, y, z, 1);
     this.root.add(this.terrain.group, this.nature.group, this.units.group, this.buildings.group, this.sheep.group, this.calls.group, this.rockets.group, this.fx.group, this.weather.group, this.markers.group);
     this.rig = new CameraRig(stage.camera, world.map); this.ray = new THREE.Raycaster(); this.hurt = 0; this.workTimer = 0;
     this.listen(world.events); this.warmup = new Warmup(world, stage, this.root);

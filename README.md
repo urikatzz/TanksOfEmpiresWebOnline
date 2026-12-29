@@ -22,7 +22,7 @@ Choose **Live view** on the title screen to watch two computer commanders fight 
 | Input | Action |
 | --- | --- |
 | Left-click, drag, double-click | Select one, a group, all of that type |
-| Right-click (Shift queues) | Move, attack, harvest, repair, set rally point |
+| Right-click (Shift queues) | Move, attack, harvest, repair, set rally point. Selected units show the way they will take through all queued orders |
 | Right-click an enemy with towers or the HQ selected | Shoot that one first. Shift-click adds towers to a group |
 | WASD, arrows, screen edge, wheel | Move the camera, zoom |
 | Letters shown on buttons | Trigger that button. Q is attack-move for tanks |
@@ -114,6 +114,7 @@ tools/film/  the C++ program that paints the film on the title screen
 - What a building can call in is an entry in `CALLS` in `config.js`, named by the building's `call`. `CallSystem` fills the building, plans every drop when the order is given and lands them on time; `CallView` only draws the planes and what falls from them, so their height never affects the battle. Each plane is a `Plane` entity that weapons can hit; orders never chase it. `AirSupport` decides when bots use it.
 - A race is an entry in `RACES` in `config.js`: its worker and scout, what its buildings are called, train and research, what it cannot build, and what a kill pays. `Building.def` is already the race's own version, so nothing else asks which race a player has. How a unit fights once in range (stand, circle, raid) is a class in `core/orders/tactics.js`, chosen by its `tactic`.
 - Balance numbers are all in `core/config.js`. A weapon's `bonus` table also decides what it can aim at: without an `air` entry it cannot hit flying tanks. A shot at an aircraft bursts in the air and does not hurt what is below it. `fly: true` makes a unit skip pathfinding and ignore everything on the ground. Altitude exists only in the views.
+- **Selected units show their route.** Each order lists its `stops`; `app/Routes.js` joins them into legs and `Markers` draws them. The leg being driven is the unit's real path, later ones are searched ahead with `MovementSystem.preview`, two per frame at most, for up to 24 units. This only reads the world, so it cannot break lockstep.
 - Pathfinding requests are queued. Unreachable goals are detected from connected-region labels, so a sealed-off target does not trigger a full search.
 - **One HUD, two layouts.** `Hud` runs the top bar and messages and hands the rest to `CommandCard`, `InfoPanel` and `QuickBar`. The markup is the same everywhere; `ui/css/hud.css` turns it into a console with a fixed 5 by 3 grid on PCs (a sixth column opens for a list that needs it), and into a swipeable row of labelled buttons on phones, upright or sideways.
 - **Field orders appear only in a player's first game ever.** `FirstGame` remembers in the browser that a game was started, and `Game` creates the `Briefing` checklist only when told it is `guided`.

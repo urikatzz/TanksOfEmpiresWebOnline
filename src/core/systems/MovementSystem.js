@@ -37,22 +37,30 @@ export class MovementSystem {
     const m = u.mover;
     m.stop();
     if (u.def.fly) { this.fly(u, goal); return; }
-    // A click on a blocked tile means "as close as you can get".
-    if (goal.px !== undefined && !this.nav.free(goal.x0, goal.z0)) {
-      const p = this.nav.nearestFree(goal.px, goal.pz);
-      if (p) goal = { x0: Math.floor(p.x), z0: Math.floor(p.z), x1: Math.floor(p.x), z1: Math.floor(p.z), px: goal.px, pz: goal.pz, ex: p.x, ez: p.z };
-    }
+    goal = this.standable(goal);
     m.goal = goal; m.state = 'pending'; m.stuck = 0;
     m.request = this.nav.request({
       x: u.x, z: u.z, goal,
-      done: ({ points, reached }) => {
-        m.request = null; m.path = points; m.i = 0; m.state = 'moving';
+      done: (found) => {
+        m.request = null; m.path = this.finish(found, goal); m.i = 0; m.state = 'moving';
         m.checkAt = this.world.time + 1; m.checkX = u.x; m.checkZ = u.z;
-        // Finish on the exact point asked for rather than the tile centre.
-        if (reached && goal.px !== undefined && goal.ex === undefined && points.length) points[points.length - 1] = { x: goal.px, z: goal.pz };
       },
     });
   }
+
+  /** A click on a blocked tile means "as close as you can get". */
+  standable(goal) {
+    const p = goal.px !== undefined && !this.nav.free(goal.x0, goal.z0) && this.nav.nearestFree(goal.px, goal.pz);
+    return p ? { x0: Math.floor(p.x), z0: Math.floor(p.z), x1: Math.floor(p.x), z1: Math.floor(p.z), px: goal.px, pz: goal.pz, ex: p.x, ez: p.z } : goal;
+  }
+  /** Ends a path on the exact point asked for rather than the tile centre. */
+  finish({ points, reached }, goal) {
+    if (reached && goal.px !== undefined && goal.ex === undefined && points.length) points[points.length - 1] = { x: goal.px, z: goal.pz };
+    return points;
+  }
+
+  /** The way go() would take from x, z, without sending anyone. It leaves the battle as it is, so online players may ask at any time. */
+  preview(x, z, goal) { goal = this.standable(goal); return this.finish(this.nav.findPath(x, z, goal), goal); }
 
   /** One straight leg over ground the caller knows to be clear, without a path search. */
   ride(u, x, z) {
