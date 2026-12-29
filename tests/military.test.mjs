@@ -35,3 +35,12 @@ test('one kind of military building, or towers in a group, keep their usual butt
   assert.ok(base('legion', 'factory', 'factory').ids().includes('scrap'));
   assert.ok(base('legion', 'tower', 'flak').ids().includes('aim'));
 });
+
+test('orders of several selected buildings are listed together and can be cancelled one by one', () => {
+  const { world, buildings: [factory, works], selection, press } = base('legion', 'factory', 'heavyworks'), p = world.players[0];
+  assert.deepEqual(selection.jobs, []);
+  press('train:battle'); press('train:battle'); const before = { ...p.res }; press('train:heavy');
+  assert.deepEqual(selection.jobs.map(({ building, job, index }) => [building.id, job.id, index]), [[factory.id, 'battle', 0], [works.id, 'heavy', 0], [factory.id, 'battle', 1]]);
+  const { building, index } = selection.jobs[1]; assert.ok(world.commands.cancel(building, index).ok);
+  assert.deepEqual(p.res, before); assert.deepEqual(selection.jobs.map((j) => j.job.id), ['battle', 'battle']);
+});

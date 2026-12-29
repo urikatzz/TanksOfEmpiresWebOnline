@@ -29,7 +29,7 @@ Choose **Live view** on the title screen to watch two computer commanders fight 
 | Shift+1–9, then 1–9 | Save, recall a group. Groups also show as tabs above the unit panel |
 | `.` `U` `,` `H` `Space` | Idle Dozer, whole army, all military buildings, HQ, last alert |
 | `P` `+` `-` `M` `Esc` | Pause, speed, sound, cancel or menu |
-| Touch | Tap to select and order, drag to pan, pinch to zoom. Swipe through commands and queued units. Hold a command to read about it or tap a queued unit to cancel and refund it. The box button lets you drag over a group, × deselects, + saves a group, the factory button selects all military buildings, the flag sets where new tanks gather |
+| Touch | Tap to select and order, drag to pan, pinch to zoom. Swipe through commands and queued units. Hold a command to read about it or tap a queued unit to cancel and refund it, also with several buildings selected. The box button lets you drag over a group, × deselects, + saves a group, the factory button selects all military buildings, the flag sets where new tanks gather |
 
 ## Playing online
 

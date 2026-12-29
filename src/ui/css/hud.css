@@ -167,7 +167,7 @@
 .facts b { order: -1; font-size: 16px; line-height: 1.12; color: #fff8e8; white-space: nowrap; }
 .queue { margin-top: 7px; align-items: center; }
 .queue button { width: 38px; height: 38px; overflow: hidden; }
-.queue button:first-child { flex: none; width: 43px; height: 43px; border-image-source: var(--selected); }
+.queue .now { flex: none; width: 43px; height: 43px; border-image-source: var(--selected); }
 .queue img { width: 100%; height: 100%; object-fit: contain; }
 .queue .bar { position: absolute; inset: auto 3px 3px; height: 5px; }
 .queue kbd { position: absolute; right: 3px; top: 2px; background: #060d15d9; padding-inline: 3px; }
@@ -347,9 +347,10 @@
   .facts b { font-size: 14px; }
   .one .facts span:nth-child(n + 5), .one:has(.queue) .facts { display: none; }
   .queue { align-self: start; gap: 4px; margin-top: 6px; }
-  .queue button, .queue button:first-child { flex: none; width: 40px; height: 40px; }
+  .queue button, .queue .now { flex: none; width: 40px; height: 40px; }
   .stalled { position: static; line-height: 1; margin-top: 3px; font-size: 12px; }
   .one:has(.stalled) .queue { margin-top: 3px; }
+  .words:has(.stalled) + p { display: none; } /* the warning matters more than the hint, and only one fits */
   .kinds { margin-top: 6px; }
   .card { padding: 7px 8px 8px; display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; overscroll-behavior: contain; }
   .card .void, .card kbd { display: none; }

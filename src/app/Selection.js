@@ -23,6 +23,8 @@ export class Selection {
   /** The own building in focus, if any. Tanks selected along with it come first. */
   get building() { const b = this.units.length ? null : this.items[0]; return b?.kind === 'building' && b.owner === this.me ? b : null; }
   get buildings() { return this.items.filter((e) => e.kind === 'building' && e.owner === this.me); }
+  /** Everything the selected buildings are making: what each works on now, then what waits, next in line first. */
+  get jobs() { return this.buildings.flatMap((building) => building.queue.map((job, index) => ({ building, job, index }))).sort((a, b) => a.index - b.index); }
   save(n) { this.groups.set(n, this.items.filter((e) => e.owner === this.me)); }
   recall(n) { const g = (this.groups.get(n) ?? []).filter((e) => e.alive); this.groups.set(n, g); if (g.length) this.set(g); return g; }
   /** Numbered groups that still have someone alive, as [number, members]. */

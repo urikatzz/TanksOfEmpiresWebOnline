@@ -17,7 +17,7 @@ export class InfoPanel {
     this.hud = hud; const { game } = hud, el = this.el = document.getElementById('info'); this.game = game; el.oncontextmenu = (e) => e.preventDefault();
     el.onclick = (e) => {
       const d = e.target.closest('button')?.dataset, sel = game.selection; if (!d) return;
-      if (d.q) { game.commands.cancel(sel.building, +d.q); game.sound.ui('click'); hud.refresh(); }
+      if (d.q) { const b = game.world.get(+d.b); if (b) game.commands.cancel(b, +d.q); game.sound.ui('click'); hud.refresh(); }
       else if (d.type) { const same = (u) => u.type === d.type; sel.set(sel.items.filter((u) => (e.shiftKey ? !same(u) : same(u)))); game.sound.ui('select'); }
       else if (d.u) { const u = game.world.get(+d.u); if (u) sel.set(e.shiftKey ? sel.items.filter((x) => x !== u) : [u]); }
     };
@@ -29,8 +29,11 @@ export class InfoPanel {
 
   group(sel) {
     const kinds = new Map(); for (const u of sel) kinds.set(u.type, [...(kinds.get(u.type) ?? []), u]); const fit = room(), cards = sel.slice(0, sel.length > fit ? fit - 1 : fit);
-    return `<h2>${sel.length} selected</h2><div class="kinds">${[...kinds].map(([type, l]) => `<button class="key" data-type="${type}" title="Only ${l[0].def.name}. Shift-click leaves them out" aria-label="Select only ${l[0].def.name}"><img alt="" src="${this.hud.pic(l[0].kind, type, l[0].player)}">${l.length}</button>`).join('')}</div>
-      <div class="many">${cards.map((u) => `<button class="well" data-u="${u.id}" aria-label="${u.def.name}"><img alt="" src="${this.hud.pic(u.kind, u.type, u.player)}">${health(u)}</button>`).join('')}${sel.length > fit ? `<span class="well more">+${sel.length - cards.length}</span>` : ''}</div>${sel.every((e) => e.owner === this.game.me && trainsArmy(e)) ? `<p>${TOUCH ? 'Tap the flag, then where' : 'Right-click where'} all new tanks should gather.</p>` : ''}`;
+    const { jobs } = this.game.selection, title = `<h2>${sel.length} selected</h2>`, many = `<div class="many">${cards.map((u) => `<button class="well" data-u="${u.id}" aria-label="${u.def.name}"><img alt="" src="${this.hud.pic(u.kind, u.type, u.player)}">${health(u)}</button>`).join('')}${sel.length > fit ? `<span class="well more">+${sel.length - cards.length}</span>` : ''}</div>`;
+    // While something is on order, the queue takes the place of the building types: there is no room for both on a phone.
+    if (jobs.length) return `<div class="words">${title}${this.queue(jobs)}</div><p>${TOUCH ? 'Tap' : 'Click'} an order to cancel it and get a refund.</p>${many}`;
+    return `${title}<div class="kinds">${[...kinds].map(([type, l]) => `<button class="key" data-type="${type}" title="Only ${l[0].def.name}. Shift-click leaves them out" aria-label="Select only ${l[0].def.name}"><img alt="" src="${this.hud.pic(l[0].kind, type, l[0].player)}">${l.length}</button>`).join('')}</div>
+      ${many}${sel.every((e) => e.owner === this.game.me && trainsArmy(e)) ? `<p>${TOUCH ? 'Tap the flag, then where' : 'Right-click where'} all new tanks should gather.</p>` : ''}`;
   }
   node(e) {
     const d = NODES[e.type], { race } = this.game.player, text = e.type === 'vent' ? `Never runs dry. Select a Dozer${THEN_CLICK} to build an Oil Derrick.` : e.spent ? `Mined out. It grows back slowly and can be harvested again in about ${Math.ceil((d.regrow.ripe - e.amount) / d.regrow.rate)} seconds.` : `Holds ${d.resource}${d.regrow ? ', and slowly grows back' : ''}. Select Dozers${THEN_CLICK} to harvest.`;
@@ -60,13 +63,17 @@ export class InfoPanel {
     if (target && !e.queue.length) return `<p>${e.weapon.targetId === target.id ? 'Shooting at' : 'Waiting for'} ${target.def.name ?? 'a sheep'}</p>`;
     if (e.weapon && !e.def.trains) return `<p>${TOUCH ? 'Tap an enemy' : 'Right-click'} to focus fire.</p>`;
     if (!e.queue.length) return e.def.trains ? `<p>${TOUCH ? 'Tap the flag, then a rally point.' : 'Right-click to set a rally point.'}</p>` : '';
-    const item = (q, i) => {
+    return this.queue(this.game.selection.jobs);
+  }
+  /** Orders in production, of one building or several. Each can be cancelled. */
+  queue(jobs) {
+    const item = ({ building, job: q, index }) => {
       const name = q.type === 'unit' ? UNITS[q.id].name : q.type === 'age' ? 'age advancement' : TECHS[q.id].name;
       const picture = q.type === 'unit' ? `<img alt="" src="${this.hud.pic('unit', q.id)}">` : icon(q.type === 'age' ? 'age' : TECHS[q.id].icon);
-      const progress = i ? '' : `<kbd>${Math.ceil(q.total - q.t)}</kbd><span class="bar"><span style="width:${((q.t / q.total) * 100).toFixed(1)}%"></span></span>`;
-      return `<button class="key" data-q="${i}" title="Cancel ${name} and refund" aria-label="Cancel ${name}, queue position ${i + 1}">${picture}${progress}</button>`;
+      const progress = index ? '' : `<kbd>${Math.ceil(q.total - q.t)}</kbd><span class="bar"><span style="width:${((q.t / q.total) * 100).toFixed(1)}%"></span></span>`;
+      return `<button class="key${index ? '' : ' now'}" data-b="${building.id}" data-q="${index}" title="Cancel ${name} and refund" aria-label="Cancel ${name}, ${building.def.name} queue position ${index + 1}">${picture}${progress}</button>`;
     };
-    const limit = e.player.popCap >= this.game.world.popLimit ? 'Tank limit reached' : 'Tank limit · Build Depots';
-    return `<div class="queue">${e.queue.map(item).join('')}</div>${e.stalled ? `<strong class="stalled">${limit}</strong>` : ''}`;
+    const limit = this.game.player.popCap >= this.game.world.popLimit ? 'Tank limit reached' : 'Tank limit · Build Depots';
+    return `<div class="queue">${jobs.map(item).join('')}</div>${jobs.some((j) => j.building.stalled) ? `<strong class="stalled">${limit}</strong>` : ''}`;
   }
 }
