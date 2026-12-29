@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FramePacer } from '../src/app/FramePacer.js';
-import { ladder, levelsFor, QualityGovernor } from '../src/app/QualityGovernor.js';
+import { GraphicsSettings } from '../src/app/GraphicsSettings.js';
+import { choicesFor, ladder, levelsFor, QualityGovernor } from '../src/app/QualityGovernor.js';
 
 const RATIO = { high: 2, handheld: 2, medium: 1.25, low: 1 }, rungs = ladder(['high', 'medium', 'low'], (l) => RATIO[l]);
 /** Plays `seconds` on a machine that needs `load(rung, t)` seconds a picture, on a 60 Hz screen. */
@@ -50,4 +51,23 @@ test('weak phones start lower than strong ones, and computers at the top', () =>
 test('a fast phone screen gets at least 60 pictures a second, never fewer', () => {
   const rate = (hz) => { const p = new FramePacer(); let n = 0; for (let i = 1; i <= hz * 10; i++) if (p.due((i * 1000) / hz) && i > hz) n++; return n / 9; };
   for (const [hz, want] of [[60, 60], [90, 90], [120, 60], [144, 72]]) assert.ok(Math.abs(rate(hz) - want) < 1.5, `${hz} Hz gave ${rate(hz)}`);
+});
+
+test('without the automatic the chosen picture stays, however slow', () => {
+  const g = new QualityGovernor(rungs, () => {}, false); play(g, 60, () => 0.05); assert.equal(g.i, 0);
+  g.use(rungs, true); play(g, 20, (r) => r.cost * 0.006); assert.ok(g.i > 0); g.use(rungs, false); assert.equal(g.i, 0);
+});
+
+test('a choice made while the picture is still changing is applied last', async () => {
+  const applied = [], ends = [], g = new QualityGovernor(rungs, (r) => { applied.push(r.level); return new Promise((end) => { ends.push(end); }); });
+  const only = (l) => ladder([l], (x) => RATIO[x]); g.use(only('low'), false); g.use(only('medium'), false); g.use(only('high'), false); assert.deepEqual(applied, ['low']);
+  ends[0](); await new Promise(setImmediate); assert.deepEqual(applied, ['low', 'high']); ends[1](); await new Promise(setImmediate); assert.equal(g.busy, false);
+});
+
+test('graphics choices are remembered, and anything damaged falls back to what suits the device', () => {
+  const data = {}, shelf = () => ({ getItem: (k) => data[k] ?? null, setItem: (k, v) => { data[k] = v; } }), all = choicesFor({ touch: true }), make = (storage = shelf) => new GraphicsSettings(all, 'handheld', storage);
+  const s = make(); assert.deepEqual([s.level, s.auto, s.allowed], ['handheld', true, ['handheld', 'medium', 'low']]);
+  let told = 0; s.onChange = () => told++; s.set({ level: 'high' }); s.set({ auto: false }); assert.equal(told, 2); assert.deepEqual([make().level, make().auto], ['high', false]);
+  for (const text of ['{', 'null', '{"level":"best","auto":"no"}']) { const d = make(() => ({ getItem: () => text })); assert.deepEqual([d.level, d.auto], ['handheld', true]); }
+  const p = make(() => { throw new Error('private window'); }); p.set({ level: 'low' }); assert.equal(p.level, 'low');
 });

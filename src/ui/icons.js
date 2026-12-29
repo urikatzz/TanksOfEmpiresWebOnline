@@ -41,6 +41,7 @@ const P = {
   bell: '<path d="M12 2a6 6 0 0 1 6 6v6l2.500 3.500h-17L6 14V8a6 6 0 0 1 6-6zM9.500 19h5a2.500 2.500 0 0 1-5 0z" fill="currentColor"/>',
   pause: '<path d="M6 4h4.500v16H6zM13.500 4H18v16h-4.500z" fill="currentColor"/>',
   sound: '<path d="M3 9h4l6-5v16l-6-5H3zM16 8c2 2 2 6 0 8l1.400 1.400c3-3 3-7.800 0-10.800z" fill="currentColor"/>',
+  settings: '<path d="M3 5h9v3H3zM18 5h3v3h-3zM13 3h4v7h-4zM3 16h3v3H3zM12 16h9v3h-9zM7 14h4v7H7z" fill="currentColor"/>',
   menu: '<path d="M3 5h18v3H3zM3 10.500h18v3H3zM3 16h18v3H3z" fill="currentColor"/>',
   plus: '<path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z" fill="currentColor"/>',
   back: '<path d="M15.500 3l2.500 2.500L11.500 12l6.500 6.500-2.500 2.500-9-9z" fill="currentColor"/>',

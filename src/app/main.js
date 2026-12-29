@@ -10,19 +10,23 @@ import { LobbyScreen } from '../ui/LobbyScreen.js';
 import { Menu } from '../ui/Menu.js';
 import { TOUCH } from '../ui/dom.js';
 import { Overlay } from '../ui/Overlay.js';
+import { graphicsHtml, wireGraphics } from '../ui/graphics.js';
 import { volumeHtml, wireVolume } from '../ui/volume.js';
 import { Attract } from './Attract.js';
 import { FirstGame } from './FirstGame.js';
 import { FramePacer } from './FramePacer.js';
 import { Game } from './Game.js';
+import { GraphicsSettings } from './GraphicsSettings.js';
 import { BotMatch, OnlineMatch } from './matches.js';
-import { ladder, levelsFor, QualityGovernor } from './QualityGovernor.js';
+import { choicesFor, ladder, levelsFor, QualityGovernor } from './QualityGovernor.js';
 import { SceneFade } from './SceneFade.js';
 
 const WAKING = ['pointerdown', 'pointerup', 'click', 'keydown'];
 
 function boot() {
-  const canvas = document.getElementById('gl'), stage = new Stage(canvas), overlay = new Overlay(document.getElementById('overlay')), sound = new Sound(), levels = levelsFor({ touch: TOUCH, memory: navigator.deviceMemory, cores: navigator.hardwareConcurrency }); stage.setQuality(levels[0]); const governor = new QualityGovernor(ladder(levels, Stage.ratio), (rung) => stage.changeQuality(rung.level, rung.scale));
+  const canvas = document.getElementById('gl'), stage = new Stage(canvas), overlay = new Overlay(document.getElementById('overlay')), sound = new Sound(), device = { touch: TOUCH, memory: navigator.deviceMemory, cores: navigator.hardwareConcurrency };
+  const graphics = new GraphicsSettings(choicesFor(device), levelsFor(device)[0]), rungs = () => ladder(graphics.allowed, Stage.ratio); stage.setQuality(graphics.level);
+  const governor = new QualityGovernor(rungs(), (rung) => stage.changeQuality(rung.level, rung.scale), graphics.auto); graphics.onChange = () => governor.use(rungs(), graphics.auto);
   const firstGame = new FirstGame(), fade = new SceneFade(canvas, document.getElementById('overlay')); let portraits = null, scene = null, beat = null;
   const fit = () => { stage.resize(innerWidth, innerHeight); overlay.resize(); }; fit(); addEventListener('resize', fit);
   const pictures = () => (portraits ??= new Portraits());
@@ -32,7 +36,7 @@ function boot() {
     if (!make) return; // The illustrated menu needs no simulation or WebGL frames.
     scene = make(); governor.reset(); fade.reveal(stage.ready(scene.world.map.def.biome));
   };
-  const show = (match, onExit) => { sound.enter('battle'); sound.unlock(); menu.hide(); closeDialog(); swap(() => new Game({ stage, overlay, sound, portraits: pictures(), canvas, onExit, guided: firstGame.claim() }, match)); window.game = scene; };
+  const show = (match, onExit) => { sound.enter('battle'); sound.unlock(); menu.hide(); closeDialog(); swap(() => new Game({ stage, overlay, sound, graphics, portraits: pictures(), canvas, onExit, guided: firstGame.claim() }, match)); window.game = scene; };
   const backdrop = () => swap(menu.live ? () => new Attract(stage) : null);
   const home = () => { sound.enter('menu'); closeDialog(); backdrop(); menu.show(); };
 
@@ -50,9 +54,9 @@ function boot() {
   const wake = () => { sound.unlock(); if (sound.awake) for (const e of WAKING) removeEventListener(e, wake); }; for (const e of WAKING) addEventListener(e, wake); wake();
   addEventListener('pagehide', () => lobby.close());
 
-  const volume = () => { sound.unlock(); openDialog(`<h2>Sound</h2>${volumeHtml(sound.volumes)}`, [['Done', closeDialog, true]], 'menu'); wireVolume(sound); };
+  const settings = () => { sound.unlock(); openDialog(`<h2>Settings</h2>${volumeHtml(sound.volumes)}${graphicsHtml(graphics)}`, [['Done', closeDialog, true]], 'menu'); wireVolume(sound); wireGraphics(graphics); };
   const cinema = new Cinema(sound);
-  const menu = new Menu(play, () => openDialog(HELP, [['Got it', closeDialog, true]]), volume, online, () => cinema.open(), pictures, backdrop);
+  const menu = new Menu(play, () => openDialog(HELP, [['Got it', closeDialog, true]]), settings, online, () => cinema.open(), pictures, backdrop);
   /** An invite link opens the lobby and knocks straight away. */
   const invited = () => { const code = /^#join-/i.test(location.hash) && parseCode(location.hash); if (!code || scene instanceof Game) return; history.replaceState(null, '', location.pathname + location.search); lobby.leave(); online(); lobby.join(code); };
   addEventListener('hashchange', invited);

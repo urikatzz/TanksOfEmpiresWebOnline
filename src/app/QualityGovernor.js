@@ -32,14 +32,18 @@ export function ladder(levels, ratioOf) {
  * `apply(rung)` may return a promise; measuring goes on once it has settled.
  */
 export class QualityGovernor {
-  constructor(rungs, apply) { this.rungs = rungs; this.apply = apply; this.i = 0; this.patience = PATIENCE; this.calm = 0; this.sinceRise = Infinity; this.busy = false; this.before = null; this.futile = 0; this.reset(); }
+  constructor(rungs, apply, auto = true) { this.apply = apply; this.busy = this.stale = false; this.begin(rungs, auto); }
+  /** What was learned about other rungs says nothing about these. */
+  begin(rungs, auto) { this.rungs = rungs; this.auto = auto; this.i = 0; this.patience = PATIENCE; this.calm = 0; this.sinceRise = Infinity; this.before = null; this.futile = 0; this.reset(); }
+  /** The player chose: start again from the best of `rungs`, and stay there unless `auto`. */
+  use(rungs, auto) { this.begin(rungs, auto); this.go(0); }
   get rung() { return this.rungs[this.i]; }
   /** Forget what was measured, as after loading or a change. */
   reset() { this.times = []; this.span = 0; this.wait = SETTLE; this.rough = 0; }
 
   /** `dt` is the time since the last frame in seconds. */
   sample(dt) {
-    if (this.busy || dt > HICCUP) return; this.sinceRise += dt; this.futile -= dt; if ((this.wait -= dt) > 0) return;
+    if (!this.auto || this.busy || dt > HICCUP) return; this.sinceRise += dt; this.futile -= dt; if ((this.wait -= dt) > 0) return;
     this.times.push(dt); this.span += dt; const n = this.times.length; if (n < WINDOW && this.span < SPAN) return;
     // The slowest tenth say little about the usual picture, but too many of them are a stutter of their own.
     const late = this.times.filter((t) => t > LATE).length / n, kept = this.times.sort((a, b) => a - b).slice(0, Math.ceil(n * 0.9)), typical = kept.reduce((a, b) => a + b, 0) / kept.length, { span } = this; this.times = []; this.span = 0;
@@ -59,8 +63,14 @@ export class QualityGovernor {
     this.before = null; const above = this.rungs[this.i - 1]; this.calm += span; if (!above || this.calm < this.patience * (above.level === this.rung.level ? 1 : LEVEL_PATIENCE)) return;
     this.calm = 0; this.sinceRise = 0; this.go(this.i - 1);
   }
-  go(i) { this.i = i; this.reset(); const done = this.apply(this.rung); if (done?.then) { this.busy = true; done.finally(() => { this.busy = false; this.reset(); }); } }
+  go(i) {
+    this.i = i; this.reset(); if (this.busy) { this.stale = true; return; } // one change at a time, or an older one could finish last
+    const done = this.apply(this.rung); if (!done?.then) return;
+    this.busy = true; done.finally(() => { this.busy = false; this.reset(); if (this.stale) { this.stale = false; this.go(this.i); } });
+  }
 }
 
+/** Every level the player can choose, best first. */
+export const choicesFor = ({ touch }) => (touch ? ['high', 'handheld', 'medium', 'low'] : ['high', 'medium', 'low']);
 /** Which levels suit this machine, best first. Phones and tablets have a setting of their own; the weakest start lower. */
 export function levelsFor({ touch, memory = 8, cores = 8 }) { return !touch ? ['high', 'medium', 'low'] : memory <= 4 || cores <= 4 ? ['medium', 'low'] : ['handheld', 'medium', 'low']; }

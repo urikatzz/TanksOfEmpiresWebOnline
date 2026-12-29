@@ -6,6 +6,7 @@ import { closeDialog, HELP, openDialog, reportHtml } from '../ui/dialogs.js';
 import { Hud } from '../ui/Hud.js';
 import { icon } from '../ui/icons.js';
 import { Minimap } from '../ui/Minimap.js';
+import { graphicsHtml, wireGraphics } from '../ui/graphics.js';
 import { volumeHtml, wireVolume } from '../ui/volume.js';
 import { Input } from './Input.js';
 import { Selection, trainsArmy } from './Selection.js';
@@ -15,8 +16,8 @@ const SPEEDS = [1, 1.5, 2, 3];
 /** One match on screen: the view, the HUD, input and sound around a BotMatch or an OnlineMatch. */
 export class Game {
   /** `guided` adds the checklist for newcomers. */
-  constructor({ stage, overlay, sound, portraits, canvas, onExit, guided = false }, match) {
-    Object.assign(this, { stage, overlay, sound, portraits, onExit, match, me: match.me, world: match.world, commands: match.commands }); const { me } = this;
+  constructor({ stage, overlay, sound, graphics, portraits, canvas, onExit, guided = false }, match) {
+    Object.assign(this, { stage, overlay, sound, graphics, portraits, onExit, match, me: match.me, world: match.world, commands: match.commands }); const { me } = this;
     this.player = this.world.players[me]; this.team = this.player.team;
     this.view = new BattleView(stage, this.world, me); this.selection = new Selection(this.world, me);
     this.speed = 1; this.paused = false; this.modal = false; this.alpha = 1; this.alertAt = null; this.lastAlert = -99; this.over = false;
@@ -84,12 +85,13 @@ export class Game {
   dialog(html, buttons, cls) { this.modal = true; this.hud.hideTip(); openDialog(html, buttons, cls); }
   closeDialog() { if (this.over) return; this.modal = false; closeDialog(); }
   help() { this.dialog(HELP, [['Back to the war', () => this.closeDialog(), true]]); }
+  graphicsMenu() { this.dialog(`<h2>Graphics</h2>${graphicsHtml(this.graphics)}`, [['Back', () => this.pauseMenu(), true]], 'menu'); wireGraphics(this.graphics); }
   pauseMenu() {
     // Small screens have no room for these two in the top bar.
-    const again = (run) => () => { run(); this.pauseMenu(); }, sound = [`Sound: ${this.sound.muted ? 'off' : 'on'}`, again(() => this.toggleMute())];
+    const again = (run) => () => { run(); this.pauseMenu(); }, sound = [`Sound: ${this.sound.muted ? 'off' : 'on'}`, again(() => this.toggleMute())], picture = ['Graphics', () => this.graphicsMenu()];
     const open = (head, buttons) => { this.dialog(head + volumeHtml(this.sound.volumes), buttons, 'menu'); wireVolume(this.sound, () => this.toggleMute(), () => this.pauseMenu()); };
-    if (this.match.online) { open('<h2>Battle menu</h2><p class="lead">The battle goes on while this is open.</p>', [['Back to the war', () => this.closeDialog(), true], ['How to play', () => this.help()], sound, ['Surrender', () => { this.closeDialog(); this.commands.surrender(); }], ...(this.match.team && !this.match.isHost ? [['Leave to a bot', () => this.onExit(false)]] : [])]); return; }
-    open('<h2>War paused</h2><p class="lead">The front line will wait.</p>', [['Resume', () => this.closeDialog(), true], ['How to play', () => this.help()], sound, [`Game speed: ${this.speed}×`, again(() => this.setSpeed(0))], ['Restart', () => this.onExit(true)], ['Quit to menu', () => this.onExit(false)]]);
+    if (this.match.online) { open('<h2>Battle menu</h2><p class="lead">The battle goes on while this is open.</p>', [['Back to the war', () => this.closeDialog(), true], ['How to play', () => this.help()], sound, picture, ['Surrender', () => { this.closeDialog(); this.commands.surrender(); }], ...(this.match.team && !this.match.isHost ? [['Leave to a bot', () => this.onExit(false)]] : [])]); return; }
+    open('<h2>War paused</h2><p class="lead">The front line will wait.</p>', [['Resume', () => this.closeDialog(), true], ['How to play', () => this.help()], sound, picture, [`Game speed: ${this.speed}×`, again(() => this.setSpeed(0))], ['Restart', () => this.onExit(true)], ['Quit to menu', () => this.onExit(false)]]);
   }
   /** winner is null when the connection, not the battle, decided. */
   finish(winner, reason) {

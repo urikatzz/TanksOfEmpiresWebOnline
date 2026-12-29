@@ -81,8 +81,8 @@
   #home .flat, #home .big { padding: 0 7%; font-size: clamp(19px, 2.8vh, 25px); min-height: clamp(43px, 6.4vh, 64px); }
   #home .big, #go-online, #go-film, #go-view { grid-column: 1 / -1; }
   #home .big { min-height: clamp(50px, 7.7vh, 80px); font-size: clamp(25px, 3.6vh, 34px); margin: 0; }
-  #home :is(#go-help, #go-sound) { display: flex; justify-content: center; gap: 10px; padding: 0 5px; font-size: clamp(16px, 2.4vh, 21px); }
-  #go-help::after, #go-sound::after { display: none; }
+  #home :is(#go-help, #go-settings) { display: flex; justify-content: center; gap: 10px; padding: 0 5px; font-size: clamp(16px, 2.4vh, 21px); }
+  #go-help::after, #go-settings::after { display: none; }
   #go-view { position: static; justify-self: center; border: none; box-shadow: none; background: none; min-height: 40px; font-size: 15px; text-shadow: 0 1px 4px #000; }
   #loading { align-self: end; margin-bottom: 12vh; }
 }
@@ -233,6 +233,16 @@ select.field option { background: var(--iron); }
 .volume input::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 30px; border: 1px solid #14100a; border-radius: 3px; background: linear-gradient(#ffdc86, #ffac24); box-shadow: 0 2px 4px #0009; }
 .volume input::-moz-range-thumb { width: 18px; height: 28px; border: 1px solid #14100a; border-radius: 3px; background: linear-gradient(#ffdc86, #ffac24); box-shadow: 0 2px 4px #0009; }
 .volume input:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+#dialog .graphics { margin: 18px 0 4px; padding: 0; border: 0; min-width: 0; }
+.graphics .opts { gap: 6px; }
+.graphics .opts label { padding-inline: 4px; }
+.graphics .note { min-height: 3.75em; } /* the longest text, so the buttons below stay put */
+.switch { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-top: 10px; font-weight: 700; font-size: 17px; cursor: pointer; }
+.switch input { appearance: none; -webkit-appearance: none; position: relative; width: 56px; height: 30px; margin: 0; border: 1px solid #14100a; border-radius: 3px; background: var(--ink); cursor: pointer; transition: background .14s; }
+.switch input::before { content: ''; position: absolute; inset: 3px auto 3px 3px; width: 22px; border-radius: 2px; background: #9fb2bf; transition: transform .14s; }
+.switch input:checked { background: var(--brass); }
+.switch input:checked::before { transform: translateX(26px); background: #14100a; }
+.switch input:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 /* The film gets as much room as its shape and the button below it allow. */
 #dialog .cinema { width: min(100%, 1240px, (100vh - 210px) * 16 / 9 + 56px); }
 #dialog .cinema .body { padding: 22px 28px 0; overflow: hidden; }
