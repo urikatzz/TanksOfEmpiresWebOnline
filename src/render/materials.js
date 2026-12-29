@@ -19,7 +19,8 @@ export const shared = {
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uSunTint: { value: new THREE.Vector3(1, 1, 1) }, // sunlight on smoke and rain, about 1 at noon
   uLamps: { value: 1 }, // how brightly windows and lamps stand out
-  uRain: { value: 0 }, uWet: { value: 0 }, uSettle: { value: 0 }, uStorm: { value: 0 }, // set by Weather.js, all from 0 to 1
+  uRain: { value: 0 }, uWet: { value: 0 }, uSettle: { value: 0 }, uCover: { value: 0 }, uStorm: { value: 0 }, // set by Weather.js, all from 0 to 1
+  uSnowTint: { value: new THREE.Color(0.74, 0.79, 0.85) }, // fresh snow, darker where the sun is strong so it does not dazzle
   uDust: { value: new THREE.Color(0x6b5a42) }, // what settles on vehicles and walls
 };
 
@@ -55,7 +56,7 @@ float cloudShade(vec2 p){ vec2 q=p*.0021+vec2(uTime*.0011,uTime*.0006); float n=
 `;
 /** Rings where raindrops hit standing water, as a slope. */
 export const RAIN_GLSL = /* glsl */`
-uniform float uRain, uWet, uSettle;
+uniform float uRain, uWet, uSettle, uCover; uniform vec3 uSnowTint;
 vec2 rainRings(vec2 p){ vec2 s=vec2(0.); if(uRain<.01) return s; for(int i=0;i<2;i++){ vec2 q=p*(2.3+float(i)*1.1)+float(i)*17.3, c=floor(q), f=q-c-.5; float h=hash12(c), t=fract(uTime*1.25+h*7.), k=hash12(c+floor(uTime*1.25+h*7.)*3.7); if(k>uRain) continue;
   vec2 d=f-(vec2(h,fract(h*57.))-.5)*.4; float l=length(d), r=l-t*.42; s+=d/(l+.01)*sin(r*55.)*smoothstep(.07,0.,abs(r))*(1.-t); } return s; }
 `;
@@ -151,6 +152,8 @@ export function createArmyMaterial({ clip = false, hurt = false } = {}) {
         float dusty=(1.-plain)*max(mud*.8,lying*(1.-.5*vFx.y)); diffuseColor.rgb=mix(diffuseColor.rgb,uDust*(.7+.6*grime),dusty);
         if(vFx.z>0.&&abs(vFx.w)<1.5){ float k=fract((vFx.z+vI.x)*5.5); link_=smoothstep(.06,.2,k)*smoothstep(.98,.84,k); diffuseColor.rgb*=.3+1.05*link_; }
         diffuseColor.rgb*=1.-.22*uWet*(1.-plain);
+        // Snow lies on roofs and decks, but thinly enough to tell whose they are.
+        float snowy=uCover*smoothstep(.45,.95,vO.y+(grime-.5)*.5)*(1.-plain); diffuseColor.rgb=mix(diffuseColor.rgb,uSnowTint,snowy*.34); dusty=max(dusty,snowy*.34);
         ${hurt ? `{ // Soot spreads first; then the walls break open, darkest inside, with a pale torn rim.
           float big=vnoise3(vL*1.5+vec3(3.,1.7,8.)), mid=vnoise3(vL*4.6+5.), fine=vnoise3(vL*13.), n=big*.6+mid*.28+fine*.12, up=smoothstep(.12,.45,vL.y);
           diffuseColor.rgb*=1.-.72*smoothstep(.78-uHurt*.5,1.-uHurt*.42,n+.12)*up; float d=n-(.86-uHurt*.25); hole_=smoothstep(0.,.012,d)*up*(1.-step(1.5,vFx.w)); float rimmed=smoothstep(-.03,-.008,d)*(1.-hole_)*up;

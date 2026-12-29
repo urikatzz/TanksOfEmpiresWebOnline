@@ -3,12 +3,12 @@ import { icon } from './icons.js';
 
 const $ = (id) => document.getElementById(id);
 
-/** One-press selections: the whole army, idle workers, saved groups and, for fingers, the drag box and deselect. */
+/** One-press selections: the whole army, all military buildings, idle workers, saved groups and, for fingers, the drag box and deselect. */
 export class QuickBar {
   constructor(hud) {
     this.hud = hud; const { game } = hud, own = (t) => game.player.race.inOwnWords(t), key = (id, pic, label, hot = '') => `<button class="key" id="${id}" title="${label}${hot}" aria-label="${label}">${icon(pic)}</button>`; this.game = game;
-    $('quick').innerHTML = key('q-clear', 'cancel', 'Deselect') + key('q-box', 'box', 'Select with a box') + key('q-idle', 'idle', own('Next idle Dozer'), ' (.)') + key('q-army', 'army', 'Select all tanks', ' (U)'); $('q-idle').insertAdjacentHTML('beforeend', '<em class="count" hidden></em>');
-    hud.on('q-clear', () => { game.input.cancel(); game.selection.clear(); }); hud.on('q-box', () => game.input.toggleBoxing()); hud.on('q-idle', () => game.nextIdle()); hud.on('q-army', () => game.selectArmy());
+    $('quick').innerHTML = key('q-clear', 'cancel', 'Deselect') + key('q-box', 'box', 'Select with a box') + key('q-idle', 'idle', own('Next idle Dozer'), ' (.)') + key('q-army', 'army', 'Select all tanks', ' (U)') + key('q-military', 'works', 'Select all military buildings', ' (,)'); $('q-idle').insertAdjacentHTML('beforeend', '<em class="count" hidden></em>');
+    hud.on('q-clear', () => { game.input.cancel(); game.selection.clear(); }); hud.on('q-box', () => game.input.toggleBoxing()); hud.on('q-idle', () => game.nextIdle()); hud.on('q-army', () => game.selectArmy()); hud.on('q-military', () => game.selectMilitary());
     const el = this.groups = $('groups'), save = (n) => { game.selection.save(n); hud.toast(`Group ${n} set`); this.update(); };
     el.innerHTML = ''; el.onclick = (e) => { const n = e.target.closest('button')?.dataset.id; if (!n) return; if (n === 'add') save(this.free()); else if (e.shiftKey) save(+n); else { game.input.recall(+n); game.sound.ui('select'); } };
     if (!el.dataset.held) { el.dataset.held = 1; onHold(el, (t) => el.saveHeld(t)); } el.saveHeld = (t) => { const n = t.closest('button')?.dataset.id; if (n > 0 && game.selection.units.length) save(+n); };

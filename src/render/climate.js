@@ -17,15 +17,27 @@ export const hourOf = (seed) => ORDER[Math.floor(chance(seed % 9973, 3) * ORDER.
 export const atHour = (biome, hour) => ({ ...biome, ...HOURS[hour](biome) });
 
 /** Seconds a stretch of sky lasts, how often one brings bad weather, and how long it takes to blow in or out. */
-const SPELL = 200, ODDS = 0.5, EASE = 40;
+const SPELL = 150, ODDS = 0.85, EASE = 40;
+/** Earliest second of a battle at which the sky may turn. */
+const CALM = 60;
 const ramp = (t) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
 
 /** How hard it rains, snows or blows at a moment, from 0 to 1. The first minute of a battle is always clear. */
 export function stormAt(seed, time) {
   const i = Math.floor(time / SPELL), s = seed % 9973, t = time - i * SPELL;
   if (chance(s, i + 11) > ODDS) return 0;
-  const from = 60 + chance(s, i + 57) * 40, to = SPELL - 5 - chance(s, i + 91) * 25, peak = 0.55 + 0.45 * chance(s, i + 23);
+  const from = (i ? 0 : CALM) + chance(s, i + 57) * 20, to = SPELL - chance(s, i + 91) * 10, peak = 0.55 + 0.45 * chance(s, i + 23);
   return peak * ramp((t - from) / EASE) * ramp((to - t) / EASE);
+}
+
+/**
+ * What comes down at a moment and how hard. `kinds` is the biome's list: stretches of sky take turns
+ * through it, starting anywhere, so one battle sees all of them. Storms are over when a stretch ends,
+ * so the kind only ever changes under a clear sky.
+ */
+export function weatherAt(seed, time, kinds) {
+  const i = Math.floor(time / SPELL), start = Math.floor(chance(seed % 9973, 5) * kinds.length);
+  return { kind: kinds[(start + i) % kinds.length], amount: stormAt(seed, time) };
 }
 
 /** How much falls from the sky in a storm of this strength. The light turns first and rain or snow follows; when it clears, they stop before the sun is back. */

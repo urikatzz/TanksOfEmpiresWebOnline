@@ -1,5 +1,6 @@
 import { AGES, CALLS, MAX_AGE, NITRO, TECHS, UNITS } from '../core/config.js';
 import { Rules } from '../core/systems/EconomySystem.js';
+import { trainsArmy } from './Selection.js';
 
 /** The first twelve fill a 4 by 3 grid; the rest are extra columns of three. The last one only opens for a list that needs it. */
 export const HOTKEYS = ['q', 'e', 'r', 't', 'f', 'g', 'z', 'x', 'c', 'v', 'b', 'n', 'y', 'i', 'o', 'j', 'k', 'l'];
@@ -21,6 +22,25 @@ const gunnery = (game) => {
   ];
 };
 
+/** Trains a unit at whichever of these buildings has the shortest queue. Shift asks for five. */
+const train = (game, buildings, t) => {
+  const cmd = game.commands, p = game.world.players[game.me], shortest = () => buildings.reduce((a, x) => (cmd.queued(x) < cmd.queued(a) ? x : a));
+  return {
+    id: `train:${t}`, img: ['unit', t], title: UNITS[t].name, text: UNITS[t].role, cost: UNITS[t].cost, stats: UNITS[t], locked: Rules.unit(p, t),
+    badge: buildings.reduce((n, x) => n + x.queue.filter((j) => j.id === t).length, 0) || '',
+    run: (ev) => { let r; for (let i = 0; i < (ev?.shiftKey ? 5 : 1); i++) { const q = cmd.train(shortest(), t); r = r?.ok ? r : q; if (!q.ok) break; } return r; },
+  };
+};
+
+/** Sets where new units go, for every selected building at once. */
+const gatheringPoint = (game) => ({ id: 'rally', icon: 'rally', title: 'Gathering point', short: 'Gather at', text: game.world.players[game.me].race.inOwnWords('Choose where new tanks go. Pick trees or ore to put new Dozers straight to work.'), on: game.input?.mode === 'rally', slot: 10, run: () => { game.input.arm('rally'); return { ok: true }; } });
+
+/** Different military buildings selected together: everything any of them trains, and one gathering point for all. */
+const armyOrders = (game, makers) => {
+  const types = [...new Set(makers.flatMap((b) => b.def.trains))];
+  return [...types.map((t) => train(game, makers.filter((b) => b.def.trains.includes(t)), t)), { ...gatheringPoint(game), cls: 'lead' }];
+};
+
 /**
  * Describes the buttons for the current selection as plain data. The HUD draws them and
  * the keyboard triggers them, so both always agree.
@@ -29,10 +49,11 @@ export function actionsFor(game) {
   const { selection: sel, world, me } = game, p = world.players[me], cmd = game.commands, out = [];
   const b = sel.building;
   if (b) {
+    const makers = sel.buildings.filter(trainsArmy);
+    if (new Set(makers.map((x) => x.type)).size > 1) return armyOrders(game, makers);
     const twins = sel.buildings.filter((x) => x.type === b.type && x.complete);
-    const shortest = () => twins.reduce((a, x) => (cmd.queued(x) < cmd.queued(a) ? x : a), twins[0]);
     if (b.complete) {
-      for (const t of b.def.trains ?? []) out.push({ id: `train:${t}`, img: ['unit', t], title: UNITS[t].name, text: UNITS[t].role, cost: UNITS[t].cost, stats: UNITS[t], locked: Rules.unit(p, t), badge: twins.reduce((n, x) => n + x.queue.filter((j) => j.id === t).length, 0) || '', run: (ev) => { let r; for (let i = 0; i < (ev?.shiftKey ? 5 : 1); i++) { const q = cmd.train(shortest(), t); r = r?.ok ? r : q; if (!q.ok) break; } return r; } });
+      for (const t of b.def.trains ?? []) out.push(train(game, twins, t));
       if (b.type === 'hq' && p.age < MAX_AGE) { const a = AGES[p.age + 1]; out.push({ id: 'age', icon: 'age', cls: 'age', title: `Advance to ${a.name}`, short: a.name, text: `Unlocks ${p.race.unlocks[p.age + 1]}. All tanks get tougher.`, cost: a.cost, time: a.time, locked: Rules.age(world, p), run: () => cmd.advanceAge(b) }); }
       for (const id of b.def.techs ?? []) {
         const t = TECHS[id]; if (p.techs.has(id) || (t.needs && !p.techs.has(t.needs))) continue;
@@ -41,7 +62,7 @@ export function actionsFor(game) {
     }
     if (b.complete && b.def.call) out.push(callIn(game, b));
     if (b.complete && b.weapon) out.push(...gunnery(game));
-    if (b.complete && b.def.trains) out.push({ id: 'rally', icon: 'rally', title: 'Gathering point', short: 'Gather at', text: p.race.inOwnWords('Choose where new tanks go. Pick trees or ore to put new Dozers straight to work.'), on: game.input?.mode === 'rally', slot: 10, run: () => { game.input.arm('rally'); return { ok: true }; } });
+    if (b.complete && b.def.trains) out.push(gatheringPoint(game));
     out.push({ id: 'scrap', icon: 'scrap', title: b.complete ? 'Demolish' : 'Cancel construction', short: b.complete ? 'Demolish' : 'Cancel', text: b.complete ? 'Blows it up. No refund.' : 'Returns most of the cost.', slot: 11, run: () => game.confirmScrap(b) });
     return out;
   }

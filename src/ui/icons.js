@@ -36,6 +36,7 @@ const P = {
   cancel: '<path d="M5 3l7 7 7-7 2 2-7 7 7 7-2 2-7-7-7 7-2-2 7-7-7-7z" fill="currentColor"/>',
   idle: '<path d="M4 4h7v2L7 11h4v2H4v-2l4-5H4zM13 11h7v2l-4 5h4v2h-7v-2l4-5h-4z" fill="currentColor"/>',
   army: '<path d="M2 16h13l-1.500 4H3.500zM4 12h7l1.500 3H3zM10 12.500h8V14h-8zM12 8h9l-1 3h-7zM14 5h4l1 2h-6zM18 5.500h5V7h-5z" fill="currentColor"/>',
+  works: '<path d="M2 21V9l6 4V9l6 4V3h6v18zM5 16v2h3v-2zm5 0v2h3v-2zm5 0v2h3v-2z" fill="currentColor" fill-rule="evenodd"/>',
   home: '<path d="M3 21V10l9-7 9 7v11h-6v-6H9v6z" fill="currentColor"/>',
   bell: '<path d="M12 2a6 6 0 0 1 6 6v6l2.500 3.500h-17L6 14V8a6 6 0 0 1 6-6zM9.500 19h5a2.500 2.500 0 0 1-5 0z" fill="currentColor"/>',
   pause: '<path d="M6 4h4.500v16H6zM13.500 4H18v16h-4.500z" fill="currentColor"/>',

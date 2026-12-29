@@ -129,6 +129,8 @@
 @keyframes alert { 50% { filter: brightness(1.8) hue-rotate(140deg) saturate(3); } }
 .quick { position: absolute; left: 8px; bottom: calc(var(--map) - var(--corner) - 8px); width: calc(var(--map) - 16px); display: flex; justify-content: space-between; z-index: 1; }
 #q-box, #q-clear { display: none; }
+/* The corners of the map are taken, so this one sits on top of the army button. */
+#q-military { position: absolute; right: 0; bottom: calc(100% + 14px); }
 /* Selection, health, small control groups and production. */
 .deck > .mid { flex: 0 1 536px; display: grid; gap: 5px; }
 #groups, .queue, .kinds { display: flex; gap: 5px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; overscroll-behavior: contain; }
@@ -366,6 +368,7 @@
   .card .key:not(:has(img, .cost span)) { flex-basis: 68px; }
   .card .key:has(.cost span:nth-child(3)), .card [data-id^="tech:"] { flex-basis: 110px; max-width: 124px; }
   .card .pinned { order: 1; }
+  .card .lead { order: -1; } /* the list is long, and this would be at its far end */
   #tip { font-size: 14px; }
 }
 
@@ -377,6 +380,11 @@
   .crest { justify-self: start; }
   .deck { flex-wrap: wrap; justify-content: flex-start; }
   .card { order: -1; width: 100%; }
+  /* The tray covers the place above the map, so the quick bar moves to the right as it does for fingers. */
+  .shelf { position: relative; }
+  .quick { left: auto; right: 3px; bottom: 9px; width: auto; flex-direction: column; gap: 7px; }
+  #q-military { position: relative; right: auto; bottom: auto; }
+  .msgs { padding-inline: 50px; }
 }
 @media (max-width: 460px) {
   .stock div { padding-inline: 5px; column-gap: 4px; grid-template-columns: 19px auto; }
@@ -453,6 +461,7 @@
   .quick .key { width: 48px; height: 48px; }
   .quick .ico { width: 24px; height: 24px; }
   #q-box, #q-clear { display: grid; }
+  #q-military { position: relative; right: auto; bottom: auto; }
   .msgs { padding-inline: 50px; }
 }
 @media (any-pointer: coarse) and (max-height: 520px) and (orientation: landscape) {
@@ -461,7 +470,7 @@
   .quick .key { width: 44px; height: 44px; }
   .msgs { padding-inline: 95px; }
 }
-@media (any-pointer: coarse) and (max-height: 405px), (any-pointer: coarse) and (min-height: 521px) and (max-height: 760px), (any-pointer: coarse) and (orientation: portrait) and (max-height: 520px) {
+@media (any-pointer: coarse) and (max-height: 450px), (any-pointer: coarse) and (min-height: 521px) and (max-height: 760px), (any-pointer: coarse) and (orientation: portrait) and (max-height: 520px) {
   .quick { display: grid; grid-template-columns: repeat(2, 44px); gap: 5px; }
   .quick .key { width: 44px; height: 44px; }
   #q-box { grid-column: 2; }

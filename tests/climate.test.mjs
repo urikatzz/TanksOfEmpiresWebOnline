@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BIOMES } from '../src/render/biomes.js';
-import { atHour, fallAt, hourOf, stormAt } from '../src/render/climate.js';
+import { atHour, fallAt, hourOf, stormAt, weatherAt } from '../src/render/climate.js';
 
 const SEEDS = Array.from({ length: 300 }, (_, i) => i * 7919 + 13);
 
@@ -17,7 +17,20 @@ test('storms stay between nothing and full strength, blow in gently and leave th
     let last = 0;
     for (let t = 0; t < 1200; t++) { const k = stormAt(s, t); assert.ok(k >= 0 && k <= 1); assert.ok(Math.abs(k - last) < 0.045, `jump at ${t} for seed ${s}`); if (t < 60) assert.equal(k, 0); if (k > 0.3) stormy++; last = k; }
   }
-  const share = stormy / (SEEDS.length * 1200); assert.ok(share > 0.1 && share < 0.4, `stormy ${share}`);
+  const share = stormy / (SEEDS.length * 1200); assert.ok(share > 0.4 && share < 0.75, `stormy ${share}`);
+});
+
+test('a battle sees every kind of weather its biome has, and it never snows in the desert', () => {
+  for (const b of Object.values(BIOMES)) {
+    let all = 0;
+    for (const s of SEEDS) { const seen = new Set(); for (let t = 0; t < 900; t += 5) { const w = weatherAt(s, t, b.weather); assert.ok(b.weather.includes(w.kind)); assert.equal(w.amount, stormAt(s, t)); if (w.amount > 0.3) seen.add(w.kind); } if (seen.size === b.weather.length) all++; }
+    assert.ok(all / SEEDS.length > 0.95, `all kinds in ${all} of ${SEEDS.length} battles`);
+  }
+  assert.ok(!BIOMES.desert.weather.includes('snow')); for (const name of ['meadow', 'snow']) assert.deepEqual([...BIOMES[name].weather].sort(), ['rain', 'snow']);
+});
+
+test('the kind of weather only changes under a clear sky', () => {
+  for (const s of SEEDS) for (let t = 1, last = weatherAt(s, 0, ['rain', 'snow']); t < 1200; t++) { const w = weatherAt(s, t, ['rain', 'snow']); if (w.kind !== last.kind) assert.ok(w.amount < 0.01 && last.amount < 0.01, `switch at ${t} for seed ${s}`); last = w; }
 });
 
 test('the same seed and moment always bring the same sky', () => { for (const s of SEEDS) { assert.equal(stormAt(s, 431.5), stormAt(s, 431.5)); assert.equal(hourOf(s), hourOf(s)); } });

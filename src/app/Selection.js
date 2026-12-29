@@ -1,3 +1,7 @@
+import { UNITS } from '../core/config.js';
+
+/** A finished building that makes fighting units. The HQ only makes workers, so it does not count. */
+export const trainsArmy = (e) => e.kind === 'building' && e.complete && !!e.def.trains?.some((t) => !UNITS[t].worker);
 /** Tanks, and towers that do nothing but shoot, can be grouped freely. Other buildings are selected by type. */
 export const canGroup = (e) => e.kind === 'unit' || (!!e.weapon && !e.def.trains);
 

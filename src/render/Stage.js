@@ -58,7 +58,7 @@ export class Stage {
   setMood(b) {
     this.sun.color.set(b.sun); this.sun.intensity = b.sunPower; this.sky.color.set(b.sky); this.sky.groundColor.set(b.bounce); this.sky.intensity = b.fill;
     this.dir.set(...b.sunDir).normalize(); this.scene.background = new THREE.Color(b.fog);
-    this.clearHaze = new THREE.Color(b.haze).multiplyScalar(0.55); this.haze = this.clearHaze.clone(); shared.uDust.value.set(b.dust); shared.uCloudShade.value = b.clouds; this.useSky(b);
+    this.clearHaze = new THREE.Color(b.haze).multiplyScalar(0.55); this.haze = this.clearHaze.clone(); shared.uDust.value.set(b.dust); shared.uCloudShade.value = b.clouds; shared.uSnowTint.value.setRGB(0.74, 0.79, 0.85).multiplyScalar(clamp(2.15 / b.sunPower, 0.5, 1)); this.useSky(b);
     shared.uSunDir.value.copy(this.dir); shared.uLamps.value = b.lamps ?? 1; this.tint = new THREE.Vector3(...(b.tint ?? [1, 1, 1])); this.grade.uniforms.uTint.value.copy(this.tint); this.overcast(1, this.haze, 0, 0);
   }
   /** Bad weather: `light` is the share of the sun that still gets through, `amount` how far the air has turned to `haze`. */

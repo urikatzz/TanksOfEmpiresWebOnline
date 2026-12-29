@@ -245,7 +245,7 @@ export class Effects {
   }
   splash(x, z) { this.ripples.drop(x, z, 0.8); for (let i = 0; i < 2; i++) this.puff(this.smoke, x + R(-0.2, 0.2), -0.2, z + R(-0.2, 0.2), { life: 0.5, s0: 0.06, s1: 0.28, c0: [0.8, 0.88, 0.9], a: 0.4, vy: R(0.5, 1.3), vx: R(-0.6, 0.6), vz: R(-0.6, 0.6), g: -4 }); }
   /** A sheet of dust or snow chased along the ground by the wind. */
-  gust(x, z, wind, k) { this.puff(this.smoke, x, this.map.heightAt(x, z) + R(0.3, 1.2), z, { life: R(2.4, 3.6), s0: R(1.4, 2.2), s1: R(3, 4.5), c0: this.dustTone, a: 0.16 * k, vx: wind[0] * R(0.4, 0.6), vy: R(0, 0.2), vz: wind[2] * R(0.4, 0.6), fadeIn: 0.35, spin: R(-0.3, 0.3) }); }
+  gust(x, z, wind, k, tone) { this.puff(this.smoke, x, this.map.heightAt(x, z) + R(0.3, 1.2), z, { life: R(2.4, 3.6), s0: R(1.4, 2.2), s1: R(3, 4.5), c0: tone, a: 0.16 * k, vx: wind[0] * R(0.4, 0.6), vy: R(0, 0.2), vz: wind[2] * R(0.4, 0.6), fadeIn: 0.35, spin: R(-0.3, 0.3) }); }
   weld(x, y, z) { this.puff(this.fire, x, y, z, { life: 0.07, s0: 0.12, s1: 0.2, c0: [3, 5, 8] }); this.sparks(x, y, z, 3, [5, 3.6, 1.6], 2.6); }
   salvage(x, y, z, wood) { this.chunks(x, y, z, 2, wood ? [0.5, 0.34, 0.16] : [0.32, 0.33, 0.36], 2.2); if (!wood) this.sparks(x, y, z, 3, [5, 3.2, 1], 2.4); }
   /** Rising motes, for promotions, repairs and new ages. */

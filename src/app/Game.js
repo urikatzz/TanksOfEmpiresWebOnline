@@ -8,7 +8,7 @@ import { icon } from '../ui/icons.js';
 import { Minimap } from '../ui/Minimap.js';
 import { volumeHtml, wireVolume } from '../ui/volume.js';
 import { Input } from './Input.js';
-import { Selection } from './Selection.js';
+import { Selection, trainsArmy } from './Selection.js';
 
 const SPEEDS = [1, 1.5, 2, 3];
 
@@ -71,6 +71,11 @@ export class Game {
   goAlert() { if (this.alertAt) this.view.rig.glide(this.alertAt.x, this.alertAt.z); else this.goHome(); }
   nextIdle() { const l = this.world.units.filter((u) => u.owner === this.me && u.def.worker && u.idle); if (!l.length) { this.hud.toast(this.player.race.inOwnWords('Every Dozer is busy')); return; } this.idleAt = ((this.idleAt ?? -1) + 1) % l.length; const u = l[this.idleAt]; this.selection.set([u]); this.view.rig.glide(u.x, u.z); }
   selectArmy() { const l = this.world.units.filter((u) => u.owner === this.me && u.weapon); if (l.length) { this.selection.set(l); this.sound.ui('select'); } else this.hud.toast(`No tanks yet. Build a ${this.player.race.building('factory').name}.`); }
+  /** Every finished building that makes fighting units, oldest age first so the buttons keep their order. */
+  selectMilitary() {
+    const l = this.world.buildings.filter((b) => b.owner === this.me && trainsArmy(b)).sort((a, b) => a.def.age - b.def.age);
+    if (l.length) { this.selection.set(l); this.sound.ui('select'); } else this.hud.toast(`No military buildings yet. Build a ${this.player.race.building('factory').name}.`);
+  }
 
   confirmScrap(...list) {
     if (!list.length) return { ok: true }; const live = list.filter((e) => e.kind === 'building' && !e.complete); if (live.length === list.length) { for (const e of list) this.commands.scrap(e); return { ok: true }; }

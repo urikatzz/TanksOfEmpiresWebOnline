@@ -170,7 +170,7 @@ export class Input {
     if (e.ctrlKey || e.repeat) return;
     // The delete key on a Mac keyboard reports itself as Backspace.
     const scrap = () => g.confirmScrap(...this.sel.items.filter((x) => x.owner === g.me));
-    const quick = { escape: () => { if (!this.cancel()) { if (this.sel.items.length) this.sel.clear(); else g.pauseMenu(); } }, p: () => g.togglePause(), h: () => g.goHome(), ' ': () => g.goAlert(), '.': () => g.nextIdle(), tab: () => g.nextIdle(), u: () => g.selectArmy(), m: () => g.toggleMute(), delete: scrap, backspace: scrap, '+': () => g.setSpeed(1), '=': () => g.setSpeed(1), '-': () => g.setSpeed(-1), f1: () => g.help() };
+    const quick = { escape: () => { if (!this.cancel()) { if (this.sel.items.length) this.sel.clear(); else g.pauseMenu(); } }, p: () => g.togglePause(), h: () => g.goHome(), ' ': () => g.goAlert(), '.': () => g.nextIdle(), tab: () => g.nextIdle(), u: () => g.selectArmy(), ',': () => g.selectMilitary(), m: () => g.toggleMute(), delete: scrap, backspace: scrap, '+': () => g.setSpeed(1), '=': () => g.setSpeed(1), '-': () => g.setSpeed(-1), f1: () => g.help() };
     if (quick[k]) { e.preventDefault(); quick[k](); return; }
     const i = HOTKEYS.indexOf(k); if (i >= 0) g.hud.hotkey(i, e);
   }

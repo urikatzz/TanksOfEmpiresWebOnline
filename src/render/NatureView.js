@@ -28,7 +28,8 @@ export function natureMaterial({ sway = 0, stone = null, leaves = false, snow = 
           vec3 c=a.x*texture(uGround,vec3(ux,3.)).rgb+a.y*texture(uGround,vec3(q.xz,3.)).rgb+a.z*texture(uGround,vec3(uz,3.)).rgb, hx=texture(uShape,vec3(ux,3.)).rgb, hy=texture(uShape,vec3(q.xz,3.)).rgb, hz=texture(uShape,vec3(uz,3.)).rgb; vec2 bx=hx.rg*2.-1., by=hy.rg*2.-1., bz=hz.rg*2.-1.;
           bump_=a.x*vec3(0.,bx.y,-sx*bx.x)+a.y*vec3(by.x,0.,-by.y)+a.z*vec3(sz*bz.x,bz.y,0.); float h=dot(a,vec3(hx.b,hy.b,hz.b));
           float own=dot(diffuseColor.rgb,vec3(.33)); diffuseColor.rgb=c*mix(1.,own*4.,.35)*(.55+.6*h); }` : ''}
-        ${snow ? `diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.79,.85),${snow.toFixed(2)}*smoothstep(.45,.85,normalize(vWN).y+(vnoise(vW.xz*5.+vW.y*3.)-.5)*.5)*(1.-vM));` : ''}`)
+        ${snow ? `diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.74,.79,.85),${snow.toFixed(2)}*smoothstep(.45,.85,normalize(vWN).y+(vnoise(vW.xz*5.+vW.y*3.)-.5)*.5)*(1.-vM));` : ''}
+        if(uCover>.01) diffuseColor.rgb=mix(diffuseColor.rgb,uSnowTint,uCover*${grass ? '.6' : 'smoothstep(.15,.8,normalize(vWN).y+(vnoise(vW.xz*5.+vW.y*3.)-.5)*.6)*.85'}*(1.-vM));`)
       .replace('#include <roughnessmap_fragment>', `${SKIP_UNSEEN}#include <roughnessmap_fragment>\n diffuseColor.rgb*=1.-.25*uWet;`)
       .replace('#include <metalnessmap_fragment>', stone ? '#include <metalnessmap_fragment>\n metalnessFactor=vM; roughnessFactor=mix(.9-.4*uWet,.3,vM);' : '#include <metalnessmap_fragment>')
       // Grass is lit like the ground it grows on, leaves like the round crown they belong to, whichever side is seen.

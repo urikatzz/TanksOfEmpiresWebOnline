@@ -12,6 +12,11 @@ export class Overlay {
   }
   hp(e) { const f = e.hp / e.maxHp; return f > 0.6 ? '#8fcf6a' : f > 0.3 ? '#e8b549' : '#e8553a'; }
 
+  /** A dashed line from a building to the flag where its new units gather. */
+  rally(b, view, world) {
+    const { g } = this; const a = {}, r = {}; view.project(b.x, 0.6, b.z, a); view.project(b.rally.x, world.map.heightAt(b.rally.x, b.rally.z), b.rally.z, r); g.setLineDash([7, 6]); g.lineWidth = 2; g.strokeStyle = '#e2ad45'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(r.x, r.y); g.stroke(); g.setLineDash([]); g.beginPath(); g.moveTo(r.x, r.y); g.lineTo(r.x, r.y - 24); g.stroke(); g.fillStyle = TEAMS[b.player.color].css; g.fillRect(r.x, r.y - 24, 15, 10);
+  }
+
   draw(game) {
     this.clear(); const { g } = this, { world, view, selection: sel, input, me } = game, s = {}, zoom = innerHeight / view.rig.d; g.setTransform(this.k, 0, 0, this.k, 0, 0); g.textAlign = 'center'; g.font = "700 13px 'Barlow Semi Condensed', sans-serif";
     for (const u of world.units) {
@@ -27,7 +32,7 @@ export class Overlay {
       if (picked || hot || hurt || !b.complete) { this.bar(s.x, y, w, b.hp / b.maxHp, this.hp(b), 5); y += 8; } if (!b.complete) this.bar(s.x, y, w, b.progress, '#f1e7c9', 4); else if (b.queue.length && b.owner === me) { this.bar(s.x, y, w * 0.7, b.queue[0].t / b.queue[0].total, b.stalled ? '#e8553a' : '#e2ad45', 4); } else if (filled < 1) this.bar(s.x, y, w * 0.7, filled, '#e2ad45', 4);
       if (b.wonderLeft !== null) { const t = Math.ceil(b.wonderLeft); g.font = "700 24px 'Barlow Condensed', Impact, sans-serif"; g.lineWidth = 5; g.strokeStyle = '#10150c'; const txt = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; g.strokeText(txt, s.x, s.y - 10); g.fillStyle = '#f3c65a'; g.fillText(txt, s.x, s.y - 10); g.font = "700 13px 'Barlow Semi Condensed', sans-serif"; }
     }
-    const b = sel.building; if (b?.rally) { const a = {}, r = {}; view.project(b.x, 0.6, b.z, a); view.project(b.rally.x, world.map.heightAt(b.rally.x, b.rally.z), b.rally.z, r); g.setLineDash([7, 6]); g.lineWidth = 2; g.strokeStyle = '#e2ad45'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(r.x, r.y); g.stroke(); g.setLineDash([]); g.beginPath(); g.moveTo(r.x, r.y); g.lineTo(r.x, r.y - 24); g.stroke(); g.fillStyle = TEAMS[b.player.color].css; g.fillRect(r.x, r.y - 24, 15, 10); }
+    if (sel.building) for (const b of sel.buildings) if (b.rally) this.rally(b, view, world);
     if (input.box?.live) { const q = input.box, x = Math.min(q.x0, q.x1), y = Math.min(q.y0, q.y1), w = Math.abs(q.x1 - q.x0), h = Math.abs(q.y1 - q.y0); g.fillStyle = '#f1e7c91f'; g.fillRect(x, y, w, h); g.lineWidth = 1.5; g.strokeStyle = '#f1e7c9'; g.strokeRect(x, y, w, h); }
   }
 }

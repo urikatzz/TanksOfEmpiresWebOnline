@@ -1,5 +1,6 @@
 import { CALLS, NODES, TECHS, UNITS } from '../core/config.js';
 import { TEAMS } from '../render/palette.js';
+import { trainsArmy } from '../app/Selection.js';
 import { targets } from './CommandCard.js';
 import { clock, escapeHtml, patch, TOUCH } from './dom.js';
 import { icon } from './icons.js';
@@ -29,7 +30,7 @@ export class InfoPanel {
   group(sel) {
     const kinds = new Map(); for (const u of sel) kinds.set(u.type, [...(kinds.get(u.type) ?? []), u]); const fit = room(), cards = sel.slice(0, sel.length > fit ? fit - 1 : fit);
     return `<h2>${sel.length} selected</h2><div class="kinds">${[...kinds].map(([type, l]) => `<button class="key" data-type="${type}" title="Only ${l[0].def.name}. Shift-click leaves them out" aria-label="Select only ${l[0].def.name}"><img alt="" src="${this.hud.pic(l[0].kind, type, l[0].player)}">${l.length}</button>`).join('')}</div>
-      <div class="many">${cards.map((u) => `<button class="well" data-u="${u.id}" aria-label="${u.def.name}"><img alt="" src="${this.hud.pic(u.kind, u.type, u.player)}">${health(u)}</button>`).join('')}${sel.length > fit ? `<span class="well more">+${sel.length - cards.length}</span>` : ''}</div>`;
+      <div class="many">${cards.map((u) => `<button class="well" data-u="${u.id}" aria-label="${u.def.name}"><img alt="" src="${this.hud.pic(u.kind, u.type, u.player)}">${health(u)}</button>`).join('')}${sel.length > fit ? `<span class="well more">+${sel.length - cards.length}</span>` : ''}</div>${sel.every((e) => e.owner === this.game.me && trainsArmy(e)) ? `<p>${TOUCH ? 'Tap the flag, then where' : 'Right-click where'} all new tanks should gather.</p>` : ''}`;
   }
   node(e) {
     const d = NODES[e.type], { race } = this.game.player, text = e.type === 'vent' ? `Never runs dry. Select a Dozer${THEN_CLICK} to build an Oil Derrick.` : e.spent ? `Mined out. It grows back slowly and can be harvested again in about ${Math.ceil((d.regrow.ripe - e.amount) / d.regrow.rate)} seconds.` : `Holds ${d.resource}${d.regrow ? ', and slowly grows back' : ''}. Select Dozers${THEN_CLICK} to harvest.`;
