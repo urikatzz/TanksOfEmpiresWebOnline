@@ -6,7 +6,7 @@ import { bombModel, chuteModel, planeModel } from './models/planes.js';
 import { tankModel } from './models/tanks.js';
 
 /** How far ahead of a plane, and behind it, the ground counts, and how much room it keeps above that. */
-const LOOKOUT = [-3, 0, 4, 8, 12], CLEARANCE = 2.5;
+const LOOKOUT = [-3, 0, 4, 8, 12], CLEARANCE = 2.5, ROOF_MARGIN = 1.3;
 /** Planes cruise this high, but lower when the camera is close, or they would fly through it. */
 const LOW = 4.6, HIGH = 8.5, ALTITUDE = 0.29;
 const PROP_SPEED = 31, OPENING = 0.16, EMBERS = 7, SETTLE = 2.6, GRAVITY = 5.5;
@@ -29,8 +29,8 @@ const rider = (m, mesh) => [mesh(m.body), mesh(m.crew), ...[m.turret, m.barrel, 
 
 /** Draws what CallSystem has in the air: planes, falling bombs, parachutes, the marked ground, and the fires left behind. */
 export class CallView {
-  constructor(world, fx, markers, material, { visible, ours, rattle }) {
-    Object.assign(this, { world, fx, markers, visible, ours, rattle }); this.group = new THREE.Group(); this.flights = new Map(); this.embers = []; this.canopies = []; this.wrecks = [];
+  constructor(world, fx, markers, material, { visible, ours, rattle, roof = () => -Infinity }) {
+    Object.assign(this, { world, fx, markers, visible, ours, rattle, roof }); this.group = new THREE.Group(); this.flights = new Map(); this.embers = []; this.canopies = []; this.wrecks = [];
     /** 'approach' as planes near their target, 'release' whenever something is let go, 'crash' when a shot plane hits the ground, for sound. */
     this.events = new EventBus(); this.mesh = (geo) => { const m = new THREE.Mesh(geo, material); m.castShadow = m.receiveShadow = true; lightShadow(m); return m; };
     world.events.on('impact', ({ x, z, kind }) => { if (kind === 'bomb') this.blast(x, z); });
@@ -64,9 +64,9 @@ export class CallView {
     this.mark(f, t, dt);
   }
 
-  /** How much higher a plane flies for now, to pass over a mountain on its way. Looks ahead, so it is up there in time. */
+  /** How much higher a plane flies for now, to pass over a mountain or a high-rise on its way. Looks ahead, so it is up there in time. */
   climb(p, x, z, sn, cs, base, dt) {
-    const { map } = this.world, inside = (v) => clamp(v, 0, map.size); let top = -Infinity; for (const d of LOOKOUT) top = Math.max(top, map.heightAt(inside(x + sn * d), inside(z + cs * d)));
+    const { map } = this.world, inside = (v) => clamp(v, 0, map.size); let top = -Infinity; for (const d of LOOKOUT) top = Math.max(top, map.heightAt(inside(x + sn * d), inside(z + cs * d)), this.roof(x + sn * d, z + cs * d) - ROOF_MARGIN);
     const want = Math.max(0, top + CLEARANCE - base); return p.lift = p.lift === undefined ? want : p.lift + (want - p.lift) * (1 - Math.exp(-dt * 1.6));
   }
 

@@ -1,79 +1,55 @@
-import * as THREE from 'three';
 import { CITY } from '../../core/config.js';
 import { GeoKit } from '../GeoKit.js';
-import { SURFACE } from '../TextureLibrary.js';
+import { LARGE, LARGE_LOOKS } from './cityLarge.js';
+import { BLOCKS, C, DARK, FLOOR, GLASS, GOLD, HOMES, LIT, PROUD, QUARTER, SHOPS, STEEL, STONE, TRIM, bush, dice, entrance, fittings, gable, glaze, hedge, letterH, lettering, pane, parapet, parkedCar, pediment, plot, ribbons, slab, stackOf, wall, windows } from './cityKit.js';
 import { antenna, cooler, drum, ladder, vent } from './fittings.js';
 import { crates } from './masonry.js';
 
 /**
- * Everything that stands in a city. Each type comes in a few looks; the front faces +z. Windows are
- * flat panes instead of boxes, as a street has hundreds of them in view.
+ * Everything that stands in a city. Each type comes in a few looks; the front faces +z.
  */
-const { brick, concrete, corrugated, planks, rough, tiles } = SURFACE;
-const TRIM = 0xd8d2c4, DARK = 0x2c2b29, GLASS = 0x263640, LIT = 0xe2b466, STEEL = 0x6f7375, LEAF = 0x3d5a2a, STONE = 0xb5ab96, GOLD = 0xc9a04a;
-/** How many floors are lit, how high a floor is, and how far windows stand out of a wall. */
-const LIGHTS_ON = 0.3, FLOOR = 0.72, PROUD = 0.016;
-const QUARTER = Math.PI / 2, fittings = { trim: 0x4a4b4a, metal: STEEL, dark: DARK, team: 0x8a8274, age: 2 };
-
-const C = { brick: { surface: brick }, stone: { surface: concrete }, tiles: { surface: tiles }, tin: { surface: corrugated }, rough: { surface: rough }, wood: { surface: planks } };
-/** Random numbers that are the same for the same model every time. */
-const dice = (seed) => { let s = (seed * 7919 + 131) % 233280; return () => (s = (s * 9301 + 49297) % 233280) / 233280; };
-
-/** A flat pane that looks along `turn`, in quarter turns from +z. */
-const pane = (k, w, h, x, y, z, turn, color, o = {}) => k.solid(`pane${w.toFixed(3)},${h.toFixed(3)}`, () => new THREE.PlaneGeometry(w, h), color, x, y + h / 2, z, { ...o, ry: turn * QUARTER });
-/** A plain block without bevels, for small things. */
-const slab = (k, w, h, d, x, y, z, color, o = {}) => k.solid(`slab${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)}`, () => new THREE.BoxGeometry(w, h, d), color, x, y + h / 2, z, o);
-
-/** The four sides of a block: where its wall is, how wide it is, and a point on it. */
-const wall = ({ x = 0, z = 0, w, d }, turn) => { const wide = turn % 2 ? d : w, out = (turn % 2 ? w : d) / 2, sn = [0, 1, 0, -1][turn], cs = [1, 0, -1, 0][turn]; return { wide, at: (side, off) => [x + sn * (out + off) + cs * side, z + cs * (out + off) - sn * side] }; };
-
-/** One window: a frame, the glass in front of it, and a sill. Some are lit. */
-function glaze(k, rnd, face, turn, side, y, w, h, { frame = TRIM, glass = GLASS, lit = LIGHTS_ON, sill = true } = {}) {
-  const on = rnd() < lit, [fx, fz] = face.at(side, PROUD), [gx, gz] = face.at(side, PROUD * 2);
-  pane(k, w + 0.07, h + 0.07, fx, y - 0.035, fz, turn, frame); pane(k, w, h, gx, y, gz, turn, on ? LIT : glass, { glow: on ? 0.5 : 0.03 });
-  k.fine(() => { const [bx, bz] = face.at(side, PROUD * 2.6); pane(k, 0.022, h, bx, y, bz, turn, frame); if (sill) { const [sx, sz] = face.at(side, 0.03); slab(k, turn % 2 ? 0.08 : w + 0.12, 0.035, turn % 2 ? w + 0.12 : 0.08, sx, y - 0.06, sz, frame); } });
+/** More shapes for the common types. Each is built like a maker below. */
+function corner(k, s, rnd) {
+  const a = { x: 0.15, z: -0.45, w: 2.3, d: 1.3 }, g = { x: -0.55, z: 0.3, w: 1.1, d: 1.1 }, h = 0.9; for (const b of [a, g]) k.box(b.w, h + 0.3, b.d, b.x, -0.26, b.z, s.wall, { b: 0.012, ...s.skin }); gable(k, { ...a, y: h + 0.03, rise: 0.6, color: s.roof, side: s.wall, ends: s.skin });
+  const sl = Math.atan2(0.5, g.w / 2), l = (g.w / 2 + 0.12) / Math.cos(sl); k.prism([[-g.w / 2, 0], [g.w / 2, 0], [0, 0.5]], g.d, g.x, h + 0.03, g.z, s.wall, { ry: QUARTER, b: 0.004, ...s.skin }); for (const q of [-1, 1]) k.box(l, 0.07, g.d + 0.2, g.x + (q * Math.cos(sl) * l) / 2, h + 0.51 - (Math.sin(sl) * l) / 2, g.z, s.roof, { rz: -q * sl, b: 0.012, ...C.tiles });
+  windows(k, rnd, a, { y: 0.34, turns: [1, 2, 3] }); glaze(k, rnd, wall(g, 0), 0, 0, 0.3, 0.6, 0.42); entrance(k, a, 0, 0.35, { color: s.door }); glaze(k, rnd, wall(a, 0), 0, 0.85, 0.34, 0.26, 0.36); stackOf(k, 0.95, -0.7, h + 0.2, 0.55);
+  slab(k, 0.34, 0.03, 1.2, 0.5, -0.01, 0.85, 0x9a958a, C.stone); hedge(k, 0.6, 0.16, 1.05, 1.36); hedge(k, 1.6, 0.16, -0.6, 1.36); hedge(k, 0.16, 2.6, 1.4, 0); bush(k, 0.2, 0.95, 0.75); slab(k, 0.7, 0.03, 0.5, -0.9, 0, -1.3, 0x7a5230, C.wood); return h + 0.6;
 }
-/** Rows of windows on some sides of a block. `skip` leaves room for doors: it gets the side, the floor and the column. */
-function windows(k, rnd, block, { y = 0.3, floors = 1, step = FLOOR, turns = [0, 1, 2, 3], w = 0.26, h = 0.36, every = 0.55, skip = () => false, ...look }) {
-  for (const turn of turns) { const face = wall(block, turn), n = Math.max(1, Math.floor((face.wide - 0.25) / every)); for (let f = 0; f < floors; f++) for (let i = 0; i < n; i++) if (!skip(turn, f, i, n)) glaze(k, rnd, face, turn, (i - (n - 1) / 2) * every, y + f * step, w, h, look); }
+function bungalow(k, s, rnd) {
+  const b = { z: -0.3, w: 2.5, d: 1.6 }, h = 0.78; k.box(b.w, h + 0.3, b.d, 0, -0.26, b.z, s.wall, { b: 0.012, ...s.skin }); k.box(b.w + 0.4, 0.6, b.d + 0.4, 0, h + 0.02, b.z, s.roof, { tx: 0.5, tz: 0.06, b: 0.01, ...C.tiles });
+  windows(k, rnd, b, { y: 0.3, w: 0.34, skip: (t, f, i) => t === 0 && i === 1 }); entrance(k, b, 0, -0.28, { color: s.door, roof: false }); k.box(1.5, 0.06, 0.6, -0.28, 0.72, 0.78, s.roof, { b: 0.01, ...C.tiles }); for (const x of [-0.95, 0.38]) k.box(0.07, 0.74, 0.07, x, 0, 1.02, TRIM, { b: 0.01 }); slab(k, 1.5, 0.06, 0.6, -0.28, -0.01, 0.78, 0x7a5230, C.wood); stackOf(k, 0.7, -0.5, h + 0.1, 0.6);
+  slab(k, 0.7, 0.03, 1.1, 1.02, -0.01, 0.95, 0x8f8b80, C.stone); parkedCar(k, 1.02, 0, 0.98, 0, [0x5b7a5e, 0xc28a26, 0x2d5c86][(rnd() * 3) | 0]); hedge(k, 0.9, 0.16, -0.95, 1.38); bush(k, 0.16, -1.25, 0.75); return h + 0.5;
 }
-/** One long band of glass around every floor. */
-function ribbons(k, rnd, block, { y, floors, step = FLOOR, h = 0.4, bays = 5, glass = 0x2f4654, turns = [0, 1, 2, 3], lit = 0.2 }) {
-  for (const turn of turns) { const face = wall(block, turn), w = (face.wide - 0.2) / bays; for (let f = 0; f < floors; f++) for (let i = 0; i < bays; i++) { const on = rnd() < lit, [x, z] = face.at((i - (bays - 1) / 2) * w, PROUD); pane(k, w - 0.035, h, x, y + f * step, z, turn, on ? LIT : glass, { glow: on ? 0.42 : 0.05 }); } }
+function diner(k, v, rnd) {
+  const red = [0xc23a30, 0x2d8a94][v % 2], b = { z: -0.25, w: 2.7, d: 1.7 }, h = 0.86, f = b.z + b.d / 2; plot(k, 3, 0x77756e); k.box(b.w, h, b.d, 0, 0.05, b.z, 0xc9ccca, { b: 0.1, metal: 0.5, ...C.tin }); for (const y of [0.16, 0.74]) k.box(b.w + 0.03, 0.08, b.d + 0.03, 0, y, b.z, red, { b: 0.03 }); ribbons(k, rnd, b, { y: 0.28, floors: 1, h: 0.4, bays: 5, lit: 0.85 }); entrance(k, b, 0, 0, { color: 0x3a4a50, w: 0.34, h: 0.56, frame: red });
+  slab(k, b.w - 0.1, 0.04, b.d - 0.1, 0, h + 0.05, b.z, 0x8a8c8a, C.tin); k.box(1.7, 0.42, 0.08, 0, h + 0.14, f - 0.15, red, { b: 0.02 }); lettering(k, rnd, 5, { x: 0, y: h + 0.22, z: f - 0.1, w: 1.5, h: 0.26, glow: 1.3 }); k.cyl(0.04, 0.05, 2, 1.2, 0.04, 1.15, STEEL, { seg: 8, metal: 0.5 }).cyl(0.34, 0.34, 0.1, 1.2, 2.1, 1.15, red, { axis: 'z', seg: 20 }); for (const t of [0, 2]) pane(k, 0.34, 0.2, 1.2, 2, 1.15 + (t ? -0.06 : 0.06), t, 0xfff0c8, { glow: 1.3 });
+  parkedCar(k, -0.9, 0.04, 1.02, 1, [0xc28a26, 0x9c2f28][v % 2]); cooler(k, fittings, -0.7, h + 0.09, -0.6, 0.42); vent(k, fittings, 0.5, h + 0.09, -0.6, 0.1); return h + 0.3;
 }
-function entrance(k, block, turn, side, { w = 0.34, h = 0.58, color = 0x5b3524, y = 0.06, roof = true, frame = TRIM } = {}) {
-  const face = wall(block, turn), [fx, fz] = face.at(side, PROUD), [dx, dz] = face.at(side, PROUD * 2), [sx, sz] = face.at(side, 0.14), deep = turn % 2; pane(k, w + 0.1, h + 0.06, fx, y, fz, turn, frame); pane(k, w, h, dx, y, dz, turn, color);
-  slab(k, deep ? 0.3 : w + 0.2, 0.08, deep ? w + 0.2 : 0.3, sx, 0, sz, 0x9a958a, C.stone); if (roof) slab(k, deep ? 0.34 : w + 0.24, 0.05, deep ? w + 0.24 : 0.34, sx, y + h + 0.08, sz, frame);
+function tenement(k, v, rnd) {
+  const s = [{ wall: 0x8c4f42, trim: 0xcbbf9f }, { wall: 0xa9805a, trim: 0xd8d2c4 }, { wall: 0x6f5a52, trim: 0xb8a888 }][v % 3], floors = 5, b = { z: -0.3, w: 3.6, d: 2.7 }, h = floors * 0.7 + 0.1, f = b.z + b.d / 2; plot(k, 4); k.box(b.w, h, b.d, 0, 0.04, b.z, s.wall, { b: 0.012, ...C.brick });
+  windows(k, rnd, b, { y: 0.3, floors, step: 0.7, w: 0.27, h: 0.4, every: 0.56, frame: s.trim, skip: (t, q, i, n) => t === 0 && q === 0 && (i === 0 || i === n - 1) }); for (const x of [-1.4, 1.4]) entrance(k, b, 0, x, { w: 0.36, h: 0.6, color: 0x3f4f38, frame: s.trim }); k.box(b.w + 0.24, 0.16, b.d + 0.24, 0, h, b.z, s.trim, { b: 0.03, ...C.stone }); slab(k, b.w - 0.2, 0.05, b.d - 0.2, 0, h + 0.15, b.z, 0x5c5952, C.rough);
+  // Fire escapes down the front, and a water tank on the roof.
+  for (let i = 1; i < floors; i++) { const y = i * 0.7 + 0.14; slab(k, 1.5, 0.03, 0.36, 0, y, f + 0.2, 0x35383a, { metal: 0.4 }); k.rod([-0.74, y + 0.2, f + 0.37], [0.74, y + 0.2, f + 0.37], 0.014, 0x35383a); k.fine(() => { for (let q = 0; q < 8; q++) k.rod([-0.74 + q * 0.21, y, f + 0.37], [-0.74 + q * 0.21, y + 0.2, f + 0.37], 0.008, 0x35383a); }); if (i > 1) { const d = i % 2 ? 1 : -1; k.rod([-0.5 * d, y - 0.7, f + 0.25], [0.5 * d, y, f + 0.25], 0.03, 0x35383a, { metal: 0.4 }); } }
+  for (const x of [-0.25, 0.25]) for (const z of [-0.25, 0.25]) k.rod([0.9 + x, h + 0.15, -0.8 + z], [0.9 + x, h + 0.6, -0.8 + z], 0.03, 0x4a3a2c); k.cyl(0.38, 0.38, 0.6, 0.9, h + 0.6, -0.8, 0x7a5a3e, { seg: 16, ...C.wood }).cyl(0.03, 0.42, 0.25, 0.9, h + 1.2, -0.8, 0x4f4a44, { seg: 16 }); stackOf(k, -1.1, -1, h + 0.1, 0.5); vent(k, fittings, -0.3, h + 0.2, -0.4, 0.12); for (const x of [-0.7, 0.7]) bush(k, 0.16, x, 1.62); return h + 0.4;
 }
-/** A roof with its ridge along x, gables included. `rise` is how much higher the ridge is than the eaves. */
-function gable(k, { x = 0, z = 0, w, d, y, rise, color, side, over = 0.14, skin = C.tiles, ends = C.brick }) {
-  const slope = Math.atan2(rise, d / 2), long = (d / 2 + over) / Math.cos(slope), t = 0.07;
-  k.prism([[-d / 2, 0], [d / 2, 0], [0, rise]], w - 0.02, x, y, z, side, { b: 0.004, ...ends });
-  for (const s of [-1, 1]) k.box(w + over * 2, t, long, x, y + rise - (Math.sin(slope) * long) / 2 - t * 0.35, z + (s * Math.cos(slope) * long) / 2, color, { rx: s * slope, b: 0.012, ...skin });
-  slab(k, w + over * 2, 0.05, 0.1, x, y + rise, z, color, C.rough);
+function offset(k, v, rnd) {
+  const [wall, glass] = [[0xc4bfb2, 0x2b5468], [0x59636a, 0x4a7080], [0xa88a66, 0x34474c]][v % 3], a = { x: -0.7, z: -0.3, w: 2, d: 3 }, c = { x: 0.85, z: -0.1, w: 1.7, d: 2.5 }; plot(k, 4);
+  for (const [b, floors] of [[a, 8], [c, 5]]) { const h = floors * 0.66 + 0.12; k.box(b.w, h, b.d, b.x, 0.04, b.z, wall, { b: 0.02, ...C.stone }); ribbons(k, rnd, b, { y: 0.2, floors, step: 0.66, h: 0.44, bays: 4, glass, turns: b === a ? [0, 1, 2, 3] : [0, 1, 2] }); parapet(k, b, h + 0.04, wall, C.stone, 0.16); cooler(k, fittings, b.x, h + 0.07, b.z - 0.5, 0.5); }
+  slab(k, 1.5, 0.05, 0.7, 0.85, 3.5, 0.5, 0x5a7a3c, C.rough); entrance(k, c, 0, -0.1, { w: 0.6, h: 0.6, color: 0xd9b87a, frame: DARK }); k.box(0.4, 0.5, 0.4, -1, 5.4, 0.6, wall, { b: 0.02, ...C.stone }); antenna(k, fittings, -1, 5.9, 0.6, 0.9); k.box(1.3, 0.3, 0.07, -0.7, 4.9, 1.23, DARK, { b: 0.01 }); lettering(k, rnd, 5, { x: -0.7, y: 4.96, z: 1.275, w: 1.15, h: 0.18, color: 0x8fd0e8, glow: 1.3 }); bush(k, 0.2, 1.6, 1.6); bush(k, 0.16, -1.6, 1.65); return 5.5;
 }
-/** A low wall around a flat roof, and the gravel inside it. */
-function parapet(k, { x = 0, z = 0, w, d }, y, color, o, h = 0.14) {
-  const t = 0.09; slab(k, w - 0.04, 0.03, d - 0.04, x, y, z, 0x6c6a64, C.rough); for (const s of [-1, 1]) k.box(w + 0.06, h, t, x, y, z + s * (d / 2 - t / 2 + 0.03), color, { b: 0.012, ...o }).box(t, h, d + 0.06 - 2 * t, x + s * (w / 2 - t / 2 + 0.03), y, z, color, { b: 0.012, ...o });
+function pinnacle(k, v, rnd) {
+  const [frame, glass] = [[0x6c5a4a, 0x3a5058], [0x3f4c58, 0x4a7c94], [0xb0aca0, 0x2c4a50]][v % 3], low = { w: 3.6, d: 3.6 }, b = { w: 2.5, d: 2.5 }, floors = 11, h = floors * 0.6 + 0.1; plot(k, 4); k.box(low.w, 0.74, low.d, 0, 0.04, 0, frame, { b: 0.02, ...C.stone }); ribbons(k, rnd, low, { y: 0.14, floors: 1, h: 0.5, bays: 5, glass, lit: 0.6 }); parapet(k, low, 0.78, frame, C.stone, 0.1);
+  k.box(b.w, h, b.d, 0, 0.78, 0, frame, { b: 0.02, ...C.stone }); ribbons(k, rnd, b, { y: 0.9, floors, step: 0.6, h: 0.48, bays: 4, glass, lit: 0.26 }); for (const x of [-1, 1]) for (const z of [-1, 1]) k.box(0.3, h + 0.5, 0.3, x * 1.2, 0.78, z * 1.2, frame, { b: 0.03, ...C.stone }); const y = 0.78 + h; k.cyl(0.12, 1.5, 1.1, 0, y, 0, glass, { seg: 4, ry: Math.PI / 4, flat: true, glow: 0.12 }).cyl(0.02, 0.05, 0.9, 0, y + 1.05, 0, STEEL, { seg: 7, metal: 0.5 }).sphere(0.05, 0, y + 1.97, 0, 0xff3a26, { glow: 1.6, seg: 8, seg2: 6 });
+  entrance(k, low, 0, 0, { w: 0.9, h: 0.58, color: 0xd9b87a, frame: DARK }); return y + 0.5;
 }
-/** The ground a house stands on. It reaches down a little, as no ground is quite level. */
-const plot = (k, n, color = 0x8f8b80, h = 0.05, o = C.stone) => k.box(n - 0.06, 0.3 + h, n - 0.06, 0, -0.3, 0, color, { b: 0.02, ...o });
-const stackOf = (k, x, z, y, h) => { k.box(0.24, h, 0.24, x, y, z, 0x7c4a39, { b: 0.01, ...C.brick }); slab(k, 0.3, 0.05, 0.3, x, y + h, z, 0x8f8b80, C.stone); k.fine(() => { for (const d of [-0.05, 0.06]) k.cyl(0.035, 0.045, 0.1, x + d, y + h + 0.05, z, 0x8a4f38, { seg: 8 }); }); };
-const hedge = (k, w, d, x, z, h = 0.22) => k.box(w, h, d, x, 0, z, LEAF, { b: 0.05, ...C.rough });
-const bush = (k, r, x, z) => k.sphere(r, x, r * 0.7, z, 0x46652f, { seg: 7, seg2: 5, flat: true, ...C.rough });
-/** The letter H, for a sign or a landing pad lying flat. */
-function letterH(k, x, y, z, size, color, flat = false, o = {}) { const t = size * 0.2; for (const s of [-1, 1]) flat ? slab(k, t, 0.02, size, x + s * size * 0.32, y, z, color, o) : slab(k, t, size, 0.03, x + s * size * 0.32, y, z, color, o); if (flat) slab(k, size * 0.5, 0.02, t, x, y, z, color, o); else slab(k, size * 0.5, t, 0.03, x, y + size * 0.4, z, color, o); }
-
-/** Wall, roof and door colours, and what the walls are made of. */
-const HOMES = [
-  { wall: 0x96543f, roof: 0x5a4a46, door: 0x2f4f5d, skin: C.brick }, { wall: 0xcfc0a0, roof: 0x93492f, door: 0x6a2f24, skin: C.stone }, { wall: 0xd3d0c6, roof: 0x4c5057, door: 0x8b2f27, skin: C.stone },
-  { wall: 0x7d5a48, roof: 0x8a4630, door: 0xd0c8b4, skin: C.brick }, { wall: 0x8ea0a6, roof: 0x55504e, door: 0xd6d0c2, skin: C.wood }, { wall: 0xbf9f62, roof: 0x77402d, door: 0x3f4f38, skin: C.stone },
-];
-const SHOPS = [{ wall: 0x94584a, sign: 0xb23a2c, skin: C.brick }, { wall: 0xc4b99e, sign: 0x2d6a8c, skin: C.stone }, { wall: 0x857a6c, sign: 0x3f7a48, skin: C.brick }, { wall: 0xb9b6ac, sign: 0xc98a24, skin: C.stone }];
-const BLOCKS = [{ wall: 0xb9ab90, band: 0x8c7f68, skin: C.stone }, { wall: 0x93584a, band: 0xc9c0ac, skin: C.brick }, { wall: 0x9ba29f, band: 0x6d7a80, skin: C.stone }];
+function hangar(k, v, rnd) {
+  const color = [0x8a8f86, 0x9a6a48][v % 2]; plot(k, 4, 0x7f7c73); for (const x of [-0.92, 0.92]) { k.box(1.74, 0.7, 3, x, 0.04, -0.25, color, { b: 0.01, ...C.tin }); k.vault(0.88, 3, x, 0.72, -0.25, color, { seg: 14, ...C.tin }); for (const z of [-1.73, 1.23]) k.cyl(0.87, 0.87, 0.05, x, 0.72, z, 0x6c6f6a, { axis: 'z', seg: 24, ...C.tin }); pane(k, 1.1, 0.95, x, 0.05, 1.275, 0, 0x3f4344, C.tin); pane(k, 0.4, 0.2, x, 1.16, 1.275, 0, LIT, { glow: 0.5 }); vent(k, fittings, x, 1.56, -0.3, 0.13); }
+  crates(k, -1.5, 1.6, { team: 0x8a6a3a }); crates(k, 1.4, 1.62, { team: 0x4f6a7c }); drum(k, 0, 0.05, 1.6, 0x9c4a2c); return 1.6;
+}
 
 const MAKERS = {
   house(k, v, rnd) {
+    if (v > 5) return (v % 2 ? bungalow : corner)(k, HOMES[(v * 5 + 1) % HOMES.length], rnd);
     const s = HOMES[v % HOMES.length], two = v % 3 === 2, b = { x: v % 3 === 1 ? -0.38 : 0, z: -0.2, w: v % 3 === 1 ? 1.75 : 2.2, d: 1.6 }, h = two ? FLOOR * 2 : 0.86;
     k.box(b.w + 0.1, 0.36, b.d + 0.1, b.x, -0.3, b.z, 0x85817a, { b: 0.01, ...C.stone }).box(b.w, h, b.d, b.x, 0.04, b.z, s.wall, { b: 0.012, ...s.skin });
     windows(k, rnd, b, { y: 0.34, floors: two ? 2 : 1, skip: (t, f, i, n) => t === 0 && f === 0 && i === (n >> 1) }); entrance(k, b, 0, b.w > 2 ? 0 : 0.28, { color: s.door });
@@ -93,6 +69,7 @@ const MAKERS = {
     stackOf(k, 0.68, b.z, h + 0.2, 0.5); slab(k, 0.5, 0.05, 0.3, -0.5, -0.02, 0.82, 0x9a958a, C.stone); return h + 0.5;
   },
   shop(k, v, rnd) {
+    if (v > 3) return diner(k, v, rnd);
     const s = SHOPS[v % SHOPS.length], b = { z: -0.18, w: 2.8, d: 2.3 }, two = v % 2, h = two ? 1.6 : 0.98; plot(k, 3);
     k.box(b.w, h, b.d, 0, 0.04, b.z, s.wall, { b: 0.012, ...s.skin }); parapet(k, b, h + 0.04, s.wall, s.skin); const f = b.z + b.d / 2;
     for (const x of [-0.82, 0.82]) { pane(k, 1.06, 0.56, x, 0.12, f + PROUD, 0, DARK); pane(k, 0.98, 0.48, x, 0.16, f + PROUD * 2, 0, rnd() < 0.7 ? 0xd9b87a : GLASS, { glow: 0.45 }); } entrance(k, b, 0, 0, { color: 0x3a4a50, w: 0.36, roof: false, frame: DARK });
@@ -102,6 +79,7 @@ const MAKERS = {
     cooler(k, fittings, -0.7, h + 0.07, -0.4, 0.46); vent(k, fittings, 0.5, h + 0.07, -0.7, 0.1); k.fine(() => { slab(k, 0.5, 0.2, 0.2, -1.1, 0.04, 1.24, 0x7a5230, C.wood); for (const x of [-1.25, -1.1, -0.95]) bush(k, 0.07, x, 1.24); }); return h + 0.2;
   },
   flats(k, v, rnd) {
+    if (v > 5) return tenement(k, v, rnd);
     const s = BLOCKS[v % BLOCKS.length], floors = 4 + (v % 2), b = { z: -0.2, w: 3.5, d: 2.7 }, h = floors * FLOOR + 0.12; plot(k, 4);
     k.box(b.w, h, b.d, 0, 0.04, b.z, s.wall, { b: 0.015, ...s.skin }); for (let f = 1; f < floors; f++) slab(k, b.w + 0.03, 0.05, b.d + 0.03, 0, f * FLOOR + 0.06, b.z, s.band, C.stone);
     windows(k, rnd, b, { y: 0.3, floors, turns: [1, 2, 3], every: 0.62 }); windows(k, rnd, b, { y: 0.3, floors, turns: [0], every: 0.56, skip: (t, f, i, n) => f === 0 && Math.abs(i - (n - 1) / 2) < 0.6 }); entrance(k, b, 0, 0, { w: 0.5, h: 0.6, color: 0x35474d });
@@ -109,18 +87,21 @@ const MAKERS = {
     parapet(k, b, h + 0.04, s.band, C.stone); k.box(0.9, 0.42, 0.8, 0.7, h, -0.5, s.wall, { b: 0.015, ...s.skin }); cooler(k, fittings, -0.9, h + 0.07, -0.6, 0.42); antenna(k, fittings, 1, h + 0.4, -0.6, 0.6); for (const x of [-1.5, 1.5]) bush(k, 0.2, x, 1.5); return h + 0.3;
   },
   office(k, v, rnd) {
+    if (v > 5) return offset(k, v, rnd);
     const look = [[0xa9a69b, 0x2f4654], [0x6c747b, 0x3d5c6c], [0x9a7f68, 0x2b3c44]][v % 3], floors = 5 + (v % 2), b = { z: -0.12, w: 3.4, d: 3.1 }, h = floors * FLOOR + 0.15; plot(k, 4);
     k.box(b.w, h, b.d, 0, 0.04, b.z, look[0], { b: 0.02, ...C.stone }); ribbons(k, rnd, b, { y: 0.28 + FLOOR, floors: floors - 1, glass: look[1] }); ribbons(k, rnd, b, { y: 0.1, floors: 1, h: 0.56, bays: 4, glass: look[1], lit: 0.6 });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(0.16, h, 0.16, sx * (b.w / 2 - 0.02), 0.04, b.z + sz * (b.d / 2 - 0.02), look[0], { b: 0.02, ...C.stone }); k.box(1.3, 0.07, 0.55, 0, 0.72, b.z + b.d / 2 + 0.24, DARK, { b: 0.015 }); for (const x of [-0.55, 0.55]) k.cyl(0.03, 0.03, 0.7, x, 0.03, b.z + b.d / 2 + 0.44, STEEL, { seg: 8, metal: 0.6 });
     parapet(k, b, h + 0.04, look[0], C.stone, 0.2); cooler(k, fittings, -0.7, h + 0.07, -0.5, 0.6); cooler(k, fittings, 0.2, h + 0.07, -0.5, 0.6); k.box(0.8, 0.4, 0.7, 0.95, h, 0.3, look[0], { b: 0.02, ...C.stone }); antenna(k, fittings, 1.1, h + 0.4, 0.3, 0.8); return h + 0.4;
   },
   tower(k, v, rnd) {
+    if (v > 2) return pinnacle(k, v, rnd);
     const [frame, glass] = [[0x596670, 0x3c6075], [0x8f8a7c, 0x35505c], [0x3f464c, 0x4a6a62]][v % 3], low = { w: 3.5, d: 3.5 }, mid = { w: 2.7, d: 2.7 }, top = { w: 1.9, d: 1.9 }; plot(k, 4);
     const tier = (b, y, floors, bays) => { k.box(b.w, floors * 0.62 + 0.1, b.d, 0, y, 0, frame, { b: 0.02, ...C.stone }); ribbons(k, rnd, b, { y: y + 0.1, floors, step: 0.62, h: 0.5, bays, glass, lit: 0.28 }); return y + floors * 0.62 + 0.1; };
     let y = tier(low, 0.04, 2, 6); parapet(k, low, y, frame, C.stone, 0.1); y = tier(mid, y, 5, 5); parapet(k, mid, y, frame, C.stone, 0.1); y = tier(top, y, 3, 4); parapet(k, top, y, frame, C.stone, 0.14);
     entrance(k, low, 0, 0, { w: 0.9, h: 0.62, color: 0xd9b87a, frame: DARK }); k.box(0.8, 0.3, 0.8, 0, y, 0, frame, { b: 0.02, ...C.stone }).cyl(0.02, 0.05, 1.1, 0, y + 0.3, 0, STEEL, { seg: 7, metal: 0.5 }).sphere(0.05, 0, y + 1.42, 0, 0xff3a26, { glow: 1.6, seg: 8, seg2: 6 }); cooler(k, fittings, -0.55, y + 0.04, 0.55, 0.36); return y + 0.5;
   },
   warehouse(k, v, rnd) {
+    if (v > 2) return hangar(k, v, rnd);
     const color = [0x7f8a8c, 0x8c6f52, 0x6d7f6b][v % 3], b = { w: 3.6, d: 2.9, z: -0.3 }, h = 1.15; plot(k, 4, 0x7f7c73);
     k.box(b.w, h, b.d, 0, 0.04, b.z, color, { b: 0.015, ...C.tin }); slab(k, b.w + 0.03, 0.22, b.d + 0.03, 0, 0.03, b.z, 0x807c72, C.stone); gable(k, { ...b, y: h + 0.03, rise: 0.5, color: 0x8b8d8a, side: color, skin: C.tin, ends: C.tin, over: 0.1 });
     const f = b.z + b.d / 2; for (const x of [-0.85, 0.85]) { pane(k, 1.2, 0.9, x, 0.05, f + 0.022, 0, 0xd0a530); pane(k, 1.06, 0.82, x, 0.05, f + 0.034, 0, 0x55595a, C.tin); } windows(k, rnd, b, { y: 0.78, h: 0.2, w: 0.4, turns: [1, 2, 3], every: 0.75, sill: false });
@@ -175,10 +156,7 @@ const MAKERS = {
   },
 };
 /** How many looks each type comes in. */
-const LOOKS = { house: 6, terrace: 6, shop: 4, flats: 6, office: 6, tower: 3, warehouse: 3, station: 2, watertower: 2 };
-
-/** A solid triangle standing on its long side, over a row of columns. */
-function pediment(w, h, d) { const s = new THREE.Shape([[-w / 2, 0], [w / 2, 0], [0, h]].map((p) => new THREE.Vector2(...p))), g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }); return g.translate(0, 0, -d / 2); }
+const LOOKS = { house: 10, terrace: 6, shop: 6, flats: 9, office: 9, tower: 6, warehouse: 5, station: 2, watertower: 2, ...LARGE_LOOKS };
 
 /** Squares per tile in a relief. */
 const RELIEF = 4;
@@ -199,7 +177,7 @@ const cache = new Map();
 /** `look` runs from 0 to 1. Returns its geometry, how high its walls reach, without spires and masts, and its relief. */
 export function cityModel(type, look) {
   const v = Math.floor(look * (LOOKS[type] ?? 1)), key = `${type}/${v}`; if (cache.has(key)) return cache.get(key);
-  const k = new GeoKit(), height = MAKERS[type](k, v, dice(v + type.length * 17)), model = { key, geo: k.build({ ground: 0.3 }), height }; model.relief = relief(model.geo, CITY[type].size); cache.set(key, model); return model;
+  const k = new GeoKit(), height = (MAKERS[type] ?? LARGE[type])(k, v, dice(v + type.length * 17)), model = { key, geo: k.build({ ground: 0.3 }), height }; model.relief = relief(model.geo, CITY[type].size); cache.set(key, model); return model;
 }
 
 /** Cars as they stand along the kerb, and what a tank leaves of one. */

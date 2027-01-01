@@ -10,7 +10,7 @@ const SCARRED = 0.12, BURNING = 0.4;
 /** Seconds a house takes to come down, and how long its rubble smoulders. */
 const FALL = 1.6, SMOULDER = 16;
 /** How see-through a house gets when it hides a tank, how fast, and how far apart the line of sight is looked at. */
-const SHEER = 0.68, FADE = 6, SIGHT_STEP = 0.25, TALLEST = 9;
+const SHEER = 0.68, FADE = 6, SIGHT_STEP = 0.25, TALLEST = 11.5;
 /** Cosine and sine of a house's turn. */
 const QUARTERS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 /** Room around a house for its shadow, when it is only just outside the picture. */
@@ -51,12 +51,15 @@ export class CityView {
   leave({ h, y }, age = 0) { this.rubble.push({ h, y, age, matrix: new THREE.Matrix4().compose(_p.set(h.x, y - 0.02, h.z), _q.setFromEuler(_e.set(0, h.turn * Math.PI / 2, 0)), _one).clone() }); this.marks.scorch(h.x, h.z, h.size * 0.72); }
   clear(b) { this.rubble = this.rubble.filter(({ h }) => h.cx >= b.cx + b.size || h.cz >= b.cz + b.size || h.cx + h.size <= b.cx || h.cz + h.size <= b.cz); }
 
-  /** Marks the houses that stand between the camera and a tank. `spots` are the tanks, as {x, y, z}. */
+  /** How high the roof at a point on the map is, or -Infinity where no house stands. */
+  roof(x, z) { const v = x >= 0 && z >= 0 && x < this.size && z < this.size ? this.tiles[(z | 0) * this.size + (x | 0)] : null; return v ? v.y + v.model.height : -Infinity; }
+
+  /** Marks the houses that stand between the camera and a tank. `spots` are the tanks, as {x, y, z}; `from` is the share of the way to the camera to leave out. */
   lookThrough(spots, camera) {
     for (const v of this.views.values()) v.hides = false; const { tiles, size } = this;
     for (const s of spots) {
       const dx = camera.x - s.x, dy = camera.y - s.y, dz = camera.z - s.z, flat = Math.hypot(dx, dz) || 1, step = SIGHT_STEP / flat;
-      for (let k = step; ; k += step) { const up = dy * k, x = s.x + dx * k, z = s.z + dz * k; if (up > TALLEST || x < 0 || z < 0 || x >= size || z >= size) break; const v = tiles[(z | 0) * size + (x | 0)]; if (v && !v.hides && v.y + this.top(v, x, z) > s.y + up) v.hides = true; }
+      for (let k = Math.max(step, s.from ?? 0); ; k += step) { const up = dy * k, x = s.x + dx * k, z = s.z + dz * k; if (up > TALLEST || x < 0 || z < 0 || x >= size || z >= size) break; const v = tiles[(z | 0) * size + (x | 0)]; if (v && !v.hides && v.y + this.top(v, x, z) > s.y + up) v.hides = true; }
     }
   }
 

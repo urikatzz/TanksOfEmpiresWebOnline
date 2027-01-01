@@ -8,6 +8,8 @@ const _m = new THREE.Matrix4(), _b = new THREE.Matrix4(), _t = new THREE.Matrix4
 
 /** How far ahead of a flying tank the ground counts: it has to be over a cliff before it gets there. */
 const LOOKOUT = 3.5;
+/** In a city they also watch the roofs: where along their way, how far above they stay, and how much faster they climb. */
+const ROOFS = [-1, 0, 2, 4, 6], ABOVE_ROOF = 1, HURRY = 3.4;
 /** How high flying tanks cruise above the ground or the water. Only looks: the rules have no heights. */
 const ALTITUDE = 2.9, LEAN = 0.17, SEA = -0.24, ROTOR_SPEED = 26;
 /** Tanks this far outside the picture are still drawn: a barrel or a shadow may reach into it. */
@@ -43,8 +45,8 @@ export class Bucket {
 
 /** Draws every tank: interpolation, suspension tilt, track scroll, recoil, wrecks. */
 export class UnitViews {
-  constructor(world, fx, marks, material) {
-    this.world = world; this.fx = fx; this.marks = marks; this.mat = material;
+  constructor(world, fx, marks, material, roof = () => -Infinity) {
+    this.world = world; this.roof = roof; this.fx = fx; this.marks = marks; this.mat = material;
     this.group = new THREE.Group(); this.buckets = new Map(); this.state = new Map(); this.wrecks = []; this.round = 0;
     /** Set by BattleView: whether the camera is close enough for small parts to show. */
     this.detail = true;
@@ -69,6 +71,8 @@ export class UnitViews {
   kick(u) { const s = this.view(u); s.recoil = 1; s.rock = recoilOf(u.type).rock; }
   hit(u) { this.view(u).flash = 1; }
 
+  overRoofs({ x, z }, sn, cs) { let top = -Infinity; for (const d of ROOFS) top = Math.max(top, this.roof(x + sn * d, z + cs * d)); return top + ABOVE_ROOF; }
+
   update(alpha, dt, simDt, sees, inView = () => true) {
     const { map } = this.world; this.round++;
     for (const u of this.world.units) {
@@ -85,7 +89,7 @@ export class UnitViews {
       const k = 1 - Math.exp(-dt * 9), hover = u.def.hover, ground = Math.max((hf + hb) / 2, SEA);
       if (u.def.fly) {
         // New ones climb away from the Airfield; one that comes out of the fog is already up there.
-        const ahead = Math.max(ground, map.heightAt(s.x + sn * LOOKOUT, s.z + cs * LOOKOUT)), want = ahead + ALTITUDE + Math.sin(this.world.time * 1.7 + u.seed * 9) * 0.09; s.y += (want - s.y) * (appeared ? 1 : 1 - Math.exp(-dt * 1.8));
+        const ahead = Math.max(ground, map.heightAt(s.x + sn * LOOKOUT, s.z + cs * LOOKOUT)), high = Math.max(ahead + ALTITUDE, this.overRoofs(s, sn, cs)), want = high + Math.sin(this.world.time * 1.7 + u.seed * 9) * 0.09; s.y += (want - s.y) * (appeared ? 1 : 1 - Math.exp(-dt * (high > ahead + ALTITUDE && want > s.y ? HURRY : 1.8)));
       } else s.y += ((hover ? ground + 0.16 + Math.sin(this.world.time * 2.4 + u.seed * 9) * 0.035 : (hf + hb + hr + hl) / 4) - s.y) * (appeared ? 1 : Math.min(1, k * 1.8));
       const fwd = (s.x - ox) * sn + (s.z - oz) * cs, turn = angleDelta(oh, s.h);
       s.rock *= Math.exp(-dt * 7);

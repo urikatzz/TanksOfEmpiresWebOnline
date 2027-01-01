@@ -331,6 +331,16 @@ export const CITY = {
   school: { name: 'School', role: 'No lessons today', size: 5, hp: 1500 },
   hospital: { name: 'Hospital', role: 'Evacuated long ago', size: 5, hp: 2200 },
   townhall: { name: 'Town hall', role: 'The clock is always right', size: 5, hp: 2600 },
+  highrise: { name: 'High-rise', role: 'You can see both bases from the top', size: 5, hp: 4200 },
+  towerblock: { name: 'Tower block', role: 'The lift is out of order', size: 4, hp: 2200 },
+  hotel: { name: 'Grand hotel', role: 'Vacancies on every floor', size: 5, hp: 3000 },
+  mall: { name: 'Shopping centre', role: 'Everything must go', size: 6, hp: 2800 },
+  stadium: { name: 'Stadium', role: 'Today\'s match has been called off', size: 8, hp: 4800 },
+  factory: { name: 'Factory', role: 'The night shift never turned up', size: 6, hp: 2400 },
+  carpark: { name: 'Car park', role: 'Four floors, and the first hour is free', size: 5, hp: 2000 },
+  cinema: { name: 'Cinema', role: 'Now showing: war films only', size: 4, hp: 1300 },
+  villa: { name: 'Villa', role: 'With a pool, and a view of the tanks', size: 4, hp: 720 },
+  firehouse: { name: 'Fire station', role: 'They have a long day ahead', size: 4, hp: 1200 },
   monument: { name: 'Monument', role: 'A fountain, and a tank on a pedestal', size: 4, hp: 1600 },
 };
 

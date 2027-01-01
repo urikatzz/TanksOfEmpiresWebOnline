@@ -12,19 +12,20 @@ const SIDES = [{ turn: 2, at: (b, t, n) => [b.x0 + t, b.z0], length: (b) => b.x1
 
 /** What gets built in each part of town, as type and how often, and how much room there is between neighbours. */
 const ZONES = {
-  downtown: { mix: [['office', 5], ['tower', 1.4], ['flats', 4], ['shop', 5], ['terrace', 3]], gap: [0, 1, 1], paving: PAVING.yard },
-  homes: { mix: [['house', 9], ['terrace', 5], ['flats', 2], ['shop', 2], ['watertower', 0.4]], gap: [1, 1, 2], garden: 0.3 },
+  downtown: { mix: [['office', 5], ['highrise', 2.4], ['tower', 2], ['flats', 3], ['towerblock', 1.5], ['shop', 4], ['terrace', 2], ['hotel', 0.8], ['carpark', 0.8], ['cinema', 0.8]], gap: [0, 1, 1], paving: PAVING.yard },
+  homes: { mix: [['house', 9], ['terrace', 4], ['villa', 2.4], ['flats', 1.8], ['towerblock', 1.2], ['shop', 2], ['watertower', 0.4]], gap: [1, 1, 2], garden: 0.3 },
   yard: { mix: [['warehouse', 5], ['shop', 1], ['watertower', 1]], gap: [2, 3, 4], paving: PAVING.yard },
+  works: { mix: [['warehouse', 6], ['watertower', 1], ['shop', 1]], gap: [1, 2, 3], paving: PAVING.yard },
   park: { mix: [], gap: [1] },
 };
 /** One of each of these somewhere in every half of the city, in the part of town that suits it. */
-const LANDMARKS = [['townhall', 'downtown'], ['bank', 'downtown'], ['tower', 'downtown'], ['church', 'homes'], ['hospital', 'homes'], ['school', 'homes'], ['station', 'homes'], ['station', 'yard']];
+const LANDMARKS = [['townhall', 'downtown'], ['bank', 'downtown'], ['tower', 'downtown'], ['office', 'downtown'], ['towerblock', 'homes'], ['highrise', 'downtown'], ['hotel', 'downtown'], ['carpark', 'downtown'], ['cinema', 'downtown'], ['stadium', 'homes'], ['mall', 'homes'], ['church', 'homes'], ['hospital', 'homes'], ['school', 'homes'], ['firehouse', 'homes'], ['station', 'homes'], ['factory', 'works'], ['station', 'yard']];
 /** How far from each headquarters there is a scrapyard with ore and oil, and how big its heap is. Parks get what is left nearby. */
 const YARDS = [[29, 11], [36, 12], [45, 13], [54, 13]];
 /** Share of the remaining blocks that are parks, land per group of trees in a park, and how many there are in each. */
 const PARKS = 0.2, GROVE = 26, TREES = [6, 12];
 /** Of these a block needs only one. */
-const RARE = new Set(['watertower']);
+const RARE = new Set(['watertower', 'hotel', 'carpark', 'cinema']);
 
 /**
  * The plan of a city: a grid of streets, and blocks between them that become homes, offices, parks and
@@ -44,7 +45,7 @@ export class City {
     this.pave();
   }
   block(i, j, c, r) {
-    const b = { i, j, x0: c.from, x1: c.to, z0: r.from, z1: r.to }; b.x = (b.x0 + b.x1) / 2; b.z = (b.z0 + b.z1) / 2; b.zone = null; b.landmarks = [];
+    const b = { i, j, x0: c.from, x1: c.to, z0: r.from, z1: r.to }; b.x = (b.x0 + b.x1) / 2; b.z = (b.z0 + b.z1) / 2; b.zone = null; b.landmarks = 0;
     b.district = this.bases.some((h) => b.x0 < h.x + DISTRICT && b.x1 > h.x - DISTRICT && b.z0 < h.z + DISTRICT && b.z1 > h.z - DISTRICT); return b;
   }
   at(i, j) { return i < 0 || j < 0 || i >= this.columns || j >= this.rows ? null : this.blocks[j * this.columns + i]; }
@@ -76,6 +77,7 @@ export class City {
     this.raise('monument', S / 2 - 2, S / 2 - 2, 0, true); for (let q = S / 2 - SQUARE; q < S / 2 + SQUARE; q++) for (let p = S / 2 - SQUARE; p < S / 2 + SQUARE; p++) layout.used[q * S + p] ||= 4;
     for (const b of near) if (!this.settle(b)) return false;
     this.zone(near);
+    if (!this.landmarks()) return false;
     for (const b of this.half()) this.fill(b);
     return near.every((b) => this.reachable(b));
   }
@@ -97,18 +99,33 @@ export class City {
     for (const [dist, heap] of YARDS) for (const h of near) {
       const best = free().map((b) => ({ b, d: Math.abs(hypot(b.x - h.x, b.z - h.z) - dist) + rng.next() * 5 })).sort((p, q) => p.d - q.d)[0]; if (best) assign(best.b, 'yard', { heap });
     }
+    assign(rng.pick(free()), 'works'); // industry, with no scrap in its way
     for (let n = Math.round(free().length * PARKS / 2); n > 0; n--) assign(rng.pick(free()), 'park');
     for (const b of this.blocks) if (!b.zone && !b.district) b.zone = 'homes';
-    for (const [type, zone] of LANDMARKS) { const fits = this.half().filter((b) => b.zone === zone && this.opposite(b) !== b && Math.min(b.x1 - b.x0, b.z1 - b.z0) >= CITY[type].size + 2), fewest = Math.min(...fits.map((b) => b.landmarks.length)); if (fits.length) rng.pick(fits.filter((b) => b.landmarks.length === fewest)).landmarks.push(type); }
+  }
+
+  /** A block without its pavement. */
+  inside(b) { const S = this.size; return { x0: Math.max(1, b.x0 + (b.i ? WALK : 0)), z0: Math.max(1, b.z0 + (b.j ? WALK : 0)), x1: Math.min(S - 1, b.x1 - (b.i < this.columns - 1 ? WALK : 0)), z1: Math.min(S - 1, b.z1 - (b.j < this.rows - 1 ? WALK : 0)) }; }
+  sides(b) { return SIDES.filter(({ turn }) => this.streetAt(b, turn)); }
+
+  /** They go first, and the biggest before the rest, or there would be no room for them. Returns whether all found some. */
+  landmarks() { return LANDMARKS.map(([type, zone]) => ({ type, zone, size: CITY[type].size })).sort((a, b) => b.size - a.size).every((l) => this.landmark(l)); }
+  /** Takes the block of the right kind that has the fewest so far, and any spot in it that is free and faces a street. */
+  landmark({ type, zone, size }) {
+    const { rng } = this, blocks = this.half().filter((b) => b.zone === zone && this.opposite(b) !== b).map((b) => ({ b, order: b.landmarks + rng.next() })).sort((p, q) => p.order - q.order);
+    for (const { b } of blocks) {
+      const inner = this.inside(b), spots = this.sides(b).flatMap((side) => Array.from({ length: Math.max(0, side.length(inner) - size + 1) }, (_, t) => ({ side, t })));
+      for (let left = spots.length; left > 0; left--) { const i = rng.int(0, left - 1), { side, t } = spots[i]; spots[i] = spots[left - 1]; if (this.raise(type, ...side.at(inner, t, size), side.turn)) { b.landmarks++; return true; } }
+    }
+    return false;
   }
 
   fill(b) {
-    const { rng, layout, size: S } = this, { mix, gap, garden, paving } = ZONES[b.zone], inner = { x0: Math.max(1, b.x0 + (b.i ? WALK : 0)), z0: Math.max(1, b.z0 + (b.j ? WALK : 0)), x1: Math.min(S - 1, b.x1 - (b.i < this.columns - 1 ? WALK : 0)), z1: Math.min(S - 1, b.z1 - (b.j < this.rows - 1 ? WALK : 0)) };
+    const { rng, layout, size: S } = this, { mix, gap, garden, paving } = ZONES[b.zone], inner = this.inside(b);
     if (paving) for (let z = b.z0; z < b.z1; z++) for (let x = b.x0; x < b.x1; x++) for (const i of [z * S + x, S * S - 1 - z * S - x]) this.paving[i] ||= paving;
     if (b.zone === 'yard') this.heap(inner, b.heap);
-    // Every side with a street gets a row of houses that face it. Big ones go first, or nothing would have room for them.
-    const sides = SIDES.filter(({ turn }) => this.streetAt(b, turn)); if (!sides.length) return;
-    for (const type of b.landmarks) for (let k = 0; k < 24; k++) { const side = rng.pick(sides), n = CITY[type].size, t = rng.int(0, Math.max(0, side.length(inner) - n)); if (this.raise(type, ...side.at(inner, t, n), side.turn)) break; }
+    // Every side with a street gets a row of houses that face it.
+    const sides = this.sides(b); if (!sides.length) return;
     const total = mix.reduce((n, [, w]) => n + w, 0), pick = () => { let r = rng.next() * total; return mix.find(([, w]) => (r -= w) < 0)?.[0] ?? mix[0][0]; };
     const had = new Set();
     if (total) for (const side of sides) for (let t = 0; t < side.length(inner) - 1;) { let type = pick(); if (had.has(type)) type = mix[0][0]; const n = CITY[type].size; if (this.raise(type, ...side.at(inner, t, n), side.turn)) { t += n + rng.pick(gap); if (RARE.has(type)) had.add(type); } else t++; }
@@ -135,8 +152,8 @@ export class City {
   /** A scrap heap and an oil seep, away from the edge so that there is a way to all of it. */
   heap({ x0, z0, x1, z1 }, count) {
     const { rng, layout } = this, spot = (n) => [rng.int(x0 + 2, x1 - 2 - n), rng.int(z0 + 2, z1 - 2 - n)];
-    for (let k = 0; k < 40; k++) { const [x, z] = spot(1); if (layout.open(x - 1, z - 1, 3) && layout.cluster('ore', x, z, count) > 3) break; }
-    for (let k = 0; k < 60; k++) { const [x, z] = spot(2); if (layout.open(x - 1, z - 1, 4) && layout.put('vent', x, z, 2)) break; }
+    for (let k = 0; k < 200; k++) { const [x, z] = spot(2); if (layout.open(x - 1, z - 1, 4) && layout.put('vent', x, z, 2)) break; }
+    for (let k = 0; k < 200; k++) { const [x, z] = spot(1); if (layout.open(x - 1, z - 1, 3) && layout.cluster('ore', x, z, count) > 3) break; }
   }
 
   /** Builds something and its mirror image, or only one right in the middle. Returns whether there was room. */

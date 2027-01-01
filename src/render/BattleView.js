@@ -26,6 +26,8 @@ import { buildingModel } from './models/buildings.js';
 
 /** Effects starting further than this outside the picture are skipped: most drift less than this while they last. */
 const EFFECT_MARGIN = 5;
+/** From how far along the line to the camera a house counts as being in its face. */
+const CLOSE = 0.5;
 /** How far pickGround looks ahead at a time: less than the width of a cliff. */
 const SIGHT_STEP = 0.6;
 /** Shadows follow the camera up a mountain in steps this high, as they shimmer whenever they move. */
@@ -43,10 +45,10 @@ export class BattleView {
     this.army = createArmyMaterial(); this.fog = new FogView(world.vision, viewerId);
     this.marks = new GroundMarks(stage.renderer, world.map.size); this.marks.tracks(world.map); this.terrain = new TerrainView(world.map, biome, this.marks, stage.renderer);
     this.bridges = new BridgeView(world.map.bridges.list, this.army); this.nature = new NatureView(world, name, biome); this.fx = new Effects(world.map, this.marks, DUST[name]);
-    this.units = new UnitViews(world, this.fx, this.marks, this.army); this.buildings = new BuildingViews(world, this.fx, this.marks, this.army, this.nature); this.markers = new Markers(world.map);
+    this.units = new UnitViews(world, this.fx, this.marks, this.army, (x, z) => this.roof(x, z)); this.buildings = new BuildingViews(world, this.fx, this.marks, this.army, this.nature); this.markers = new Markers(world.map);
     const sight = { visible: (x, z) => this.visibleAt(x, z), sees: (e) => this.sees(e) }; this.city = world.map.city ? new CityView(world, this.fx, this.marks, sight) : null; this.streets = world.map.city ? new StreetView(world, this.fx, this.army, sight) : null;
     this.herd = world.herd; this.sheep = new HerdView(world, this.herd, this.fx, this.marks, (x, z) => this.visibleAt(x, z), (u) => this.units.model(u).ruts);
-    this.calls = new CallView(world, this.fx, this.markers, this.army, { visible: (x, z) => this.visibleAt(x, z), ours: (f) => !this.fogOn || f.team === world.players[viewerId].team, rattle: (x, z, k) => this.rattle(x, z, k) });
+    this.calls = new CallView(world, this.fx, this.markers, this.army, { visible: (x, z) => this.visibleAt(x, z), ours: (f) => !this.fogOn || f.team === world.players[viewerId].team, rattle: (x, z, k) => this.rattle(x, z, k), roof: (x, z) => this.roof(x, z) });
     this.rockets = new Rockets(world, this.fx, this.army, { visible: (x, z) => this.visibleAt(x, z), muzzle: (e) => this.muzzle(e), centre: (e) => this.centre(e) });
     this.weather = new Weather(biome.weather, this.fx, stage);
     this.fx.inView = (x, y, z) => this.rig.inView(x, y, z, EFFECT_MARGIN); this.markers.inView = (x, y, z) => this.rig.inView(x, y, z, 1);
@@ -57,11 +59,16 @@ export class BattleView {
   }
 
   sees(e) { return !this.fogOn || (e.kind === 'building' ? e.seenBy[this.viewer] : this.world.vision.canSee(this.viewer, e)); }
+  /** What aircraft have to fly over in a city, or -Infinity. */
+  roof(x, z) { return this.city?.roof(x, z) ?? -Infinity; }
   visibleAt(x, z) { return !this.fogOn || this.world.vision.isVisible(this.viewer, x, z); }
   /** How much a blast at a point should rattle the camera. */
   rattle(x, z, k) { if (this.visibleAt(x, z)) this.rig.shake = Math.min(1, this.rig.shake + k * clamp(1 - Math.hypot(x - this.rig.x, z - this.rig.z) / 26, 0, 1)); }
   centre(e) { if (e.kind === 'plane') return this.calls.centre(e); if (e.kind === 'unit') { const s = this.units.view(e); return [s.x, s.y + 0.45 * e.radius + 0.2, s.z]; } if (e.kind === 'sheep' || e.kind === 'car') return [e.x, this.world.map.heightAt(e.x, e.z) + 0.2, e.z]; if (e.kind === 'house') return [e.x, this.city.ground(e) + this.city.height(e) * 0.45 + 0.2, e.z]; return [e.x, (this.buildings.views.get(e.id)?.y ?? 0) + 1, e.z]; }
   muzzle(e, side = 0) { return e.kind === 'unit' ? this.units.muzzle(e, side) : this.buildings.muzzle(e, side); }
+
+  /** A car explodes, whether it was shot or driven over. StreetView keeps the wreck. */
+  blowUp({ x, z }) { if (this.visibleAt(x, z)) { this.fx.explosion(x, z, 0.7); this.rattle(x, z, 0.12); } }
 
   listen(ev) {
     const fx = this.fx;
@@ -93,10 +100,11 @@ export class BattleView {
       if (e.kind === 'plane') { this.calls.crash(e); return; }
       if (e.kind === 'building') { this.buildings.collapse(e); if (this.visibleAt(e.x, e.z) || e.owner === this.viewer) { fx.explosion(e.x, e.z, e.size * 0.62, 1); this.rattle(e.x, e.z, 0.7); } return; }
       if (e.kind === 'house') { this.city.collapse(e); if (this.visibleAt(e.x, e.z)) { fx.explosion(e.x, e.z, e.size * 0.5, 1); this.rattle(e.x, e.z, 0.2 + e.size * 0.08); } return; }
-      if (e.kind === 'car') { if (this.visibleAt(e.x, e.z)) { fx.explosion(e.x, e.z, 0.7); this.rattle(e.x, e.z, 0.12); } return; } // StreetView keeps the wreck
+      if (e.kind === 'car') { this.blowUp(e); return; }
       this.units.wreck(e);
       if (this.visibleAt(e.x, e.z)) { if (e.def.fly) fx.airburst(...this.centre(e), 0.4 + e.radius * 0.8); else fx.explosion(e.x, e.z, 0.5 + e.radius); this.rattle(e.x, e.z, 0.16 + e.radius * 0.25); }
     });
+    ev.on('flattened', ({ car }) => this.blowUp(car));
     ev.on('burst', ({ x, z, radius }) => { if (!this.visibleAt(x, z)) return; fx.bomb(x, z); fx.explosion(x, z, radius * 0.45, 1); this.marks.scorch(x, z, radius * 0.8); for (let i = 0; i < 12; i++) { const a = i * 0.524, q = radius * (0.3 + 0.6 * Math.random()); fx.burning(x + Math.cos(a) * q, this.world.map.heightAt(x, z) + 0.3, z + Math.sin(a) * q, 1.8); } this.rattle(x, z, 1); });
     ev.on('built', ({ building: b }) => { if (this.sees(b)) { fx.celebrate(b.x, b.z, b.size * 0.6, [3, 2.4, 1], 26); for (let i = 0; i < 10; i++) fx.dust(b.x + (Math.random() - 0.5) * b.size, b.z + (Math.random() - 0.5) * b.size, 0.8, 0.35); } });
     ev.on('promoted', ({ unit: u }) => { if (this.sees(u)) fx.celebrate(u.x, u.z, 0.6, [4, 3, 0.8]); });
@@ -151,6 +159,8 @@ export class BattleView {
   /** Houses, cars and lamps. Houses turn see-through where they hide a tank that the player can see. */
   town(dt, simDt, inView) {
     if (!this.city) return; const spots = []; for (const u of this.world.units) if (this.sees(u)) { const s = this.units.view(u); if (inView(s.x, s.y, s.z, u.radius)) spots.push({ x: s.x, y: s.y + 0.2, z: s.z }); }
+    // A high-rise right in front of the camera would fill the picture, so that one goes too.
+    spots.push({ x: this.rig.x, y: this.world.map.heightAt(this.rig.x, this.rig.z), z: this.rig.z, from: CLOSE });
     this.city.detail = this.streets.detail = this.units.detail; this.city.update(dt, simDt, inView, spots, this.stage.camera.position); this.streets.update(simDt, inView);
   }
 

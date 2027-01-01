@@ -46,9 +46,9 @@ export class StreetView {
 
   near(x, z, r, fn) { const a = ((x - r) / CELL) | 0, b = ((x + r) / CELL) | 0, c = ((z - r) / CELL) | 0, d = ((z + r) / CELL) | 0; for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) for (const p of this.cells.get(`${i},${j}`) ?? []) if (Math.hypot(p.x - x, p.z - z) < r) fn(p); }
   /** A car is no longer part of the battle. What became of it is its `fate` until the player sees it. */
-  lose(car, fate) { const p = this.parked.get(car.id); if (!p) return; this.parked.delete(car.id); if (!this.visible(p.x, p.z)) { p.fate = fate; return; } if (fate.flat) this.hit(p, fate.heading); else this.ignite(p); }
+  lose(car, fate) { const p = this.parked.get(car.id); if (!p) return; this.parked.delete(car.id); if (!this.visible(p.x, p.z)) { p.fate = fate; return; } this.ignite(p); if (fate.flat) this.hit(p, fate.heading); }
   /** Something the player finds as it is, with no sparks. */
-  find(p) { if (p.fate.flat) p.down = TOPPLE; else p.burnt = true; p.fate = null; }
+  find(p) { p.burnt = true; if (p.fate.flat) p.down = TOPPLE; p.fate = null; }
   ignite(p) { p.burnt = true; p.burning = BURN; this.fx.chunks(p.x, p.y + 0.3, p.z, 8, [0.3, 0.32, 0.34], 4); this.fx.sparks(p.x, p.y + 0.3, p.z, 10); }
   /** Falls over or is flattened. `heading` is the way it falls. */
   hit(p, heading) {
@@ -67,7 +67,7 @@ export class StreetView {
       if (p.car && this.visible(p.x, p.z)) { if (p.fate) this.find(p); p.hurt = 1 - Math.max(0, p.car.hp) / p.car.maxHp; }
       const k = p.down < 0 ? 0 : Math.min(1, p.down / TOPPLE), q = k * k; _q.setFromEuler(_e.set(0, p.turn, 0)); _p.set(p.x, p.y, p.z); _s.set(1, 1, 1);
       if (p.car) _s.set(1 + 0.12 * q, (p.burnt ? SUNK : 1) * (1 - q) + FLAT * q, 1 + 0.05 * q); else if (q) { _axis.set(Math.cos(p.heading), 0, -Math.sin(p.heading)); _q.premultiply(_r.setFromAxisAngle(_axis, q * 1.5)); _p.y += 0.04 * q; }
-      this.buckets[p.model].push(_m.compose(_p, _q, _s), 0, 0, p.burnt ? 0.85 : p.car ? Math.max(0.3 * q, 0.5 * p.hurt) : 0, 0);
+      this.buckets[p.model].push(_m.compose(_p, _q, _s), 0, 0, p.burnt ? 0.85 : 0.5 * p.hurt, 0);
     }
     for (const b of this.buckets) b.flush(this.detail);
   }
