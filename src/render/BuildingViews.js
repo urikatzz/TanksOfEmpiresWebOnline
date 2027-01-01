@@ -7,6 +7,12 @@ import { buildingModel, debrisModel, rubbleModel, scaffoldModel } from './models
 /** Damage, as a share of a building's strength, at which its walls start to show it and at which pieces lie around it. */
 const SCARRED = 0.15, CRUMBLING = 0.5;
 
+/** Blasts and dust all over something that is coming down. `f.next` counts down to the next one. */
+export function crumble(fx, f, { x, z, size }, dt) {
+  if ((f.next -= dt) >= 0) return; f.next = 0.12; const px = x + (Math.random() - 0.5) * size, pz = z + (Math.random() - 0.5) * size;
+  fx.explosion(px, pz, 0.5 + Math.random() * 0.6, 0.8); for (let i = 0; i < 4; i++) fx.dust(px, pz, 0.9, 0.5);
+}
+
 /** One building on the field: rises behind scaffolding, animates, smokes, burns, collapses. */
 class BuildingView {
   constructor(b, y, material) {
@@ -81,7 +87,7 @@ export class BuildingViews {
     for (const b of this.world.buildings) { const v = this.views.get(b.id) ?? this.add(b); v.group.visible = sees(b); if (v.group.visible) { v.update(alpha, dt, simDt, this.fx); for (const o of v.group.children) showDetail(o, this.detail); } }
     for (const f of this.falling) {
       f.t += dt; const g = f.v.group, k = Math.min(1, f.t / 1.5);
-      if (f.t < 1.5) { g.position.y = f.v.y - k * k * (f.v.model.height + 0.6); g.position.x = f.v.b.x + Math.sin(f.t * 50) * 0.05; g.rotation.z = k * f.lean; if ((f.next -= dt) < 0) { f.next = 0.12; const s = f.v.b.size, x = f.v.b.x + (Math.random() - 0.5) * s, z = f.v.b.z + (Math.random() - 0.5) * s; this.fx.explosion(x, z, 0.5 + Math.random() * 0.6, 0.8); for (let i = 0; i < 4; i++) this.fx.dust(x, z, 0.9, 0.5); } }
+      if (f.t < 1.5) { g.position.y = f.v.y - k * k * (f.v.model.height + 0.6); g.position.x = f.v.b.x + Math.sin(f.t * 50) * 0.05; g.rotation.z = k * f.lean; crumble(this.fx, f, f.v.b, dt); }
       else { g.visible = false; if (!f.rubble) { f.rubble = new THREE.Mesh(rubbleModel(f.v.b.size), this.material); f.rubble.castShadow = f.rubble.receiveShadow = true; f.rubble.position.set(f.v.b.x, f.v.y, f.v.b.z); this.group.add(f.rubble); } f.rubble.position.y = f.v.y - Math.max(0, f.t - 40) * 0.08; if (f.t < 14 && Math.random() < dt * 7) this.fx.burning(f.v.b.x + (Math.random() - 0.5) * f.v.b.size * 0.7, f.v.y + 0.3, f.v.b.z + (Math.random() - 0.5) * f.v.b.size * 0.7, 1.1); }
     }
     for (const f of this.falling) if (f.t > 50) { this.group.remove(f.v.group); if (f.rubble) this.group.remove(f.rubble); f.v.dispose(); }

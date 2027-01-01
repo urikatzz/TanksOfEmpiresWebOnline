@@ -25,13 +25,14 @@ export class Input {
   ndc(x, y) { return [(x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1]; }
   ground(x, y) { return this.view.pickGround(...this.ndc(x, y)); }
 
-  /** Entity under the pointer: tanks first, then buildings, sheep, resources. Sheep only count for a `hunt`, when someone selected can shoot them. */
+  /** Entity under the pointer: tanks first, then buildings and houses, sheep, resources. Sheep only count for a `hunt`, when someone selected can shoot them. */
   pick(x, y, { resources = true, hunt = false } = {}) {
     const { view, game } = this, w = game.world, s = {}; let best = null, bd = Infinity; const scale = (innerHeight / view.rig.d) * 0.9;
     for (const u of w.units) { if (!view.sees(u)) continue; const c = view.centre(u); view.project(...c, s); const d = Math.hypot(s.x - x, s.y - y), r = Math.max(16, u.radius * scale * 1.5); if (d < r && d - (u.owner === game.me ? 0 : 4) < bd) { bd = d; best = u; } }
     if (best) return best;
     view.ray.setFromCamera({ x: this.ndc(x, y)[0], y: this.ndc(x, y)[1] }, view.stage.camera); const ray = view.ray.ray, test = (e, h, y0, pad = 0) => { this.box3.min.set(e.cx + pad, y0, e.cz + pad); this.box3.max.set(e.cx + e.size - pad, y0 + h, e.cz + e.size - pad); return ray.intersectBox(this.box3, this.hit) ? this.hit.distanceToSquared(ray.origin) : Infinity; };
     for (const b of w.buildings) { if (!view.sees(b)) continue; const d = test(b, b.size * 0.62 + 0.4, view.buildings.views.get(b.id)?.y ?? 0, 0.15); if (d < bd) { bd = d; best = b; } }
+    for (const h of w.houses) { if (!view.sees(h)) continue; const d = test(h, view.city.solid(h), view.city.ground(h), 0.15); if (d < bd) { bd = d; best = h; } }
     if (!best && hunt) best = this.sheepAt(x, y);
     if (best || !resources) return best;
     for (const n of w.nodes) { if (n.derrick || !w.vision.isExplored(game.me, n.x, n.z)) continue; const d = test(n, n.type === 'tree' ? 1.7 : n.type === 'ore' ? 0.8 : 0.25, w.map.heightAt(n.x, n.z)); if (d < bd) { bd = d; best = n; } }
@@ -159,7 +160,7 @@ export class Input {
       if (army.length) c.move(army, p.x, p.z, append); color = 0xe2ad45;
     } else if (t && t.team === this.game.team && dozers.length && (t.kind === 'building' ? !t.complete || t.hp < t.maxHp : t.hp < t.maxHp && !sel.has(t))) { c.service(dozers, t, append); if (army.length) c.move(army, p.x, p.z, append); color = 0xe2ad45; }
     else c.move(units, p.x, p.z, append);
-    view.markers.ping(t?.kind === 'node' || t?.kind === 'building' ? t.x : p.x, t?.kind === 'node' || t?.kind === 'building' ? t.z : p.z, color); sound.ui('order');
+    const spot = t && t.kind !== 'unit' && t.kind !== 'sheep' ? t : p; view.markers.ping(spot.x, spot.z, color); sound.ui('order');
   }
 
   /* ---- keyboard ---- */

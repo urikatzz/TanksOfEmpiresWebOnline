@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createArmyMaterial, shared } from './materials.js';
 import { buildingModel } from './models/buildings.js';
+import { cityModel } from './models/city.js';
 import { tankModel } from './models/tanks.js';
 
 /** Renders the real 3D models into small transparent pictures for buttons and panels. */
@@ -18,9 +19,18 @@ export class Portraits {
     if (!this.cache.has(key)) this.cache.set(key, this.shoot(kind, type, color, age, race));
     return this.cache.get(key);
   }
+  /** A house of a city, in the look it has on the map. */
+  house(type, look) {
+    const { key, geo } = cityModel(type, look); if (!this.cache.has(key)) this.cache.set(key, this.frame(new THREE.Group().add(new THREE.Mesh(geo, this.mat)), 'building'));
+    return this.cache.get(key);
+  }
   shoot(kind, type, color, age, race) {
     const g = new THREE.Group(), add = (geo, p) => { const m = new THREE.Mesh(geo, this.mat); if (p) m.position.set(...p); g.add(m); };
     if (kind === 'unit') { const m = tankModel(type, color, age); add(m.body); if (m.crew) add(m.crew); if (m.turret) add(m.turret, m.pivot); if (m.barrel) add(m.barrel, m.pivot); if (m.round) add(m.round, m.pivot); for (const p of m.rotors ?? []) add(m.rotor, p); } else { const m = buildingModel(type, color, age, race); add(m.body); for (const p of m.moving) add(p.geo, p.pos); }
+    return this.frame(g, kind);
+  }
+  /** Takes the picture, from further away the bigger the thing is. */
+  frame(g, kind) {
     const box = new THREE.Box3().setFromObject(g); if (kind === 'building') box.min.y = Math.max(box.min.y, 0);
     const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2;
     const a = kind === 'unit' ? 0.72 : 0.62, d = (r / Math.sin(0.209)) * (kind === 'unit' ? 0.86 : 0.88);

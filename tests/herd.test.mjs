@@ -16,8 +16,11 @@ const machine = (x, z, heading, more = {}) => ({ x, z, heading, radius: 0.58, pa
 /** Drives a machine straight over a sheep and returns how many events of a kind there were. */
 const driveOver = (more) => { const world = battle('valley'), herd = herdOf(world), s = herd.sheep[0]; let crushed = 0; herd.events.on('crushed', () => crushed++); herd.update(0.05, among(machine(s.x, s.z, 0, more))); return { crushed, herd, s }; };
 
+/** Battlefields where animals live: not the city. */
+const WILD = Object.keys(MAPS).filter((id) => MAPS[id].sheep !== false);
+
 test('every map has flocks near each base, all on dry open ground', () => {
-  for (const id of Object.keys(MAPS)) for (const seed of [3, 11, 99]) {
+  for (const id of WILD) for (const seed of [3, 11, 99]) {
     const world = battle(id, seed), herd = herdOf(world), land = (world.map.size / 112) ** 2; assert.ok(herd.sheep.length > 150 * land && herd.sheep.length < 330 * land, `${id}: ${herd.sheep.length}`);
     for (const s of herd.sheep) { assert.ok(world.nav.freeAt(s.x, s.z)); assert.ok(world.map.heightAt(s.x, s.z) > WATER_LEVEL); }
     for (const b of world.map.bases) assert.ok(herd.flocks.some((f) => Math.hypot(f.x - b.x, f.z - b.z) < 17), `${id}/${seed}: no sheep near a base`);
@@ -52,7 +55,7 @@ test('a flock that is gone comes back, but only where nobody looks', () => {
 });
 
 test('both sides find the same number of sheep in the same places', () => {
-  for (const id of Object.keys(MAPS)) {
+  for (const id of WILD) {
     const world = battle(id), herd = herdOf(world), S = world.map.size, near = (x, z) => herd.sheep.some((s) => Math.hypot(s.x - x, s.z - z) < 1e-6);
     for (const s of herd.sheep) assert.ok(near(S - s.x, S - s.z), id);
   }

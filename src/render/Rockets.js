@@ -41,7 +41,7 @@ export class Rockets {
   /** The spot a rocket is heading for. If the target is gone, where it was last. */
   landing(p) {
     const f = this.flight(p), t = this.world.get(p.targetId);
-    if (t) f.end = t.kind === 'building' ? this.wall(t, p) : this.hull(t, p);
+    if (t) f.end = t.kind === 'building' || t.kind === 'house' ? this.wall(t, p) : this.hull(t, p);
     return f.end ?? [p.tx, this.world.map.heightAt(p.tx, p.tz) + 0.3, p.tz];
   }
   /** The side of a tank that faces where the rocket came from. */

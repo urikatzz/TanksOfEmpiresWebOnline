@@ -2,7 +2,7 @@ import { DIFFICULTY, RACES } from '../core/config.js';
 import { DEFAULT_RACE, isRace } from '../core/Race.js';
 import { MAPS } from '../core/MapGenerator.js';
 import { TEAMS } from '../render/palette.js';
-import { GOALS, goalBlurb, goalName } from './goals.js';
+import { GOALS, goalName, goalNote, limitGoals } from './goals.js';
 import { icon } from './icons.js';
 import { mapStyle } from './mapPictures.js';
 
@@ -53,7 +53,7 @@ export class Menu {
     if (page === 'setup') setTimeout(() => this.illustrate(), 30); // the page shows first, its pictures follow
   }
   describe() {
-    const v = this.read(), team = v.size === '4', { name, blurb } = DIFFICULTY[v.level]; this.notes.goal.textContent = goalBlurb(+v.hunt); this.notes.army.textContent = `${RACES[v.race].name}: ${RACES[v.race].blurb[0].toLowerCase()}${RACES[v.race].blurb.slice(1)}`; this.notes.level.textContent = team ? `${blurb}. Your ally is a ${name} too` : blurb; this.notes.map.textContent = MAPS[v.map].blurb;
+    limitGoals(this.form.querySelectorAll('[name=hunt]'), this.read().map); const v = this.read(), team = v.size === '4', { name, blurb } = DIFFICULTY[v.level]; this.notes.goal.textContent = goalNote(+v.hunt, v.map); this.notes.army.textContent = `${RACES[v.race].name}: ${RACES[v.race].blurb[0].toLowerCase()}${RACES[v.race].blurb.slice(1)}`; this.notes.level.textContent = team ? `${blurb}. Your ally is a ${name} too` : blurb; this.notes.map.textContent = MAPS[v.map].blurb;
     document.getElementById('summary').textContent = `${team ? '2 against 2' : '1 against 1'} on ${MAPS[v.map].name}, ${name}${+v.hunt ? `. ${goalName(+v.hunt)}` : ''}`; if (this.illustrated) this.faces();
   }
   illustrate() { if (this.form.hidden) return; this.illustrated = true; this.faces(); this.form.querySelectorAll('[data-map]').forEach((i) => { if (!i.style.backgroundImage) i.style.cssText = mapStyle(i.dataset.map); }); }

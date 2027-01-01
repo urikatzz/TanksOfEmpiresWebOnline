@@ -15,11 +15,11 @@ const ESCAPES = [0, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2, 2.5, -2.5];
 /** Deer and their like: they graze in herds, look up at machines, and all run when one comes too close. Knows nothing about drawing. */
 export class Grazers {
   /**
-   * `ground` is {size, bases, open(x, z), wooded(x, z)}; `kind` comes from FAUNA.
+   * `ground` is {size, bases, built, open(x, z), wooded(x, z)}, where `built` is true in a city, which has none; `kind` comes from FAUNA.
    * `near(x, z, r, fn)` calls fn with the machines around a point that the player can see.
    */
   constructor(ground, kind, rng, near) {
-    Object.assign(this, { ground, kind, rng, near }); this.herds = [];
+    Object.assign(this, { ground, kind, rng, near }); this.herds = []; this.all = []; if (ground.built) return;
     const around = (b, [lo, hi]) => (x, z) => { const d = Math.hypot(x - b.x, z - b.z); return d > lo && d < hi; };
     for (const b of ground.bases) if (!this.settle(around(b, HOME), 1500)) this.settle(around(b, HOME_WIDE), 1500);
     for (let n = Math.round((ground.size ** 2) / kind.land); n > 0; n--) this.settle((x, z) => ground.bases.every((b) => Math.hypot(b.x - x, b.z - z) > WILD), 240);

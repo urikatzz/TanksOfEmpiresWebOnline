@@ -12,6 +12,7 @@ function everyLook() {
   if (stand) return stand; stand = new THREE.Group(); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
   const plain = createArmyMaterial(), add = (o) => { o.castShadow = o.receiveShadow = true; stand.add(o); };
   add(new THREE.Mesh(g, plain)); add(new THREE.InstancedMesh(g, plain, 1)); add(new THREE.Mesh(g, createArmyMaterial({ clip: true }))); add(new THREE.Mesh(g, createArmyMaterial({ hurt: true })));
+  for (const hurt of [false, true]) { const o = new THREE.InstancedMesh(g, createArmyMaterial({ sheer: true, hurt }), 1); add(o); }
   return stand;
 }
 

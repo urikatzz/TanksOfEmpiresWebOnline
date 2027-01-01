@@ -1,5 +1,5 @@
 import { DIFFICULTY, RACES } from '../core/config.js';
-import { MAPS } from '../core/MapGenerator.js';
+import { hasSheep, MAPS } from '../core/MapGenerator.js';
 import { Rng } from '../core/math.js';
 import { DEFAULT_RACE, isRace } from '../core/Race.js';
 import { isHunt } from '../core/systems/SheepHunt.js';
@@ -9,6 +9,8 @@ import { cleanName } from './protocol.js';
 export const SIZES = [2, 4];
 const FILL_IN = 'normal', MIN_DELAY = 2, MAX_DELAY = 10;
 export const isMap = (m) => typeof m === 'string' && Object.hasOwn(MAPS, m);
+/** Can this map be played with this goal? Both come from strangers. */
+export const isPlan = (map, hunt) => isMap(map) && isHunt(hunt) && (!hunt || hasSheep(map));
 const isLevel = (l) => typeof l === 'string' && Object.hasOwn(DIFFICULTY, l);
 const isIndex = (i, n) => Number.isInteger(i) && i >= 0 && i < n;
 const raceOr = (r) => (isRace(r) ? r : DEFAULT_RACE);
@@ -40,7 +42,7 @@ class Session {
  */
 export class HostRoom {
   constructor({ code, name, race, map, size = 2, hunt = 0, isPublic, onChange = () => {}, onStart = () => {}, onNotice = () => {} }) {
-    Object.assign(this, { code, map, hunt, isPublic, onChange, onStart, onNotice }); this.host = true; this.session = null; this.matches = 0; this.links = new Set();
+    Object.assign(this, { code, map, hunt: hasSheep(map) ? hunt : 0, isPublic, onChange, onStart, onNotice }); this.host = true; this.session = null; this.matches = 0; this.links = new Set();
     this.seats = [{ kind: 'person', name: cleanName(name), race: raceOr(race), ready: true, host: true }, ...Array.from({ length: size - 1 }, open)];
   }
   get size() { return this.seats.length; }
@@ -53,9 +55,9 @@ export class HostRoom {
   /** After a change to the battle itself everybody has to agree again. */
   rearranged() { for (const l of this.guests) l.seat.ready = false; this.changed(); }
   changed() { const seats = this.seats.map(({ link, ...s }) => s); for (const l of this.guests) l.peer.send({ k: 'room', map: this.map, hunt: this.hunt, isPublic: this.isPublic, seats, you: this.seats.indexOf(l.seat) }); this.onChange(); }
-  setMap(map) { if (isMap(map) && map !== this.map) { this.map = map; this.rearranged(); } }
+  setMap(map) { if (isMap(map) && map !== this.map) { this.map = map; if (!hasSheep(map)) this.hunt = 0; this.rearranged(); } }
   /** Minutes of a sheep hunt, or 0 for an ordinary battle. */
-  setHunt(minutes) { if (isHunt(minutes) && minutes !== this.hunt) { this.hunt = minutes; this.rearranged(); } }
+  setHunt(minutes) { if (isPlan(this.map, minutes) && minutes !== this.hunt) { this.hunt = minutes; this.rearranged(); } }
   setSize(size) {
     if (!SIZES.includes(size) || size === this.size || this.guests.length >= size) return;
     const people = this.seats.filter((s) => s.kind === 'person'); this.seats = Array.from({ length: size }, (_, i) => people[i] ?? open()); this.rearranged();
@@ -137,11 +139,11 @@ export class GuestRoom {
       const s = this.session; if (!s || m.n !== s.n || m.p === s.me || !s.people.includes(m.p)) return;
       if (m.k === 'turn') s.onTurn(m.p, { t: m.t, c: m.c, s: m.s }); else s.onGone(m.p, 'left', m.from);
     } else if (m.k === 'room') {
-      const seats = readSeats(m.seats); if (!seats || !isMap(m.map) || !isHunt(m.hunt) || seats[m.you]?.kind !== 'person' || seats[m.you].host) return;
+      const seats = readSeats(m.seats); if (!seats || !isPlan(m.map, m.hunt) || seats[m.you]?.kind !== 'person' || seats[m.you].host) return;
       Object.assign(this, { seats, mine: m.you, map: m.map, hunt: m.hunt, isPublic: m.isPublic === true }); this.onChange();
     } else if (m.k === 'start') {
       const seats = readSeats(m.seats), whole = [m.n, m.seed, m.delay].every(Number.isInteger);
-      if (!this.ready || !seats || !whole || !isMap(m.map) || !isHunt(m.hunt) || m.delay < MIN_DELAY || m.delay > MAX_DELAY || seats.some((s) => s.kind === 'open') || seats[m.you]?.kind !== 'person' || seats[m.you].host) return;
+      if (!this.ready || !seats || !whole || !isPlan(m.map, m.hunt) || m.delay < MIN_DELAY || m.delay > MAX_DELAY || seats.some((s) => s.kind === 'open') || seats[m.you]?.kind !== 'person' || seats[m.you].host) return;
       this.session = new Session({ n: m.n, seed: m.seed, map: m.map, hunt: m.hunt, delay: m.delay, seats }, m.you, { send: (turn) => this.peer.send({ k: 'turn', n: m.n, ...turn }), drop() {} });
       this.onStart(this.session);
     } else if (m.k === 'bye' || m.k === 'no') { this.peer.close(); this.closed(m.k === 'bye' ? 'left' : String(m.why)); }

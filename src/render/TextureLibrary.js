@@ -32,7 +32,7 @@ class TextureStack {
 }
 
 /** Layers of the shared surface stack. The order is the order of the files below. */
-export const SURFACE = { paint: 0, concrete: 1, planks: 2, corrugated: 3, rough: 4, rust: 5 };
+export const SURFACE = { paint: 0, concrete: 1, planks: 2, corrugated: 3, rough: 4, rust: 5, brick: 6, tiles: 7 };
 
 const grounds = new Map(), skies = new Map(); let surfaces = null;
 

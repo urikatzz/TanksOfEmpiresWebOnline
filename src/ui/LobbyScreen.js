@@ -1,8 +1,8 @@
 import { DIFFICULTY, RACES } from '../core/config.js';
-import { MAPS } from '../core/MapGenerator.js';
+import { hasSheep, MAPS } from '../core/MapGenerator.js';
 import { randomName } from '../net/protocol.js';
 import { h } from './dom.js';
-import { GOALS, goalBlurb, goalName } from './goals.js';
+import { GOALS, goalBlurb, goalName, goalNote, limitGoals } from './goals.js';
 import { mapStyle } from './mapPictures.js';
 
 const KEY = 'tanks-of-empires/name', NOTICE_MS = 6000;
@@ -52,10 +52,12 @@ export class LobbyScreen {
       h('div', { class: 'split' }, h('h2', {}, 'Play online'), this.status),
       h('div', { class: 'split wrap' }, h('label', { class: 'inline', for: 'player-name' }, 'Your name', name), h('form', { class: 'inline', onsubmit: (e) => { e.preventDefault(); lobby.join(code.value); } }, code, h('button', { class: 'flat' }, 'Join by code'))),
       h('fieldset', {}, h('legend', {}, 'Open battles'), this.list),
-      h('fieldset', {}, h('legend', {}, 'Or host your own'), this.goalPicker(this.hunt, (n) => { this.hunt = n; }), this.sizePicker(this.size, (n) => { this.size = n; }), this.mapPicker(this.map, (m) => { this.map = m; }), h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'room-public', checked: this.isPublic, onchange: (e) => { this.isPublic = e.target.checked; } }), 'Show it in the list, so anyone can join')),
+      h('fieldset', {}, h('legend', {}, 'Or host your own'), this.goalPicker(this.hunt, (n) => { this.hunt = n; }), this.sizePicker(this.size, (n) => { this.size = n; }), this.mapPicker(this.map, (m) => { this.map = m; this.limitGoals(m); }), h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'room-public', checked: this.isPublic, onchange: (e) => { this.isPublic = e.target.checked; } }), 'Show it in the list, so anyone can join')),
       h('div', { class: 'go' }, h('button', { class: 'big', id: 'room-host', onclick: () => { this.sound.unlock(); lobby.host(this.map, this.size, this.isPublic, this.hunt); } }, 'Host a battle'), h('button', { class: 'flat back', onclick: () => { lobby.close(); this.onBack(); } }, 'Back')),
       h('p', { class: 'fine' }, 'In 2 against 2, bots take the seats nobody wants. Browsers connect directly to the host, so host and guests can see each other’s IP address.'));
+    this.limitGoals(this.map);
   }
+  limitGoals(map) { limitGoals(this.root.querySelectorAll('[name=online-goal]'), map); if (!hasSheep(map)) this.hunt = 0; }
   refreshList() {
     const { lobby } = this; this.status.textContent = lobby.online ? 'Lobby connected' : 'Connecting to the lobby…'; this.status.className = lobby.online ? 'live' : '';
     const rows = lobby.listings.map((r) => h('li', {}, h('i', { style: mapStyle(r.map) }), h('b', {}, r.name), h('span', {}, `${r.size === 4 ? `2 against 2, ${r.free} free` : '1 against 1'}, ${MAPS[r.map].name}${r.hunt ? `, ${goalName(r.hunt).toLowerCase()}` : ''}`), h('button', { class: 'flat', 'aria-label': `Join ${r.name}`, onclick: () => { this.sound.unlock(); lobby.join(r.code); } }, 'Join')));
@@ -94,9 +96,10 @@ export class LobbyScreen {
       r.seats.some((s) => s.kind === 'open') && h('div', { class: 'split' }, link, copy),
       r.size > 2 ? h('div', { class: 'teams' }, team(0), team(1)) : h('ul', { class: 'rooms seats', 'aria-label': 'Players' }, chairs),
       h('fieldset', {}, h('legend', {}, 'Your army'), this.racePicker(r.seats[r.mine]?.race, (k) => { lobby.race = k; r.setRace(k); })),
-      h('fieldset', {}, h('legend', {}, r.host ? 'Battle' : 'Battle, set up by the host'), this.goalPicker(r.hunt, (n) => { this.hunt = n; r.setHunt(n); this.render(); }, !r.host), h('p', { class: 'note' }, goalBlurb(r.hunt)), this.sizePicker(r.size, (n) => { this.size = n; r.setSize(n); this.render(); }, !r.host), this.mapPicker(r.map, (m) => { this.map = m; r.setMap(m); }, !r.host)),
+      h('fieldset', {}, h('legend', {}, r.host ? 'Battle' : 'Battle, set up by the host'), this.goalPicker(r.hunt, (n) => { this.hunt = n; r.setHunt(n); this.render(); }, !r.host), h('p', { class: 'note' }, goalNote(r.hunt, r.map)), this.sizePicker(r.size, (n) => { this.size = n; r.setSize(n); this.render(); }, !r.host), this.mapPicker(r.map, (m) => { this.map = m; r.setMap(m); }, !r.host)),
       h('p', { class: 'lead' }, this.hint(r)),
       h('div', { class: 'go' }, main, h('button', { class: 'flat', id: 'room-leave', onclick: () => { lobby.leave(); lobby.browse(); } }, 'Leave room')));
+    if (r.host) this.limitGoals(r.map);
     if (focus) document.getElementById(focus)?.focus();
   }
 }

@@ -5,6 +5,7 @@ import { BIOMES } from './biomes.js';
 import { BridgeView } from './BridgeView.js';
 import { BuildingViews } from './BuildingViews.js';
 import { CallView } from './CallView.js';
+import { CityView } from './CityView.js';
 import { Effects } from './Effects.js';
 import { FogView } from './FogView.js';
 import { GroundMarks } from './GroundMarks.js';
@@ -13,6 +14,7 @@ import { Markers } from './Markers.js';
 import { NatureView } from './NatureView.js';
 import { Rockets } from './Rockets.js';
 import { CameraRig } from './Stage.js';
+import { StreetView } from './StreetView.js';
 import { TerrainView } from './TerrainView.js';
 import { UnitViews } from './UnitViews.js';
 import { Warmup } from './Warmup.js';
@@ -42,12 +44,14 @@ export class BattleView {
     this.marks = new GroundMarks(stage.renderer, world.map.size); this.marks.tracks(world.map); this.terrain = new TerrainView(world.map, biome, this.marks, stage.renderer);
     this.bridges = new BridgeView(world.map.bridges.list, this.army); this.nature = new NatureView(world, name, biome); this.fx = new Effects(world.map, this.marks, DUST[name]);
     this.units = new UnitViews(world, this.fx, this.marks, this.army); this.buildings = new BuildingViews(world, this.fx, this.marks, this.army, this.nature); this.markers = new Markers(world.map);
+    const sight = { visible: (x, z) => this.visibleAt(x, z), sees: (e) => this.sees(e) }; this.city = world.map.city ? new CityView(world, this.fx, this.marks, sight) : null; this.streets = world.map.city ? new StreetView(world, this.fx, this.army, sight) : null;
     this.herd = world.herd; this.sheep = new HerdView(world, this.herd, this.fx, this.marks, (x, z) => this.visibleAt(x, z), (u) => this.units.model(u).ruts);
     this.calls = new CallView(world, this.fx, this.markers, this.army, { visible: (x, z) => this.visibleAt(x, z), ours: (f) => !this.fogOn || f.team === world.players[viewerId].team, rattle: (x, z, k) => this.rattle(x, z, k) });
     this.rockets = new Rockets(world, this.fx, this.army, { visible: (x, z) => this.visibleAt(x, z), muzzle: (e) => this.muzzle(e), centre: (e) => this.centre(e) });
     this.weather = new Weather(biome.weather, this.fx, stage);
     this.fx.inView = (x, y, z) => this.rig.inView(x, y, z, EFFECT_MARGIN); this.markers.inView = (x, y, z) => this.rig.inView(x, y, z, 1);
     this.root.add(this.terrain.group, this.bridges.group, this.nature.group, this.units.group, this.buildings.group, this.sheep.group, this.calls.group, this.rockets.group, this.fx.group, this.weather.group, this.markers.group);
+    for (const v of [this.city, this.streets]) if (v) this.root.add(v.group);
     this.rig = new CameraRig(stage.camera, world.map); this.wildlife = new WildlifeView(world, name, this.nature, this.rig, { visible: (x, z) => this.visibleAt(x, z), sees: (e) => this.sees(e) }); this.root.add(this.wildlife.group); this.ray = new THREE.Raycaster(); this.hurt = 0; this.workTimer = 0;
     this.listen(world.events); this.warmup = new Warmup(world, stage, this.root);
   }
@@ -56,7 +60,7 @@ export class BattleView {
   visibleAt(x, z) { return !this.fogOn || this.world.vision.isVisible(this.viewer, x, z); }
   /** How much a blast at a point should rattle the camera. */
   rattle(x, z, k) { if (this.visibleAt(x, z)) this.rig.shake = Math.min(1, this.rig.shake + k * clamp(1 - Math.hypot(x - this.rig.x, z - this.rig.z) / 26, 0, 1)); }
-  centre(e) { if (e.kind === 'plane') return this.calls.centre(e); if (e.kind === 'unit') { const s = this.units.view(e); return [s.x, s.y + 0.45 * e.radius + 0.2, s.z]; } if (e.kind === 'sheep') return [e.x, this.world.map.heightAt(e.x, e.z) + 0.2, e.z]; return [e.x, (this.buildings.views.get(e.id)?.y ?? 0) + 1, e.z]; }
+  centre(e) { if (e.kind === 'plane') return this.calls.centre(e); if (e.kind === 'unit') { const s = this.units.view(e); return [s.x, s.y + 0.45 * e.radius + 0.2, s.z]; } if (e.kind === 'sheep') return [e.x, this.world.map.heightAt(e.x, e.z) + 0.2, e.z]; if (e.kind === 'house') return [e.x, this.city.ground(e) + this.city.height(e) * 0.45 + 0.2, e.z]; return [e.x, (this.buildings.views.get(e.id)?.y ?? 0) + 1, e.z]; }
   muzzle(e, side = 0) { return e.kind === 'unit' ? this.units.muzzle(e, side) : this.buildings.muzzle(e, side); }
 
   listen(ev) {
@@ -76,7 +80,7 @@ export class BattleView {
       if (!this.visibleAt(x, z) || kind === 'bomb') return; // bombs are up to CallView
       if (kind === 'arc') { const k = Math.min(1, splash / 1.7); fx.explosion(x, z, 0.95 * k); this.rattle(x, z, 0.25 * k * k); return; }
       if (kind === 'rocket') { fx.rocketBlast(...this.rockets.landing(shot)); this.rattle(x, z, 0.16); return; }
-      const c = target ? this.centre(target) : [x, this.world.map.heightAt(x, z) + 0.2, z], j = target?.kind === 'building' ? target.size * 0.3 : 0.15;
+      const c = target ? this.centre(target) : [x, this.world.map.heightAt(x, z) + 0.2, z], j = target?.kind === 'building' || target?.kind === 'house' ? target.size * 0.3 : 0.15;
       if (target?.def.fly && splash) { fx.flak(c[0] + (Math.random() - 0.5) * 0.9, c[1] + (Math.random() - 0.5) * 0.6, c[2] + (Math.random() - 0.5) * 0.9); return; }
       fx.impact(c[0] + (Math.random() - 0.5) * j * 2, c[1], c[2] + (Math.random() - 0.5) * j * 2, splash > 0.6);
       // A shell that finds a tank only sometimes throws up earth, or a big fight would vanish behind it.
@@ -88,9 +92,11 @@ export class BattleView {
     ev.on('destroyed', ({ entity: e }) => {
       if (e.kind === 'plane') { this.calls.crash(e); return; }
       if (e.kind === 'building') { this.buildings.collapse(e); if (this.visibleAt(e.x, e.z) || e.owner === this.viewer) { fx.explosion(e.x, e.z, e.size * 0.62, 1); this.rattle(e.x, e.z, 0.7); } return; }
+      if (e.kind === 'house') { this.city.collapse(e); if (this.visibleAt(e.x, e.z)) { fx.explosion(e.x, e.z, e.size * 0.5, 1); this.rattle(e.x, e.z, 0.2 + e.size * 0.08); } return; }
       this.units.wreck(e);
       if (this.visibleAt(e.x, e.z)) { if (e.def.fly) fx.airburst(...this.centre(e), 0.4 + e.radius * 0.8); else fx.explosion(e.x, e.z, 0.5 + e.radius); this.rattle(e.x, e.z, 0.16 + e.radius * 0.25); }
     });
+    ev.on('burst', ({ x, z, radius }) => { if (!this.visibleAt(x, z)) return; fx.bomb(x, z); fx.explosion(x, z, radius * 0.45, 1); this.marks.scorch(x, z, radius * 0.8); for (let i = 0; i < 12; i++) { const a = i * 0.524, q = radius * (0.3 + 0.6 * Math.random()); fx.burning(x + Math.cos(a) * q, this.world.map.heightAt(x, z) + 0.3, z + Math.sin(a) * q, 1.8); } this.rattle(x, z, 1); });
     ev.on('built', ({ building: b }) => { if (this.sees(b)) { fx.celebrate(b.x, b.z, b.size * 0.6, [3, 2.4, 1], 26); for (let i = 0; i < 10; i++) fx.dust(b.x + (Math.random() - 0.5) * b.size, b.z + (Math.random() - 0.5) * b.size, 0.8, 0.35); } });
     ev.on('promoted', ({ unit: u }) => { if (this.sees(u)) fx.celebrate(u.x, u.z, 0.6, [4, 3, 0.8]); });
     ev.on('aged', ({ player }) => { for (const e of [...this.world.buildings, ...this.world.units]) if (e.owner === player.id && this.sees(e)) fx.celebrate(e.x, e.z, e.radius, [2.4, 3, 4], e.kind === 'building' ? 24 : 5); });
@@ -141,6 +147,12 @@ export class BattleView {
     }
   }
 
+  /** Houses, cars and lamps. Houses turn see-through where they hide a tank that the player can see. */
+  town(dt, simDt, inView) {
+    if (!this.city) return; const spots = []; for (const u of this.world.units) if (this.sees(u)) { const s = this.units.view(u); if (inView(s.x, s.y, s.z, u.radius)) spots.push({ x: s.x, y: s.y + 0.2, z: s.z }); }
+    this.city.detail = this.streets.detail = this.units.detail; this.city.update(dt, simDt, inView, spots, this.stage.camera.position); this.streets.update(simDt, inView);
+  }
+
   /** Ghost preview while placing a building. */
   setGhost(type, cx, cz, ok) {
     if (!type) { if (this.ghost) { this.root.remove(this.ghost.g); this.ghost = null; } this.terrain.uGrid.value.w = 0; return; }
@@ -166,11 +178,11 @@ export class BattleView {
   update(alpha, dt, simDt) {
     shared.uTime.value += dt; this.hurt = Math.max(0, this.hurt - dt * 0.8);
     this.rig.update(dt); this.fog.update(dt); const sees = (e) => this.sees(e), inView = (x, y, z, r) => this.rig.inView(x, y, z, r);
-    this.units.detail = this.buildings.detail = this.rig.d < this.stage.detailRange; this.units.update(alpha, dt, simDt, sees, inView); this.buildings.update(alpha, dt, simDt, sees); if (simDt > 0) { this.work(simDt); this.fires(simDt); }
+    this.units.detail = this.buildings.detail = this.rig.d < this.stage.detailRange; this.units.update(alpha, dt, simDt, sees, inView); this.buildings.update(alpha, dt, simDt, sees); this.town(dt, simDt, inView); if (simDt > 0) { this.work(simDt); this.fires(simDt); }
     this.fx.density = this.stage.effects; this.weather.update(this.fixed ?? weatherAt(this.world.map.seed, this.world.time, this.kinds), this.rig, simDt);
     this.projectiles(alpha); this.rockets.update(alpha, simDt); this.cables(); this.nature.update(simDt); this.sheep.update(alpha, simDt, inView); this.wildlife.update(simDt, inView); this.calls.update(alpha, simDt, this.rig.d); this.fx.update(simDt || 0.0001); this.marks.update(dt); this.markers.update(dt); this.warmup.update(simDt);
     const a = this.stage.camera.aspect, up = this.rig.d * 0.12; this.stage.aimSun(this.rig.x - up, this.rig.z - up, this.rig.d * (0.42 + 0.3 * Math.max(1, a * 0.75)), Math.round(this.rig.y / SHADOW_STEP) * SHADOW_STEP);
     this.stage.render(this.hurt);
   }
-  dispose() { this.stage.scene.remove(this.root); for (const v of [this.terrain, this.bridges, this.nature, this.sheep, this.wildlife, this.calls, this.rockets, this.units, this.buildings, this.weather, this.fx, this.markers, this.marks, this.fog]) v.dispose(); this.army.dispose(); }
+  dispose() { this.stage.scene.remove(this.root); for (const v of [this.terrain, this.bridges, ...(this.city ? [this.city, this.streets] : []), this.nature, this.sheep, this.wildlife, this.calls, this.rockets, this.units, this.buildings, this.weather, this.fx, this.markers, this.marks, this.fog]) v.dispose(); this.army.dispose(); }
 }

@@ -11,6 +11,7 @@ export function checksum(world) {
   for (const b of world.buildings) { add(b.id); add(b.hp); add(b.progress); add(b.queue.length); add(b.queue[0]?.t ?? 0); add(b.charge); add(b.weapon?.forcedId ?? 0); }
   for (const f of world.calls.flights) { add(f.id); add(f.t); add(f.next); add(f.drops.length); add(f.x); add(f.z); for (const p of f.planes) add(p.alive ? p.hp : 0); }
   add(world.fires.patches.length); add(world.nodes.length); for (const n of world.nodes) { add(n.amount); add(n.spent ? 1 : 0); }
+  add(world.houses.length); for (const h of world.houses) add(h.hp);
   add(world.herd.rng.s); for (const s of world.herd.sheep) { add(s.x); add(s.z); }
   return h >>> 0;
 }

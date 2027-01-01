@@ -105,7 +105,7 @@ export class Commands {
       }
     }
     if (hi - lo > 1.1) return 'Ground is too steep';
-    if (w.map.blocksWay(cx, cz, def.size)) return 'Keep bridges and ramps clear';
+    if (w.map.blocksWay(cx, cz, def.size)) return 'Keep roads, bridges and ramps clear';
     if (w.nodes.some((n) => n.type === 'vent' && n.cx < cx + def.size && n.cx + n.size > cx && n.cz < cz + def.size && n.cz + n.size > cz)) return 'Keep oil seeps clear for Derricks';
     return null;
   }

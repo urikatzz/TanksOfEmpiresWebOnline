@@ -18,8 +18,11 @@ const machine = (x, z, speed = 2.7) => ({ x, z, radius: 0.58, mover: { speed }, 
 const sky = (world, more = {}) => ({ size: world.map.size, bases: world.map.bases, height: (x, z) => world.map.heightAt(x, z), high: () => 7, focus: () => world.map.bases[0], near: nobody, visible: () => true, trees: world.nodes.filter((n) => n.type === 'tree').map((node) => ({ node, x: node.x, y: 2, z: node.z })), ...more });
 const run = (animals, seconds, each = () => {}) => { for (let t = 0; t < seconds; t += 1 / 30) { animals.update(1 / 30); each(t); } };
 
+/** Battlefields where animals live: not the city. */
+const WILD = Object.keys(MAPS).filter((id) => MAPS[id].sheep !== false);
+
 test('every map has herds on dry open ground, one of them near each base', () => {
-  for (const id of Object.keys(MAPS)) for (const seed of [3, 11, 99]) {
+  for (const id of WILD) for (const seed of [3, 11, 99]) {
     const world = battle(id, seed), g = new Grazers(ground(world), kindOf(world), new Rng(seed), nobody); assert.ok(g.all.length > 15 && g.all.length < 80, `${id}/${seed}: ${g.all.length}`);
     for (const m of g.all) { assert.ok(world.nav.freeAt(m.x, m.z)); assert.ok(world.map.heightAt(m.x, m.z) > WATER_LEVEL); }
     world.map.bases.forEach((b, p) => assert.ok(g.all.some((m) => world.vision.isVisible(p, m.x, m.z)), `${id}/${seed}: no herd in sight of a base`));
@@ -34,7 +37,7 @@ test('a herd left alone grazes near its place and never walks into water, rock o
 
 test('the whole herd runs from a machine and gets away, without leaving open ground', () => {
   let escaped = 0, all = 0;
-  for (const id of Object.keys(MAPS)) for (let seed = 1; seed < 6; seed++) {
+  for (const id of WILD) for (let seed = 1; seed < 6; seed++) {
     const world = battle(id, seed), tank = machine(0, 0), g = new Grazers(ground(world), kindOf(world), new Rng(seed), among(tank)), h = g.herds[0], ran = new Set(); tank.x = h.x - 8; tank.z = h.z;
     run(g, 6, () => { const m = h.members[0], d = Math.hypot(m.x - tank.x, m.z - tank.z) || 1; tank.x += ((m.x - tank.x) / d) * 2.7 / 30; tank.z += ((m.z - tank.z) / d) * 2.7 / 30; for (const q of h.members) { if (q.mood === 'run') ran.add(q); assert.ok(world.herd.open(q.x, q.z)); } });
     assert.equal(ran.size, h.members.length, `${id}/${seed}`); for (const m of h.members) { all++; if (Math.hypot(m.x - tank.x, m.z - tank.z) > 1.2) escaped++; }

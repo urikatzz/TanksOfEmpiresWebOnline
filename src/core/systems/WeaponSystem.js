@@ -1,5 +1,5 @@
 import { RANKS } from '../config.js';
-import { armorClass, edgeDistance, roams } from '../Entities.js';
+import { armorClass, edgeDistance, neutral, roams } from '../Entities.js';
 import { angleDelta, headingTo, turnToward } from '../math.js';
 import { cos, hypot, sin } from '../dmath.js';
 
@@ -54,7 +54,7 @@ export class WeaponSystem {
     if (!id) return null;
     const t = this.world.get(id);
     if (!t || t.team === e.team || !e.weapon.canHit(t) || !this.world.vision.canSee(e.owner, t)) return null;
-    if (t.kind === 'sheep' && id !== e.weapon.forcedId) return null; // only while ordered to
+    if (neutral(t) && id !== e.weapon.forcedId) return null; // only while ordered to
     const d = edgeDistance(e.x, e.z, t) - (e.kind === 'building' ? e.radius * 0.5 : 0);
     return d <= this.reach(e, t) && d >= e.weapon.def.minRange ? t : null;
   }
@@ -147,6 +147,7 @@ export class WeaponSystem {
     const w = this.world, hits = [], hurts = (t) => d.bonus[armorClass(t)] > 0 && (high === null || high === aloft(t));
     w.movement.hash.query(x, z, r + 1.2, (u) => { if (u.team !== shooter.team && u !== except && u.alive && hurts(u) && edgeDistance(x, z, u) < r) hits.push(u); });
     for (const b of w.buildings) if (b.team !== shooter.team && b !== except && hurts(b) && edgeDistance(x, z, b) < r * 0.6) hits.push(b);
+    for (const h of w.houses) if (h !== except && hurts(h) && edgeDistance(x, z, h) < r * 0.6) hits.push(h);
     for (const t of hits) w.damage(t, this.amount(shooter, d, t) * (except ? 0.45 : 1 - 0.5 * (edgeDistance(x, z, t) / r)), shooter);
   }
 

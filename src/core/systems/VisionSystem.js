@@ -53,7 +53,7 @@ export class VisionSystem {
   canSee(p, e) {
     if (e.team === this.world.players[p].team) return true;
     if (e.kind === 'plane') return e.x >= 0 && e.z >= 0 && e.x < this.size && e.z < this.size; // nobody misses those engines
-    if (e.kind !== 'building') return this.isVisible(p, e.x, e.z);
+    if (e.kind !== 'building' && e.kind !== 'house') return this.isVisible(p, e.x, e.z);
     const r = e.size - 0.5;
     return this.isVisible(p, e.x, e.z) || this.isVisible(p, e.cx + 0.5, e.cz + 0.5) || this.isVisible(p, e.cx + r, e.cz + 0.5)
       || this.isVisible(p, e.cx + 0.5, e.cz + r) || this.isVisible(p, e.cx + r, e.cz + r);

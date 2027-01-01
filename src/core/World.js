@@ -1,12 +1,13 @@
 import { HUNT, POP_LIMIT, START, TICK } from './config.js';
 import { Commands } from './Commands.js';
-import { Building, ResourceNode, Unit } from './Entities.js';
+import { Building, ResourceNode, Structure, Unit } from './Entities.js';
 import { Herd } from './Herd.js';
-import { generateMap, ROCK, WATER } from './MapGenerator.js';
+import { generateMap, hasSheep, ROCK, WATER } from './MapGenerator.js';
 import { EventBus, Rng } from './math.js';
 import { NavGrid } from './NavGrid.js';
 import { AttackMoveOrder, AttackOrder } from './orders/orders.js';
 import { Player } from './Player.js';
+import { BlastSystem } from './systems/BlastSystem.js';
 import { CallSystem } from './systems/CallSystem.js';
 import { EconomySystem, VictorySystem } from './systems/EconomySystem.js';
 import { FireSystem } from './systems/FireSystem.js';
@@ -32,7 +33,7 @@ export class World {
     this.map.cells.forEach((c, i) => { blocked[i] = c === WATER || c === ROCK ? 1 : 0; });
     this.nav = new NavGrid(S, blocked);
     this.players = players.map((p, i) => new Player(i, p));
-    this.units = []; this.buildings = []; this.nodes = [];
+    this.units = []; this.buildings = []; this.nodes = []; this.houses = [];
     this.byId = new Map(); this.nextId = 1;
     this.time = 0;
 
@@ -41,12 +42,14 @@ export class World {
     this.weapons = new WeaponSystem(this);
     this.fires = new FireSystem(this);
     this.calls = new CallSystem(this);
+    this.blasts = new BlastSystem(this);
     this.economy = new EconomySystem(this);
     this.vision = new VisionSystem(this);
     this.victory = new VictorySystem(this);
-    this.hunt = hunt ? new SheepHunt(this, hunt) : null;
+    this.hunt = hunt && hasSheep(mapId) ? new SheepHunt(this, hunt) : null;
 
     for (const r of this.map.resources) this.addNode(r);
+    for (const s of this.map.structures) this.addHouse(s);
     this.map.bases.forEach((b, i) => this.settle(this.players[i], b));
     this.herd = new Herd(this.map, (x, z) => this.nav.freeAt(x, z), this.map.seed, hunt ? HUNT.restock : undefined); // after the bases, so no sheep stands inside one
     this.herding = new HerdSystem(this);
@@ -73,6 +76,11 @@ export class World {
     this.nodes.push(n); this.byId.set(n.id, n);
     if (n.def.workers) this.nav.fill(n.cx, n.cz, n.size, n.id);
     return n;
+  }
+  addHouse(s) {
+    const h = new Structure(this.nextId++, s);
+    this.houses.push(h); this.byId.set(h.id, h); this.nav.fill(h.cx, h.cz, h.size, h.id);
+    return h;
   }
   addUnit(type, owner, x, z, heading = 0) {
     const u = new Unit(this.nextId++, type, this.players[owner], x, z, heading);
@@ -102,7 +110,7 @@ export class World {
     if (t.kind === 'unit') amount *= t.exposure;
     t.hp -= amount; t.lastHit = this.time;
     this.events.emit('damaged', { target: t, amount, attacker });
-    if (t.hp <= 0) { if (attacker) this.weapons.credit(attacker, t); this.destroy(t, attacker); return; }
+    if (t.hp <= 0) { if (attacker && t.kind !== 'house') this.weapons.credit(attacker, t); this.destroy(t, attacker); return; }
     // Idle tanks answer fire even when the shooter outranges them.
     if (t.kind === 'unit' && t.weapon && t.idle && attacker?.alive && attacker.kind === 'unit' && t.weapon.canHit(attacker) && this.vision.canSee(t.owner, attacker)) this.retaliate(t, attacker);
   }
@@ -120,6 +128,7 @@ export class World {
     if (e.kind === 'unit') { e.order?.end(e, this); this.units = this.units.filter((u) => u !== e); return; }
     if (e.kind === 'node') { this.nav.fill(e.cx, e.cz, e.size, 0); this.nodes = this.nodes.filter((n) => n !== e); this.events.emit('depleted', { node: e }); return; }
     this.nav.fill(e.cx, e.cz, e.size, 0);
+    if (e.kind === 'house') { this.houses = this.houses.filter((h) => h !== e); return; }
     this.buildings = this.buildings.filter((b) => b !== e);
     for (const j of e.queue) { if (j.type === 'tech') e.player.researching.delete(j.id); if (j.type === 'age') e.player.researching.delete('age'); }
     const vent = this.nodes.find((n) => n.derrick === e.id);
@@ -135,6 +144,7 @@ export class World {
     this.weapons.update(TICK);
     this.fires.update(TICK);
     this.calls.update(TICK);
+    this.blasts.update();
     this.economy.update(TICK);
     this.vision.update(TICK);
     this.hunt?.update(TICK);

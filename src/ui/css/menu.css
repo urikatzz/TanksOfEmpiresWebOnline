@@ -164,6 +164,7 @@ legend, #lobby h3 { padding: 0 0 8px; font: 700 17px/1 var(--display); text-tran
 .map:has([data-map=frost])::before { background-position-y: bottom; }
 .map:is(:has([data-map=isles]), :has([data-map=peak]))::before { --banners: 2; background-image: url(../../../assets/ui/battlefields-2.webp); }
 .map:has([data-map=peak])::before { background-position-y: bottom; }
+.map:has([data-map=city])::before { --banners: 1; background-image: url(../../../assets/ui/battlefields-3.webp); }
 .opts .map i {
   grid-area: 1 / 1; place-self: end; width: 30%; aspect-ratio: 1.7; margin: 6px;
   border: 2px solid #deebefda; background: #172a3a center / cover; box-shadow: 0 1px 4px #0008;

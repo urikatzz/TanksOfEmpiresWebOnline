@@ -1,9 +1,12 @@
-import { NITRO, NODES, RANKS, UNITS } from './config.js';
+import { CITY, NITRO, NODES, RANKS, UNITS } from './config.js';
 import { hypot } from './dmath.js';
 import { clamp } from './math.js';
 
 /** Units, planes and sheep are round and move about, everything else is square and stays put. */
 export const roams = (e) => e.kind === 'unit' || e.kind === 'plane' || e.kind === 'sheep';
+
+/** Sheep and houses are on no side, so nobody shoots at them unasked. */
+export const neutral = (e) => e.team < 0;
 
 /** Which entry of a weapon's `bonus` table applies to this target. */
 export const armorClass = (e) => (roams(e) ? e.def.armor : 'structure');
@@ -109,6 +112,16 @@ export class ResourceNode {
     this.derrick = 0;
     this.spent = false; // mined out, and not grown back far enough yet
     this.alive = true;
+  }
+  rect() { return { x0: this.cx, z0: this.cz, x1: this.cx + this.size - 1, z1: this.cz + this.size - 1 }; }
+}
+
+/** A house or whatever else stands in a city. It is on no side. `turn` is where it looks, in quarter turns, and `look` (0 to 1) picks its appearance. */
+export class Structure {
+  constructor(id, { type, cx, cz, turn, look }) {
+    this.kind = 'house'; this.id = id; this.type = type; this.def = CITY[type]; this.owner = this.team = -1; this.turn = turn; this.look = look;
+    this.cx = cx; this.cz = cz; this.size = this.def.size; this.x = this.px = cx + this.size / 2; this.z = this.pz = cz + this.size / 2; this.radius = this.size / 2;
+    this.hp = this.maxHp = this.def.hp; this.lastHit = -99; this.alive = true;
   }
   rect() { return { x0: this.cx, z0: this.cz, x1: this.cx + this.size - 1, z1: this.cz + this.size - 1 }; }
 }

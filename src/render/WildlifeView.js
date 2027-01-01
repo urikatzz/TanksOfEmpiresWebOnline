@@ -41,7 +41,7 @@ export class WildlifeView {
     Object.assign(this, { world, visible }); this.group = new THREE.Group(); this.mat = natureMaterial();
     const { map, herd } = world, { grazers, birds } = FAUNA[biomeName], rng = new Rng(map.seed + 311), trees = nature.treetops(), woods = new Set(trees.map((t) => `${t.x / WOODS | 0},${t.z / WOODS | 0}`));
     const near = (x, z, r, fn) => world.movement.hash.query(x, z, r, (u) => { if (u.alive && sees(u)) fn(u); });
-    this.kind = grazers; this.grazers = new Grazers({ size: map.size, bases: map.bases, open: (x, z) => herd.open(x, z), wooded: (x, z) => woods.has(`${x / WOODS | 0},${z / WOODS | 0}`) }, grazers, rng, (x, z, r, fn) => near(x, z, r, (u) => { if (!u.def.fly) fn(u); }));
+    this.kind = grazers; this.grazers = new Grazers({ size: map.size, bases: map.bases, built: !!map.city, open: (x, z) => herd.open(x, z), wooded: (x, z) => woods.has(`${x / WOODS | 0},${z / WOODS | 0}`) }, grazers, rng, (x, z, r, fn) => near(x, z, r, (u) => { if (!u.def.fly) fn(u); }));
     this.flock = new FLOCKS[birds]({ size: map.size, bases: map.bases, trees, near, visible, height: (x, z) => map.heightAt(x, z), high: () => clamp(rig.d * CRUISE, LOW, HIGH), focus: () => rig }, rng);
     const g = grazerModel(grazers.model), b = birdModel(birds); this.shoulder = b.shoulder;
     this.beasts = new Parts(this.group, this.mat, [[g.body, 1], [g.head, 1], [g.horns, 1], [g.leg, 4]], this.grazers.all.length); this.fliers = new Parts(this.group, this.mat, [[b.body, 1], [b.left, 1], [b.right, 1]], Math.max(16, this.flock.birds.length));

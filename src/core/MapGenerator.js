@@ -1,4 +1,5 @@
 import { Bridge, Bridges, DECK_HALF, LANE_HALF } from './Bridges.js';
+import { City } from './City.js';
 import { NODES } from './config.js';
 import { Noise, Rng, clamp, lerp, smooth } from './math.js';
 import { Mountain, STEEPEST } from './Mountain.js';
@@ -12,7 +13,10 @@ export const MAPS = {
   frost: { name: 'Frostline', blurb: 'Snowfields around a half-frozen lake. Room to flank', barrier: 'lake', biome: 'snow', forest: 0.56 },
   isles: { name: 'Coral Isles', blurb: 'Desert islands in deep water. Every way across is a bridge', barrier: 'sea', biome: 'desert', forest: 0.54 },
   peak: { name: 'Thunder Peak', blurb: 'A huge mountain with the riches on its ledges. Ramps lead up', barrier: 'mountain', biome: 'meadow', woods: 0.2, snowline: 11.8 },
+  city: { name: 'Steel City', blurb: 'Streets, homes and high-rises. Everything can be knocked down', barrier: 'city', biome: 'meadow', sheep: false },
 };
+/** A sheep hunt needs sheep. */
+export const hasSheep = (mapId) => MAPS[mapId].sheep !== false;
 
 export const WATER_LEVEL = -0.28;
 const DEEP = -0.62;
@@ -30,13 +34,18 @@ const LAYOUTS = {
  * `links` the pairs that bridges join: b0 and b1 are the first team's bases, a number is an island and a
  * minus sign means its mirror image. Only half of each is listed, the other half follows by turning the map.
  * A mountain has its `foot` and the directions of its ramps (see Mountain.js), and `stock`: how big the ore
- * deposits on each ledge are, and how many oil seeps there are, for every base.
+ * deposits on each ledge are, and how many oil seeps there are, for every base. `streets` of a city are
+ * explained in City.js.
  */
 const D = Math.SQRT1_2;
 const SPECIAL = {
   sea: {
     1: { home: 21, islands: [[0, 0, 14], [30, 24, 10.5], [-30, 24, 10.5], [52, 0, 10]], links: [['b0', 1], ['b0', 2], ['b0', 3], [2, 1], [3, 1], [2, 4], [3, -4]] },
     2: { home: 20, islands: [[0, 0, 13], [0, 31, 9.5], [33, 0, 12.5], [62, 24, 10], [-62, 24, 10], [77, 0, 9]], links: [['b0', 2], ['b1', 2], ['b0', -3], ['b1', 3], ['b1', 4], ['b0', 5], [2, 1], [1, 3], [4, 3], [5, -3], [4, 6], [5, -6]] },
+  },
+  city: {
+    1: { size: 128, bases: [{ along: 0, back: 47 * Math.SQRT2 }], streets: [12, 30, 48], wander: 2 },
+    2: { size: 168, bases: [{ along: -49 / Math.SQRT2, back: 85 / Math.SQRT2 }, { along: 49 / Math.SQRT2, back: 85 / Math.SQRT2 }], streets: [0, 18, 36, 50, 66] },
   },
   mountain: {
     1: { size: 132, bases: [{ along: 0, back: 47 * Math.SQRT2 }], foot: 45, lower: [[0, 1], [1, 0]], upper: [[D, D], [D, -D]], stock: [{ ore: [11, 11, 11], vents: 2 }, { ore: [13, 13], vents: 2 }] },
@@ -53,8 +62,9 @@ export const GROUND = 0, WATER = 1, ROCK = 2, SHALLOW = 3, BRIDGE = 4;
 
 /** Immutable terrain plus the starting layout of resources and bases. */
 export class GameMap {
-  constructor({ size, heights, cells, bases, resources, bridges, lanes, def, id, seed }) {
-    Object.assign(this, { size, heights, cells, bases, resources, bridges, lanes, def, id, seed });
+  constructor({ size, heights, cells, bases, resources, bridges, lanes, city, def, id, seed }) {
+    /** `city` is the plan of the streets, or null, and `structures` what stands along them. */
+    Object.assign(this, { size, heights, cells, bases, resources, bridges, lanes, city, structures: city?.structures ?? [], def, id, seed });
     this.top = heights.reduce((a, b) => Math.max(a, b), 0);
   }
   vertex(x, z) { const s = this.size; return this.heights[clamp(z, 0, s) * (s + 1) + clamp(x, 0, s)]; }
@@ -114,14 +124,16 @@ function tryGenerate(seed, mapId, plan) {
   const blocked = new Uint8Array(S * S);
   for (let i = 0; i < blocked.length; i++) blocked[i] = cells[i] === WATER || cells[i] === ROCK ? 1 : 0;
   const layout = new Layout(S, cells, blocked, rng, bases), heads = [...bridges.list.flatMap((b) => [b.a, b.b]), ...(surface.mountain?.landings ?? []).map(([along, back]) => place({ along, back: -back }))];
+  const city = plan.streets ? new City(S, plan, bases, rng) : null; city?.keepRoads(lanes);
   layout.keepClear(lanes);
   if (![...bases.slice(1), ...heads].every((b) => layout.connected(bases[0], b))) return null;
-  if (!(surface.mountain ? stockMountain(layout, near, ledges, plan.stock, heads) : placeResources(layout, noise, def, S, near, surface, islands))) return null;
+  if (!(city ? city.build(layout, near) : surface.mountain ? stockMountain(layout, near, ledges, plan.stock, heads) : placeResources(layout, noise, def, S, near, surface, islands))) return null;
   layout.clearRoads(bases, heads);
   for (const b of near) layout.replant(b);
+  city?.plant(near);
   if (surface.mountain) plantLedges(layout, noise, def, ledges);
 
-  return new GameMap({ size: S, heights, cells, bases, resources: layout.resources, bridges, lanes, def, id: mapId, seed });
+  return new GameMap({ size: S, heights, cells, bases, resources: layout.resources, bridges, lanes, city, def, id: mapId, seed });
 }
 
 /** Whatever is too steep to drive on around the mountain becomes rock, the same tiles on both sides. */
@@ -178,7 +190,9 @@ function makeSurface(def, noise, plan, mirrored, bases, islands) {
     const bd = Math.min(...bases.map((b) => hypot(px - b.x, pz - b.z)));
     const wander = 5 * sin(s * 0.085) + 2 * sin(s * 0.21);
 
-    if (def.barrier === 'river') {
+    if (def.barrier === 'city') {
+      h = 0.3 + h * 0.12; road = 0;
+    } else if (def.barrier === 'river') {
       const cut = smooth(6, 2.6, Math.abs(t - wander));
       h = lerp(h * 0.75 + 0.35, lerp(-1.7, -0.42, crossing(s)), cut);
     } else if (def.barrier === 'ridge') {

@@ -24,6 +24,7 @@ export class Herd {
   /** `free(x, z)` tells whether nothing stands there. `rest` is how many seconds a flock that is gone stays away. */
   constructor(map, free, seed = map.seed, rest = RETURN) {
     this.rest = rest; this.map = map; this.free = free; this.rng = new Rng(seed + 77); this.events = new EventBus(); this.sheep = []; this.byId = new Map(); this.dead = []; this.flocks = [];
+    if (map.def.sheep === false) return;
     // Flocks come in pairs, turned 180 degrees like the map itself, so both sides find the same oil. Some graze near each base from the start.
     for (const b of map.bases.slice(0, map.bases.length / 2)) this.settlePair((x, z) => { const d = hypot(x - b.x, z - b.z); return d > 8 && d < 17; });
     for (let n = Math.round((map.size * map.size) / LAND / 2); n > 0; n--) this.settlePair();

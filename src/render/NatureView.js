@@ -107,7 +107,7 @@ export class NatureView {
       const cx = rng.range(1, map.size - 1), cz = rng.range(1, map.size - 1), k = 2 + ((rng.next() * 9) | 0);
       for (let q = 0; q < k && n < biome.tufts; q++) {
         const x = cx + rng.range(-0.6, 0.6), z = cz + rng.range(-0.6, 0.6);
-        if (map.cell(x | 0, z | 0) !== GROUND || map.heightAt(x, z) < WATER_LEVEL + 0.3 || map.heightAt(x, z) > (map.def.snowline ?? Infinity) - 1) continue;
+        if (map.cell(x | 0, z | 0) !== GROUND || map.city?.covered(x | 0, z | 0) || map.heightAt(x, z) < WATER_LEVEL + 0.3 || map.heightAt(x, z) > (map.def.snowline ?? Infinity) - 1) continue;
         o.position.set(x, map.heightAt(x, z) - 0.02, z); o.rotation.set(0, rng.range(0, 6), 0); o.scale.setScalar(rng.range(0.55, 1.15)); o.updateMatrix(); spots.push({ x, z, matrix: o.matrix.clone() }); n++;
       }
     }

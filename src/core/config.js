@@ -312,6 +312,28 @@ export const RACES = {
   },
 };
 
+/**
+ * What stands in a city. It belongs to nobody, blocks the way like any building and is only shot at when somebody is
+ * told to, or hit by what was meant for others. `blast` goes off when it is destroyed and hurts everyone around.
+ */
+export const CITY = {
+  house: { name: 'House', role: 'A family home with a garden', size: 3, hp: 420 },
+  terrace: { name: 'Town house', role: 'Narrow, and two floors high', size: 2, hp: 340 },
+  shop: { name: 'Shop', role: 'Closed until further notice', size: 3, hp: 480 },
+  flats: { name: 'Apartment block', role: 'Homes for two dozen families', size: 4, hp: 1300 },
+  office: { name: 'Office block', role: 'Everybody has gone home early', size: 4, hp: 1700 },
+  tower: { name: 'Skyscraper', role: 'The tallest thing in town', size: 4, hp: 2600 },
+  warehouse: { name: 'Warehouse', role: 'Crates, mostly', size: 4, hp: 1000 },
+  station: { name: 'Petrol station', role: 'Blows up when it is destroyed. Keep your distance', size: 4, hp: 380, blast: { radius: 4.5, damage: 190 } },
+  watertower: { name: 'Water tower', role: 'Keeps the pressure up', size: 2, hp: 360 },
+  bank: { name: 'Bank', role: 'The vault is empty', size: 4, hp: 2000 },
+  church: { name: 'Church', role: 'The bell still rings', size: 4, hp: 1500 },
+  school: { name: 'School', role: 'No lessons today', size: 5, hp: 1500 },
+  hospital: { name: 'Hospital', role: 'Evacuated long ago', size: 5, hp: 2200 },
+  townhall: { name: 'Town hall', role: 'The clock is always right', size: 5, hp: 2600 },
+  monument: { name: 'Monument', role: 'A fountain, and a tank on a pedestal', size: 4, hp: 1600 },
+};
+
 /** `regrow`: gains `rate` a second whenever it is not full. Once mined out it has to reach `ripe` before anybody can work it again. */
 export const NODES = {
   tree: { resource: 'timber', amount: 70, workers: 2, name: 'Timber' },

@@ -3,6 +3,7 @@ import { ROCK, WATER_LEVEL } from '../core/MapGenerator.js';
 import { Noise, Rng, smooth } from '../core/math.js';
 import { CLOUD_GLSL, CLOUD_LIGHTS, FOG_GLSL, NOISE_GLSL, RAIN_GLSL, RIPPLES, SKIP_UNSEEN, bindShared } from './materials.js';
 import { GroundNoise } from './GroundNoise.js';
+import { LAY_STREETS, STREET_GLSL, streetTexture } from './StreetPlan.js';
 import { groundTextures } from './TextureLibrary.js';
 
 const PAD = 44; // scenery beyond the playable edge
@@ -100,17 +101,20 @@ export class TerrainView {
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aInfo', new THREE.BufferAttribute(info, 3)); g.setIndex(idx);
 
     const c = (k) => ({ value: new THREE.Color(biome[k]) }), soil = groundTextures(biome.ground);
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 }); this.streets = map.city ? streetTexture(map.city) : null; if (map.city) m.defines.CITY = 1;
     m.onBeforeCompile = (s) => {
-      bindShared(s, { uMarks: { value: marks.texture }, uBroad: { value: this.noise.texture }, uArea: { value: this.noise.area }, uA: c('groundA'), uB: c('groundB'), uC: c('groundC'), uDirt: c('dirt'), uShore: c('shore'), uRockA: c('rockA'), uRockB: c('rockB'), uBed: c('bed'), uGrid: this.uGrid, uWater: { value: WATER_LEVEL }, uSnow: { value: biome.ice }, uSnowline: { value: map.def.snowline ?? 999 }, uGround: { value: soil.color.texture }, uShape: { value: soil.shape.texture }, uGroundOn: { get value() { return soil.color.ready.value * soil.shape.ready.value; } } });
+      bindShared(s, { uMarks: { value: marks.texture }, uBroad: { value: this.noise.texture }, uArea: { value: this.noise.area }, uA: c('groundA'), uB: c('groundB'), uC: c('groundC'), uDirt: c('dirt'), uShore: c('shore'), uRockA: c('rockA'), uRockB: c('rockB'), uBed: c('bed'), uGrid: this.uGrid, uWater: { value: WATER_LEVEL }, uSnow: { value: biome.ice }, uSnowline: { value: map.def.snowline ?? 999 }, uStreets: { value: this.streets }, uGround: { value: soil.color.texture }, uShape: { value: soil.shape.texture }, uGroundOn: { get value() { return soil.color.ready.value * soil.shape.ready.value; } } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n attribute vec3 aInfo; varying vec3 vInfo; varying vec3 vW; varying vec3 vN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n vInfo=aInfo; vW=position; vN=normal;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vInfo; varying vec3 vW; varying vec3 vN; uniform sampler2D uMarks; uniform vec3 uA,uB,uC,uDirt,uShore,uRockA,uRockB,uBed; uniform vec4 uGrid; uniform float uWater,uSnow,uSnowline; uniform sampler2D uBroad; uniform vec2 uArea; float wet_=0., pool_=0.; vec3 bump_=vec3(0.); float rough_=.95;
-        ${NOISE_GLSL}${FOG_GLSL}${CLOUD_GLSL}${RAIN_GLSL}${GROUND_GLSL}${PAINTED_GLSL}`)
+        ${NOISE_GLSL}${FOG_GLSL}${CLOUD_GLSL}${RAIN_GLSL}${GROUND_GLSL}${PAINTED_GLSL}
+        #ifdef CITY
+        ${STREET_GLSL}
+        #endif`)
         .replace('#include <color_fragment>', `
         ${SKIP_UNSEEN}
-        vec2 p=vW.xz; vec4 broad=texture2D(uBroad,(p+uArea.x)/uArea.y); float big=broad.r, mid=broad.g; vec3 g;
+        vec2 p=vW.xz, px_=dFdx(p), py_=dFdy(p); vec4 broad=texture2D(uBroad,(p+uArea.x)/uArea.y); float big=broad.r, mid=broad.g; vec3 g;
         // Only the seam between rock and soil is frayed by finer noise.
         float fine=vInfo.x>.1&&vInfo.x<1.||uGroundOn<=.5?vnoise(p*2.3):.5;
         bool inside=p.x>0.&&p.y>0.&&p.x<uMap&&p.y<uMap; vec2 muv=p/uMap; vec4 mk=inside?texture2D(uMarks,muv):vec4(0.);
@@ -128,6 +132,9 @@ export class TerrainView {
           // Rain darkens the soil and collects where it is flat and low, first of all in craters and ruts.
           if(uWet>.01){ g*=1.-.34*uWet; rough_=mix(rough_,.52,uWet); pool_=smoothstep(.01,.3,uWet)*(1.-rk)*(1.-uSnow)*smoothstep(.955,.985,vN.y)*smoothstep(.93-.4*uWet,1.-.4*uWet,vnoise(p*.42+5.)*.62+(1.-s.h)*.24+mk.b*.55+mk.g*.1); g=mix(g,g*.42,pool_); rough_=mix(rough_,.05,pool_); bump_*=1.-.96*pool_; }
         } else g=painted(p,big,mid,fine,broad.b,mk.g,hh,rk);
+        #ifdef CITY
+        ${LAY_STREETS}
+        #endif
         // A peak is white from its snowline up, except where it is too steep to hold any; near the top it sticks to steeper rock.
         if(uSnowline<99.) g*=mix(1.,clamp(1.-vInfo.z*.75,.35,1.3),smoothstep(.6,2.,vW.y));
         if(vW.y>uSnowline-2.){ float cap=smoothstep(-.9,1.3,vW.y-uSnowline+(mid-.5)*3.+(vnoise(p*1.9)-.5)*1.4)*smoothstep(.56,.74,vN.y+.34*smoothstep(1.,7.,vW.y-uSnowline)+vInfo.z*.3+(vnoise(p*3.7)-.5)*.2); g=mix(g,uSnowTint*(1.05+.16*mid)*clamp(1.-vInfo.z*.45,.6,1.15),cap); rough_=mix(rough_,.85,cap); bump_*=1.-.65*cap; }
@@ -193,5 +200,5 @@ export class TerrainView {
     this.water = new THREE.Mesh(g, m); this.water.renderOrder = 2; this.group.add(this.water);
   }
 
-  dispose() { this.noise.dispose(); this.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
+  dispose() { this.noise.dispose(); this.streets?.dispose(); this.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
 }

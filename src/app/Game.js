@@ -110,15 +110,15 @@ export class Game {
   }
   /** Ground rings under the selection. */
   mark() {
-    const { markers: m, buildings, units } = this.view, hue = (e) => (e.owner === this.me ? 0xc8f59a : e.team === this.team ? 0x7fc8ff : 0xff6a4a);
+    const { markers: m, buildings, units, city } = this.view, hue = (e) => (e.owner === this.me ? 0xc8f59a : e.team === this.team ? 0x7fc8ff : 0xff6a4a);
     for (const e of [...this.selection.items, ...(this.input.hovered && !this.selection.has(this.input.hovered) ? [this.input.hovered] : [])]) {
-      if (e.kind === 'unit') { const s = units.view(e); m.ring(s.x, s.z, e.radius * 1.3, hue(e), e.def.fly ? s.y : undefined); } else if (e.kind === 'building') { m.square(e, buildings.views.get(e.id)?.y ?? 0, hue(e)); if (e.weapon && this.selection.has(e)) m.range(e.x, e.z, e.range + e.radius * 0.5, 0xf1e7c9); } else m.ring(e.x, e.z, e.size * 0.6, 0xe2ad45);
+      if (e.kind === 'unit') { const s = units.view(e); m.ring(s.x, s.z, e.radius * 1.3, hue(e), e.def.fly ? s.y : undefined); } else if (e.kind === 'building') { m.square(e, buildings.views.get(e.id)?.y ?? 0, hue(e)); if (e.weapon && this.selection.has(e)) m.range(e.x, e.z, e.range + e.radius * 0.5, 0xf1e7c9); } else if (e.kind === 'house') m.square(e, city.ground(e), 0xf1e7c9); else m.ring(e.x, e.z, e.size * 0.6, 0xe2ad45);
     }
     this.markRoutes();
     // What the selected towers were told to shoot, as long as it is in sight.
     for (const id of new Set(this.selection.guns.map((b) => b.weapon.forcedId))) {
       const t = id && this.world.get(id); if (!t || !this.view.sees(t)) continue;
-      if (t.kind === 'building') m.square(t, buildings.views.get(t.id)?.y ?? 0, 0xff5a40); else { const s = t.kind === 'unit' ? units.view(t) : t; m.ring(s.x, s.z, t.radius * 1.7, 0xff5a40, t.def.fly ? s.y : undefined); }
+      if (t.kind === 'building') m.square(t, buildings.views.get(t.id)?.y ?? 0, 0xff5a40); else if (t.kind === 'house') m.square(t, city.ground(t), 0xff5a40); else { const s = t.kind === 'unit' ? units.view(t) : t; m.ring(s.x, s.z, t.radius * 1.7, 0xff5a40, t.def.fly ? s.y : undefined); }
     }
     const { mode, caller, mouse } = this.input; if (mode === 'call' && mouse.inside) { const p = this.view.pickGround(...this.input.ndc(mouse.x, mouse.y)), ok = this.world.commands.checkCallIn(caller, p.x, p.z).ok; m.zone(CALLS[caller.def.call], p.x, p.z, Math.atan2(p.x - caller.x, p.z - caller.z), ok ? 0xffc04a : 0xff5a45); }
     const t = this.input.placing; if (t && BUILDINGS[t].weapon && this.view.ghost) { const p = this.view.ghost.g.position; m.range(p.x, p.z, BUILDINGS[t].weapon.range + 1, 0xf1e7c9); }
