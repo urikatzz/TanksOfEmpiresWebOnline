@@ -48,6 +48,8 @@ const PLOT = 44;
 const STUMP = 0.32, RESIZE_EVERY = 0.25;
 /** How far a felled tree may reach out of its square. */
 const FALL_ROOM = 2.5;
+/** Where a bird can sit, as a share of a tree's height: the highest leaves are thin. */
+const PERCH = 0.98;
 
 /** Instanced forests, ore, seeps, boulders and grass. Reacts when a node is used up or grows back. */
 export class NatureView {
@@ -110,6 +112,13 @@ export class NatureView {
       }
     }
     this.tufts = this.plots(tuftModel(biome.tuftTip, biome.tuftRoot), natureMaterial({ sway: 9 }), spots, (mesh, i, s) => mesh.setMatrixAt(i, s.matrix), false);
+  }
+
+  /** The top of every tree, for birds to sit on. */
+  treetops() {
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(), tops = [];
+    for (const { n, mesh, i } of this.where.values()) { if (n.type !== 'tree') continue; mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox(); mesh.getMatrixAt(i, m); p.set(0, mesh.geometry.boundingBox.max.y * PERCH, 0).applyMatrix4(m); tops.push({ node: n, x: p.x, y: p.y, z: p.z }); }
+    return tops;
   }
 
   onDepleted(node) { const t = this.where.get(node.id); if (t) { this.falling.push({ t, age: 0, tree: node.type === 'tree' }); this.where.delete(node.id); } }

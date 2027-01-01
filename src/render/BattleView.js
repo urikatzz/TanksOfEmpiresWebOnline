@@ -16,6 +16,7 @@ import { TerrainView } from './TerrainView.js';
 import { UnitViews } from './UnitViews.js';
 import { Warmup } from './Warmup.js';
 import { Weather } from './Weather.js';
+import { WildlifeView } from './WildlifeView.js';
 import { atHour, hourOf, weatherAt } from './climate.js';
 import { createArmyMaterial, shared } from './materials.js';
 import { buildingModel } from './models/buildings.js';
@@ -42,7 +43,7 @@ export class BattleView {
     this.weather = new Weather(biome.weather, this.fx, stage);
     this.fx.inView = (x, y, z) => this.rig.inView(x, y, z, EFFECT_MARGIN); this.markers.inView = (x, y, z) => this.rig.inView(x, y, z, 1);
     this.root.add(this.terrain.group, this.nature.group, this.units.group, this.buildings.group, this.sheep.group, this.calls.group, this.rockets.group, this.fx.group, this.weather.group, this.markers.group);
-    this.rig = new CameraRig(stage.camera, world.map); this.ray = new THREE.Raycaster(); this.hurt = 0; this.workTimer = 0;
+    this.rig = new CameraRig(stage.camera, world.map); this.wildlife = new WildlifeView(world, name, this.nature, this.rig, { visible: (x, z) => this.visibleAt(x, z), sees: (e) => this.sees(e) }); this.root.add(this.wildlife.group); this.ray = new THREE.Raycaster(); this.hurt = 0; this.workTimer = 0;
     this.listen(world.events); this.warmup = new Warmup(world, stage, this.root);
   }
 
@@ -161,9 +162,9 @@ export class BattleView {
     this.rig.update(dt); this.fog.update(dt); const sees = (e) => this.sees(e), inView = (x, y, z, r) => this.rig.inView(x, y, z, r);
     this.units.detail = this.buildings.detail = this.rig.d < this.stage.detailRange; this.units.update(alpha, dt, simDt, sees, inView); this.buildings.update(alpha, dt, simDt, sees); if (simDt > 0) { this.work(simDt); this.fires(simDt); }
     this.fx.density = this.stage.effects; this.weather.update(this.fixed ?? weatherAt(this.world.map.seed, this.world.time, this.kinds), this.rig, simDt);
-    this.projectiles(alpha); this.rockets.update(alpha, simDt); this.cables(); this.nature.update(simDt); this.sheep.update(alpha, simDt, inView); this.calls.update(alpha, simDt, this.rig.d); this.fx.update(simDt || 0.0001); this.marks.update(dt); this.markers.update(dt); this.warmup.update(simDt);
+    this.projectiles(alpha); this.rockets.update(alpha, simDt); this.cables(); this.nature.update(simDt); this.sheep.update(alpha, simDt, inView); this.wildlife.update(simDt, inView); this.calls.update(alpha, simDt, this.rig.d); this.fx.update(simDt || 0.0001); this.marks.update(dt); this.markers.update(dt); this.warmup.update(simDt);
     const a = this.stage.camera.aspect, up = this.rig.d * 0.12; this.stage.aimSun(this.rig.x - up, this.rig.z - up, this.rig.d * (0.42 + 0.3 * Math.max(1, a * 0.75)));
     this.stage.render(this.hurt);
   }
-  dispose() { this.stage.scene.remove(this.root); for (const v of [this.terrain, this.nature, this.sheep, this.calls, this.rockets, this.units, this.buildings, this.weather, this.fx, this.markers, this.marks, this.fog]) v.dispose(); this.army.dispose(); }
+  dispose() { this.stage.scene.remove(this.root); for (const v of [this.terrain, this.nature, this.sheep, this.wildlife, this.calls, this.rockets, this.units, this.buildings, this.weather, this.fx, this.markers, this.marks, this.fog]) v.dispose(); this.army.dispose(); }
 }
