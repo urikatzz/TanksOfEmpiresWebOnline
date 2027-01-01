@@ -6,6 +6,8 @@ import { tankModel } from './models/tanks.js';
 
 const _m = new THREE.Matrix4(), _b = new THREE.Matrix4(), _t = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
 
+/** How far ahead of a flying tank the ground counts: it has to be over a cliff before it gets there. */
+const LOOKOUT = 3.5;
 /** How high flying tanks cruise above the ground or the water. Only looks: the rules have no heights. */
 const ALTITUDE = 2.9, LEAN = 0.17, SEA = -0.24, ROTOR_SPEED = 26;
 /** Tanks this far outside the picture are still drawn: a barrel or a shadow may reach into it. */
@@ -83,7 +85,7 @@ export class UnitViews {
       const k = 1 - Math.exp(-dt * 9), hover = u.def.hover, ground = Math.max((hf + hb) / 2, SEA);
       if (u.def.fly) {
         // New ones climb away from the Airfield; one that comes out of the fog is already up there.
-        const want = ground + ALTITUDE + Math.sin(this.world.time * 1.7 + u.seed * 9) * 0.09; s.y += (want - s.y) * (appeared ? 1 : 1 - Math.exp(-dt * 1.8));
+        const ahead = Math.max(ground, map.heightAt(s.x + sn * LOOKOUT, s.z + cs * LOOKOUT)), want = ahead + ALTITUDE + Math.sin(this.world.time * 1.7 + u.seed * 9) * 0.09; s.y += (want - s.y) * (appeared ? 1 : 1 - Math.exp(-dt * 1.8));
       } else s.y += ((hover ? ground + 0.16 + Math.sin(this.world.time * 2.4 + u.seed * 9) * 0.035 : (hf + hb + hr + hl) / 4) - s.y) * (appeared ? 1 : Math.min(1, k * 1.8));
       const fwd = (s.x - ox) * sn + (s.z - oz) * cs, turn = angleDelta(oh, s.h);
       s.rock *= Math.exp(-dt * 7);

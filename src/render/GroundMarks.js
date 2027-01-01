@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GROUND } from '../core/MapGenerator.js';
 
 const RES = 2048, BATCH = 512;
 /** Seconds between two rounds of stamping. Each makes the whole texture's smaller copies anew, and tracks are under the tank when they are made anyway. */
@@ -48,6 +49,11 @@ export class GroundMarks {
   blood(x, z, r) { this.stamp(x, z, r, r, x * 9 + z * 5, 1, 0, 4); }
   smear(x, z, w, len, heading, k) { this.stamp(x, z, w, len, heading, k, 0, 5); }
   apron(x, z, half) { this.stamp(x, z, half, half, 0, 0, 0.85, 2); }
+  /** Worn earth wherever everybody has to drive: on ramps and in front of bridges. */
+  tracks(map) {
+    map.lanes.forEach((v, i) => { const x = i % map.size, z = (i / map.size) | 0; if (!v || map.cell(x, z) !== GROUND || x % 2 || z % 2) return; this.apron(x + 0.5, z + 0.5, 1.5); if (this.n >= BATCH) this.flush(); });
+    this.flush();
+  }
   update(dt) { if ((this.timer -= dt) > 0 && this.n < BATCH / 2) return; this.timer = ROUND; this.flush(); }
   flush() {
     if (!this.n) return;

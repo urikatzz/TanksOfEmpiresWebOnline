@@ -1,15 +1,17 @@
 import { Bridge, Bridges, DECK_HALF, LANE_HALF } from './Bridges.js';
 import { NODES } from './config.js';
 import { Noise, Rng, clamp, lerp, smooth } from './math.js';
+import { Mountain, STEEPEST } from './Mountain.js';
 import { NavGrid } from './NavGrid.js';
 import { cos, hypot, sin } from './dmath.js';
 
+/** `forest` is how high the noise has to be for trees, `woods` the share of a mountain's ledges that they cover. */
 export const MAPS = {
   valley: { name: 'Green Valley', blurb: 'A river splits the land. Fords, but no bridges', barrier: 'river', biome: 'meadow', forest: 0.57 },
   mesa: { name: 'Red Mesa', blurb: 'Desert cut in two by a ridge with a few passes', barrier: 'ridge', biome: 'desert', forest: 0.63 },
   frost: { name: 'Frostline', blurb: 'Snowfields around a half-frozen lake. Room to flank', barrier: 'lake', biome: 'snow', forest: 0.56 },
   isles: { name: 'Coral Isles', blurb: 'Desert islands in deep water. Every way across is a bridge', barrier: 'sea', biome: 'desert', forest: 0.54 },
-  peak: { name: 'Thunder Peak', blurb: 'A snow-capped mountain in the middle, with bases all around its foot', barrier: 'mountain', biome: 'meadow', forest: 0.57, snowline: 6.5 },
+  peak: { name: 'Thunder Peak', blurb: 'A huge mountain with the riches on its ledges. Ramps lead up', barrier: 'mountain', biome: 'meadow', woods: 0.2, snowline: 11.8 },
 };
 
 export const WATER_LEVEL = -0.28;
@@ -27,20 +29,23 @@ const LAYOUTS = {
  * What a map lays out differently. `islands` are [along, back, radius] on top of one under every base, and
  * `links` the pairs that bridges join: b0 and b1 are the first team's bases, a number is an island and a
  * minus sign means its mirror image. Only half of each is listed, the other half follows by turning the map.
+ * A mountain has its `foot` and the directions of its ramps (see Mountain.js), and `stock`: how big the ore
+ * deposits on each ledge are, and how many oil seeps there are, for every base.
  */
+const D = Math.SQRT1_2;
 const SPECIAL = {
   sea: {
     1: { home: 21, islands: [[0, 0, 14], [30, 24, 10.5], [-30, 24, 10.5], [52, 0, 10]], links: [['b0', 1], ['b0', 2], ['b0', 3], [2, 1], [3, 1], [2, 4], [3, -4]] },
     2: { home: 20, islands: [[0, 0, 13], [0, 31, 9.5], [33, 0, 12.5], [62, 24, 10], [-62, 24, 10], [77, 0, 9]], links: [['b0', 2], ['b1', 2], ['b0', -3], ['b1', 3], ['b1', 4], ['b0', 5], [2, 1], [1, 3], [4, 3], [5, -3], [4, 6], [5, -6]] },
   },
   mountain: {
-    1: { foot: 24 },
-    2: { foot: 29, bases: [{ along: -42, back: 42 }, { along: 42, back: 42 }] }, // a quarter turn apart: everyone has a friend on one side and an enemy on the other
+    1: { size: 132, bases: [{ along: 0, back: 47 * Math.SQRT2 }], foot: 45, lower: [[0, 1], [1, 0]], upper: [[D, D], [D, -D]], stock: [{ ore: [11, 11, 11], vents: 2 }, { ore: [13, 13], vents: 2 }] },
+    2: { size: 176, bases: [{ along: -50, back: 50 }, { along: 50, back: 50 }], foot: 51, lower: [[D, D], [D, -D]], upper: [[0, 1], [1, 0]], stock: [{ ore: [11, 11], vents: 2 }, { ore: [13], vents: 1 }] }, // a quarter turn apart: everyone has a friend on one side and an enemy on the other
   },
 };
 const layoutOf = (def, teamSize) => ({ ...LAYOUTS[teamSize], ...SPECIAL[def.barrier]?.[teamSize] });
-/** Height of the mountain; water that a bridge has to cross at least; and how far its ends reach inland. */
-const SUMMIT = 14, SHORTEST = 2, LANDING = 1.5;
+/** Water that a bridge has to cross at least; and how far its ends reach inland. */
+const SHORTEST = 2, LANDING = 1.5;
 /** Tiles around a bridge that stay free of trees, deposits and buildings. */
 const BRIDGEHEAD = 2;
 const MIN_TREES = 45; // within easy reach of every base
@@ -48,8 +53,9 @@ export const GROUND = 0, WATER = 1, ROCK = 2, SHALLOW = 3, BRIDGE = 4;
 
 /** Immutable terrain plus the starting layout of resources and bases. */
 export class GameMap {
-  constructor({ size, heights, cells, bases, resources, bridges, def, id, seed }) {
-    Object.assign(this, { size, heights, cells, bases, resources, bridges, def, id, seed });
+  constructor({ size, heights, cells, bases, resources, bridges, lanes, def, id, seed }) {
+    Object.assign(this, { size, heights, cells, bases, resources, bridges, lanes, def, id, seed });
+    this.top = heights.reduce((a, b) => Math.max(a, b), 0);
   }
   vertex(x, z) { const s = this.size; return this.heights[clamp(z, 0, s) * (s + 1) + clamp(x, 0, s)]; }
   /** Height of whatever a tank stands on at a point: the deck of a bridge, or the ground. */
@@ -62,10 +68,9 @@ export class GameMap {
     return lerp(lerp(this.vertex(xi, zi), this.vertex(xi + 1, zi), fx), lerp(this.vertex(xi, zi + 1), this.vertex(xi + 1, zi + 1), fx), fz);
   }
   cell(cx, cz) { return cx < 0 || cz < 0 || cx >= this.size || cz >= this.size ? ROCK : this.cells[cz * this.size + cx]; }
-  /** Would something built here stand in the way of a bridge? */
-  blocksBridge(cx, cz, size) {
-    if (!this.bridges.list.length) return false;
-    for (let z = cz - BRIDGEHEAD; z < cz + size + BRIDGEHEAD; z++) for (let x = cx - BRIDGEHEAD; x < cx + size + BRIDGEHEAD; x++) if (this.cell(x, z) === BRIDGE) return true;
+  /** Would something built here stand in the way of a bridge or a ramp? `lanes` marks the tiles they need. */
+  blocksWay(cx, cz, size) {
+    for (let z = Math.max(0, cz); z < Math.min(this.size, cz + size); z++) for (let x = Math.max(0, cx); x < Math.min(this.size, cx + size); x++) if (this.lanes[z * this.size + x]) return true;
     return false;
   }
 }
@@ -93,27 +98,39 @@ function tryGenerate(seed, mapId, plan) {
 
   const heights = new Float32Array((S + 1) * (S + 1));
   for (let z = 0; z <= S; z++) for (let x = 0; x <= S; x++) heights[z * (S + 1) + x] = surface(x, z).h;
-  const cells = new Uint8Array(S * S);
+  const cells = new Uint8Array(S * S), lanes = new Uint8Array(S * S), ledges = new Uint8Array(S * S);
   for (let z = 0; z < S; z++) {
     for (let x = 0; x < S; x++) {
       const p = surface(x + 0.5, z + 0.5);
       cells[z * S + x] = p.rock > 0.35 ? ROCK : p.h < DEEP ? WATER : p.h < WATER_LEVEL ? SHALLOW : GROUND;
+      if (p.ramp) lanes[z * S + x] = 1; if (p.ledge) ledges[z * S + x] = p.ledge;
     }
   }
 
+  if (surface.mountain) raiseCliffs(S, heights, cells, surface);
   const bridges = spanBridges(S, plan, near, islands, surface, cells);
   if (!bridges) return null;
 
   const blocked = new Uint8Array(S * S);
   for (let i = 0; i < blocked.length; i++) blocked[i] = cells[i] === WATER || cells[i] === ROCK ? 1 : 0;
-  const layout = new Layout(S, cells, blocked, rng, bases), heads = bridges.list.flatMap((b) => [b.a, b.b]);
-  layout.keepClear();
+  const layout = new Layout(S, cells, blocked, rng, bases), heads = [...bridges.list.flatMap((b) => [b.a, b.b]), ...(surface.mountain?.landings ?? []).map(([along, back]) => place({ along, back: -back }))];
+  layout.keepClear(lanes);
   if (![...bases.slice(1), ...heads].every((b) => layout.connected(bases[0], b))) return null;
-  if (!placeResources(layout, noise, def, S, near, surface, islands)) return null;
+  if (!(surface.mountain ? stockMountain(layout, near, ledges, plan.stock, heads) : placeResources(layout, noise, def, S, near, surface, islands))) return null;
   layout.clearRoads(bases, heads);
   for (const b of near) layout.replant(b);
+  if (surface.mountain) plantLedges(layout, noise, def, ledges);
 
-  return new GameMap({ size: S, heights, cells, bases, resources: layout.resources, bridges, def, id: mapId, seed });
+  return new GameMap({ size: S, heights, cells, bases, resources: layout.resources, bridges, lanes, def, id: mapId, seed });
+}
+
+/** Whatever is too steep to drive on around the mountain becomes rock, the same tiles on both sides. */
+function raiseCliffs(S, heights, cells, surface) {
+  const at = (x, z) => heights[z * (S + 1) + x];
+  for (let i = 0; i < (S * S) / 2; i++) {
+    const x = i % S, z = (i / S) | 0, corners = [at(x, z), at(x + 1, z), at(x, z + 1), at(x + 1, z + 1)];
+    if (Math.max(...corners) - Math.min(...corners) > STEEPEST && surface(x + 0.5, z + 0.5).q < 1.25) cells[i] = cells[S * S - 1 - i] = ROCK;
+  }
 }
 
 /** Bridges for every link of the plan, drawn into `cells`. Null if two banks are too close together for one. */
@@ -151,11 +168,13 @@ function makeSurface(def, noise, plan, mirrored, bases, islands) {
   const sym = (x, z, scale, oct, o = 0) => (noise.fbm(x / scale + o, z / scale + o, oct) + noise.fbm((S - x) / scale + o, (S - z) / scale + o, oct)) / 2;
   const crossing = (s) => Math.max(...plan.crossings.map((c) => smooth(5, 2.6, Math.abs(s - c))));
   const shores = [...bases.map((b) => ({ ...b, r: plan.home })), ...islands, ...islands.map((i) => ({ x: S - i.x, z: S - i.z, r: i.r }))];
-  return (px, pz) => {
+  const mountain = def.barrier === 'mountain' ? new Mountain(plan, sym) : null;
+  const surface = (px, pz) => {
     const x = mirrored ? S - px : px, z = pz;
     const s = (x + z - S) / R2, t = (x - z) / R2; // s runs along the front line, t between the bases
     let h = (sym(x, z, 19, 3) - 0.5) * 3.2;
     let rock = 0, road = 1; // `road` is 0 where scattered rocks would block the only way through
+    let more = null;
     const bd = Math.min(...bases.map((b) => hypot(px - b.x, pz - b.z)));
     const wander = 5 * sin(s * 0.085) + 2 * sin(s * 0.21);
 
@@ -171,12 +190,7 @@ function makeSurface(def, noise, plan, mirrored, bases, islands) {
       const inland = Math.max(...shores.map((i) => i.r - hypot(px - i.x, pz - i.z))) + (sym(x, z, 7, 3) - 0.5) * 9;
       h = lerp(-1.7, 0.4 + h * 0.3, smooth(-1.6, 1.4, inland));
     } else if (def.barrier === 'mountain') {
-      const r = hypot(s, t) / (plan.foot + (sym(x, z, 13, 2) - 0.5) * 22), up = clamp(1 - r, 0, 1);
-      const ridges = Math.max(-1, 1 - Math.abs(sym(x, z, 15, 4, 23) - 0.5) * 11); // sharp where the noise crosses its middle
-      rock = smooth(0, 0.09, up); road = smooth(1.12, 1.35, r);
-      // Gentle at the foot, steep near the top; ridges and gullies are deepest halfway up.
-      h = h * 0.75 + 0.35 + rock * 0.6 + up * (0.35 + 0.65 * up) * SUMMIT + up * (1 - up * 0.85) * 9 * ridges;
-      if (rock > 0) h = Math.max(h, 0.3); // no ponds in the gullies
+      more = mountain.at(x, z, s, t, h * 0.75 + 0.35); ({ h, rock } = more); road = smooth(1.15, 1.35, more.q);
     } else {
       const wob = (sym(x, z, 8, 2) - 0.5) * 14;
       const r = hypot(s * 0.8, t * 1.25) / grow + wob;
@@ -191,8 +205,9 @@ function makeSurface(def, noise, plan, mirrored, bases, islands) {
 
     // Level ground around each headquarters.
     const flat = smooth(17, 11, bd);
-    return { h: lerp(h, 0.3, flat), rock: rock * (1 - flat) };
+    return { ...more, h: lerp(h, 0.3, flat), rock: rock * (1 - flat) };
   };
+  return Object.assign(surface, { mountain });
 }
 
 /** Tracks what is placed where while the map is being laid out. Everything is placed twice. */
@@ -205,8 +220,12 @@ class Layout {
   mark(cx, cz, n, v) {
     for (let z = cz; z < cz + n; z++) for (let x = cx; x < cx + n; x++) if (x >= 0 && z >= 0 && x < this.size && z < this.size) this.used[z * this.size + x] = v;
   }
-  /** Nothing grows on a bridge or in front of one. */
-  keepClear() { this.cells.forEach((c, i) => { if (c === BRIDGE) this.mark((i % this.size) - BRIDGEHEAD, ((i / this.size) | 0) - BRIDGEHEAD, BRIDGEHEAD * 2 + 1, 4); }); }
+  /** Nothing grows on a bridge or in front of one, nor wherever `lanes` is set already. Adds the bridges to it. */
+  keepClear(lanes) {
+    const S = this.size, r = BRIDGEHEAD;
+    this.cells.forEach((c, i) => { if (c === BRIDGE) for (let z = ((i / S) | 0) - r; z <= ((i / S) | 0) + r; z++) for (let x = (i % S) - r; x <= (i % S) + r; x++) if (x >= 0 && z >= 0 && x < S && z < S) lanes[z * S + x] = 1; });
+    lanes.forEach((v, i) => { if (v) this.used[i] = 4; });
+  }
   open(cx, cz, n = 1, margin = 2) {
     for (let z = cz; z < cz + n; z++) {
       for (let x = cx; x < cx + n; x++) {
@@ -327,4 +346,37 @@ function placeResources(layout, noise, def, S, near, surface, islands) {
     }
   }
   return true;
+}
+
+/**
+ * Puts nearly everything on the mountain. Each base starts with one ore deposit, two seeps and a wood, and has
+ * the same amount waiting on the part of each ledge that is nearest to it.
+ */
+function stockMountain(layout, near, ledges, stock, landings) {
+  const S = layout.size, { rng, bases } = layout, need = (base, dist, fn) => { for (let k = 0; k < 6; k++) { const p = layout.spot(base, dist + k * 0.6, 1); if (p && fn(p)) return true; } return false; };
+  for (const b of near) {
+    if (!need(b, 9.5, (p) => layout.cluster('ore', p.x, p.z, 9) > 7) || !need(b, 8.5, (p) => layout.put('vent', p.x, p.z, 2)) || !need(b, 14, (p) => layout.put('vent', p.x, p.z, 2))) return false;
+    for (const d of [10.5, 12.5]) need(b, d, (p) => layout.cluster('tree', p.x, p.z, 24));
+  }
+  const ways = layout.grid(false), home = ways.regionAt(near[0].x, near[0].z), reach = (i) => ways.region[i] === home, whose = (x, z) => bases.reduce((best, b, i) => (hypot(b.x - x, b.z - z) < hypot(bases[best].x - x, bases[best].z - z) ? i : best), 0);
+  for (const [level, { ore, vents }] of stock.entries()) for (const b of near.keys()) {
+    const land = []; ledges.forEach((l, i) => { if (l === level + 1 && reach(i) && whose((i % S) + 0.5, ((i / S) | 0) + 0.5) === b) land.push(i); });
+    const settle = (fn) => { for (let k = 0; k < 200 && land.length; k++) { const i = rng.pick(land), x = i % S, z = (i / S) | 0; if (layout.open(x - 1, z - 1, 3) && fn(x, z)) return true; } return false; };
+    for (const n of ore) if (!settle((x, z) => layout.cluster('ore', x, z, n) > n / 2)) return false;
+    for (let n = 0; n < vents; n++) if (!settle((x, z) => layout.put('vent', x, z, 2))) return false;
+  }
+  // Deposits must not have shut off a ramp or each other. Ore inside a deposit can wait until what surrounds it is gone.
+  const after = layout.grid(false), start = after.regionAt(near[0].x, near[0].z), edge = (r) => after.touches(start, { x0: r.cx, z0: r.cz, x1: r.cx + r.size - 1, z1: r.cz + r.size - 1 });
+  if (!landings.every((p) => after.regionAt(p.x, p.z) === start)) return false;
+  let hidden = layout.resources.filter((r) => r.kind !== 'tree' && !edge(r)); const found = layout.resources.filter((r) => r.kind === 'ore' && edge(r));
+  for (const r of found) hidden = hidden.filter((o) => { const beside = o.kind === 'ore' && Math.abs(o.cx - r.cx) + Math.abs(o.cz - r.cz) === 1; if (beside) found.push(o); return !beside; });
+  return hidden.length === 0;
+}
+
+/** Woods on the ledges, as much on every map, where the noise is highest. Planted last, so they leave the roads open. */
+function plantLedges(layout, noise, def, ledges) {
+  const S = layout.size, home = layout.bases[0], ways = layout.grid(false), start = ways.regionAt(home.x, home.z), land = [];
+  for (let i = 0; i < (S * S) / 2; i++) if (ledges[i] && ways.region[i] === start) { const x = i % S, z = (i / S) | 0; land.push({ x, z, n: noise.fbm(x / 8 + 90, z / 8 + 90, 2) + noise.fbm((S - 1 - x) / 8 + 90, (S - 1 - z) / 8 + 90, 2) }); }
+  let left = Math.round(land.length * def.woods); land.sort((a, b) => b.n - a.n || a.z - b.z || a.x - b.x);
+  for (const { x, z } of land) { if (left <= 0) break; if (layout.rng.next() < 0.86 && layout.put('tree', x, z)) left--; }
 }

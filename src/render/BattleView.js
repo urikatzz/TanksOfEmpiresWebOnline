@@ -24,6 +24,10 @@ import { buildingModel } from './models/buildings.js';
 
 /** Effects starting further than this outside the picture are skipped: most drift less than this while they last. */
 const EFFECT_MARGIN = 5;
+/** How far pickGround looks ahead at a time: less than the width of a cliff. */
+const SIGHT_STEP = 0.6;
+/** Shadows follow the camera up a mountain in steps this high, as they shimmer whenever they move. */
+const SHADOW_STEP = 4;
 
 const DUST = { meadow: [0.42, 0.34, 0.22], desert: [0.72, 0.45, 0.27], snow: [0.86, 0.9, 0.95] };
 
@@ -35,7 +39,7 @@ export class BattleView {
     const name = world.map.def.biome, biome = atHour(BIOMES[name], hour ?? hourOf(world.map.seed)); this.kinds = biome.weather; this.fixed = storm === undefined ? null : { kind: falling ?? this.kinds[0], amount: storm };
     stage.setMood(biome); shared.uFogTint.value.set(biome.fog); shared.uFogOn.value = fog ? 1 : 0; this.fogOn = fog;
     this.army = createArmyMaterial(); this.fog = new FogView(world.vision, viewerId);
-    this.marks = new GroundMarks(stage.renderer, world.map.size); this.terrain = new TerrainView(world.map, biome, this.marks, stage.renderer);
+    this.marks = new GroundMarks(stage.renderer, world.map.size); this.marks.tracks(world.map); this.terrain = new TerrainView(world.map, biome, this.marks, stage.renderer);
     this.bridges = new BridgeView(world.map.bridges.list, this.army); this.nature = new NatureView(world, name, biome); this.fx = new Effects(world.map, this.marks, DUST[name]);
     this.units = new UnitViews(world, this.fx, this.marks, this.army); this.buildings = new BuildingViews(world, this.fx, this.marks, this.army, this.nature); this.markers = new Markers(world.map);
     this.herd = world.herd; this.sheep = new HerdView(world, this.herd, this.fx, this.marks, (x, z) => this.visibleAt(x, z), (u) => this.units.model(u).ruts);
@@ -150,10 +154,11 @@ export class BattleView {
     this.ghost.g.position.set(x, y, z); this.ghost.m.color.set(ok ? 0x8dffab : 0xff6a55); this.markers.square({ x, z, size }, y, ok ? 0x8dffab : 0xff5a45); this.terrain.uGrid.value.set(x, z, 13, 1);
   }
 
-  /** Ground point under a screen position, refined against the height field. */
+  /** Ground point under a screen position: follows the line of sight down until it meets land, a bridge or water. */
   pickGround(nx, ny) {
-    this.ray.setFromCamera({ x: nx, y: ny }, this.stage.camera); const { origin: o, direction: d } = this.ray.ray; let t = (0.3 - o.y) / d.y;
-    for (let i = 0; i < 6; i++) { const y = Math.max(-0.28, this.world.map.heightAt(o.x + d.x * t, o.z + d.z * t)); t += ((y - (o.y + d.y * t)) / d.y) * 0.9; }
+    const { map } = this.world; this.ray.setFromCamera({ x: nx, y: ny }, this.stage.camera); const { origin: o, direction: d } = this.ray.ray, under = (t) => o.y + d.y * t <= Math.max(-0.28, map.heightAt(o.x + d.x * t, o.z + d.z * t));
+    const last = (-0.28 - o.y) / d.y; let t = Math.max(0, (map.top + 0.5 - o.y) / d.y), before = t; while (t < last && !under(t)) { before = t; t += SIGHT_STEP; }
+    t = Math.min(t, last); for (let i = 0; i < 8; i++) { const mid = (before + t) / 2; if (under(mid)) t = mid; else before = mid; }
     return { x: o.x + d.x * t, z: o.z + d.z * t };
   }
   project(x, y, z, out) { const v = (this._v ??= new THREE.Vector3()).set(x, y, z).project(this.stage.camera); out.x = (v.x * 0.5 + 0.5) * this.stage.w; out.y = (-v.y * 0.5 + 0.5) * this.stage.h; out.on = v.z < 1 && Math.abs(v.x) < 1.15 && Math.abs(v.y) < 1.2; return out; }
@@ -164,7 +169,7 @@ export class BattleView {
     this.units.detail = this.buildings.detail = this.rig.d < this.stage.detailRange; this.units.update(alpha, dt, simDt, sees, inView); this.buildings.update(alpha, dt, simDt, sees); if (simDt > 0) { this.work(simDt); this.fires(simDt); }
     this.fx.density = this.stage.effects; this.weather.update(this.fixed ?? weatherAt(this.world.map.seed, this.world.time, this.kinds), this.rig, simDt);
     this.projectiles(alpha); this.rockets.update(alpha, simDt); this.cables(); this.nature.update(simDt); this.sheep.update(alpha, simDt, inView); this.wildlife.update(simDt, inView); this.calls.update(alpha, simDt, this.rig.d); this.fx.update(simDt || 0.0001); this.marks.update(dt); this.markers.update(dt); this.warmup.update(simDt);
-    const a = this.stage.camera.aspect, up = this.rig.d * 0.12; this.stage.aimSun(this.rig.x - up, this.rig.z - up, this.rig.d * (0.42 + 0.3 * Math.max(1, a * 0.75)));
+    const a = this.stage.camera.aspect, up = this.rig.d * 0.12; this.stage.aimSun(this.rig.x - up, this.rig.z - up, this.rig.d * (0.42 + 0.3 * Math.max(1, a * 0.75)), Math.round(this.rig.y / SHADOW_STEP) * SHADOW_STEP);
     this.stage.render(this.hurt);
   }
   dispose() { this.stage.scene.remove(this.root); for (const v of [this.terrain, this.bridges, this.nature, this.sheep, this.wildlife, this.calls, this.rockets, this.units, this.buildings, this.weather, this.fx, this.markers, this.marks, this.fog]) v.dispose(); this.army.dispose(); }

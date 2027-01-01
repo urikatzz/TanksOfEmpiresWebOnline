@@ -104,11 +104,11 @@ export class Stage {
   resize(w, h) { this.w = w; this.h = h; this.renderer.setSize(w, h, false); const ratio = this.renderer.getPixelRatio() * this.scale, soft = Math.min(1, ratio); this.composer._pixelRatio = ratio; this.composer.setSize(w, h); /* its setPixelRatio would make every buffer twice */ this.scenePass?.setSoftSize(Math.round(w * soft), Math.round(h * soft)); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
 
   /** Keeps the shadow frustum tight around what the camera can see, snapped to whole texels. */
-  aimSun(x, z, reach) {
+  aimSun(x, z, reach, y = 0) {
     const s = this.sun.shadow, c = s.camera, r = clamp(reach, 14, 60);
     if (Math.abs((this.reach ?? 0) - r) > 1.5) { this.reach = r; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 150; c.updateProjectionMatrix(); }
     const step = (this.reach * 2) / s.mapSize.x * 8; x = Math.round(x / step) * step; z = Math.round(z / step) * step;
-    this.sun.target.position.set(x, 0, z); this.sun.position.set(x, 0, z).addScaledVector(this.dir, 75); this.sun.target.updateMatrixWorld();
+    this.sun.target.position.set(x, y, z); this.sun.position.set(x, y, z).addScaledVector(this.dir, 75); this.sun.target.updateMatrixWorld();
   }
   render(hurt = 0) { this.grade.uniforms.uHurt.value = hurt; this.composer.render(); }
 }

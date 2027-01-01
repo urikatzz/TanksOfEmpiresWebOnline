@@ -18,7 +18,7 @@ const driveOver = (more) => { const world = battle('valley'), herd = herdOf(worl
 
 test('every map has flocks near each base, all on dry open ground', () => {
   for (const id of Object.keys(MAPS)) for (const seed of [3, 11, 99]) {
-    const world = battle(id, seed), herd = herdOf(world); assert.ok(herd.sheep.length > 150 && herd.sheep.length < 330, `${id}: ${herd.sheep.length}`);
+    const world = battle(id, seed), herd = herdOf(world), land = (world.map.size / 112) ** 2; assert.ok(herd.sheep.length > 150 * land && herd.sheep.length < 330 * land, `${id}: ${herd.sheep.length}`);
     for (const s of herd.sheep) { assert.ok(world.nav.freeAt(s.x, s.z)); assert.ok(world.map.heightAt(s.x, s.z) > WATER_LEVEL); }
     for (const b of world.map.bases) assert.ok(herd.flocks.some((f) => Math.hypot(f.x - b.x, f.z - b.z) < 17), `${id}/${seed}: no sheep near a base`);
   }
