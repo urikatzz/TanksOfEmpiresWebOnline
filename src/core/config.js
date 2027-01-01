@@ -334,6 +334,9 @@ export const CITY = {
   monument: { name: 'Monument', role: 'A fountain, and a tank on a pedestal', size: 4, hp: 1600 },
 };
 
+/** A parked car in a city. It is on no side either, but in nobody's way: whatever drives into it flattens it. */
+export const CAR = { name: 'Car', role: 'Parked, and not insured against tanks', armor: 'light', radius: 0.38, hp: 30 };
+
 /** `regrow`: gains `rate` a second whenever it is not full. Once mined out it has to reach `ripe` before anybody can work it again. */
 export const NODES = {
   tree: { resource: 'timber', amount: 70, workers: 2, name: 'Timber' },

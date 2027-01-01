@@ -29,6 +29,7 @@ const BASICS = [
   ['Oil', 'Comes from Derricks built on black seeps. It never runs out.'],
   ['Sheep', `Each one is worth 1 oil. Run it over, or select tanks and ${TOUCH ? 'tap' : 'right-click'} it to shoot.`],
   ['Houses', `On Steel City, select tanks and ${TOUCH ? 'tap' : 'right-click'} a house to knock it down. It clears the way and leaves room to build. Petrol stations blow up and hurt everyone nearby.`],
+  ['Cars', `Parked cars do not last long. Drive over them, or select tanks and ${TOUCH ? 'tap' : 'right-click'} one to shoot it.`],
   ['Sheep hunt', 'A battle with a clock: 5, 10 or 15 minutes, picked before you start. The side that kills the most sheep wins, and with a tie the next sheep decides. Tanks sent after a sheep go on to the next one nearby and shoot back at tanks in range. White dots on the small map are sheep you can see. You can still fight, and whoever loses the last HQ loses at once.'],
   ['Tank limit', 'Supply Depots raise it, up to 200 each. Big tanks count for more than one. To free up room, select some of your own and use Destroy.'],
   ['Ages', 'Advance at the HQ. New tanks and buildings unlock, and all tanks get tougher.'],

@@ -1,5 +1,5 @@
 import { HARVEST, REPAIR } from '../config.js';
-import { edgeDistance, roams } from '../Entities.js';
+import { edgeDistance, roams, round } from '../Entities.js';
 import { atan2, hypot } from '../dmath.js';
 import { tacticFor } from './tactics.js';
 
@@ -16,7 +16,7 @@ class Order {
 }
 
 const pointGoal = (x, z) => ({ x0: Math.floor(x), z0: Math.floor(z), x1: Math.floor(x), z1: Math.floor(z), px: x, pz: z });
-const entityGoal = (e) => (roams(e) ? pointGoal(e.x, e.z) : e.rect());
+const entityGoal = (e) => (round(e) ? pointGoal(e.x, e.z) : e.rect());
 
 /** A stop is a place, the size of what stands there (0 for bare ground), and the goal a unit would be sent to. */
 const stopAt = (x, z) => ({ x, z, radius: 0, goal: pointGoal(x, z) });

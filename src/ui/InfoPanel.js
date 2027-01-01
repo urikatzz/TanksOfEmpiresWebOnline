@@ -23,7 +23,7 @@ export class InfoPanel {
     };
   }
   update() {
-    const sel = this.game.selection.items, html = !sel.length ? '' : sel.length > 1 ? this.group(sel) : sel[0].kind === 'node' ? this.node(sel[0]) : sel[0].kind === 'house' ? this.house(sel[0]) : this.one(sel[0]);
+    const sel = this.game.selection.items, html = !sel.length ? '' : sel.length > 1 ? this.group(sel) : sel[0].kind === 'node' ? this.node(sel[0]) : sel[0].kind === 'house' || sel[0].kind === 'car' ? this.bystander(sel[0]) : this.one(sel[0]);
     if (html === this.html) return; this.html = html; this.el.hidden = !html; patch(this.el, html);
   }
 
@@ -40,9 +40,10 @@ export class InfoPanel {
     return `<h2>${d.name}</h2><p>${race.inOwnWords(text)}</p>${e.type === 'vent' ? '' : `<div class="facts"><span>Remaining<b>${Math.ceil(e.amount)}${d.regrow ? ` / ${e.full}` : ''}</b></span></div>`}`;
   }
   /** Something that stands in a city and belongs to nobody. */
-  house(e) {
-    return `<div class="one"><div class="pic"><div class="face"><img alt="" src="${this.game.portraits.house(e.type, e.look)}"></div>${health(e)}<div class="hpn">${Math.ceil(e.hp)}<i> / ${e.maxHp}</i></div></div>
-      <div class="words"><h2>${e.def.name}</h2><p class="role">${e.def.role}.</p><p>Select tanks${TOUCH ? ', then tap it' : ' and right-click it'} to knock it down.</p></div></div>`;
+  bystander(e) {
+    const { portraits } = this.game, car = e.kind === 'car', pic = car ? portraits.car(e.look) : portraits.house(e.type, e.look);
+    return `<div class="one"><div class="pic"><div class="face"><img alt="" src="${pic}"></div>${health(e)}<div class="hpn">${Math.ceil(e.hp)}<i> / ${e.maxHp}</i></div></div>
+      <div class="words"><h2>${e.def.name}</h2><p class="role">${e.def.role}.</p><p>Select tanks${TOUCH ? ', then tap it' : ' and right-click it'} to ${car ? 'shoot it, or just drive over it' : 'knock it down'}.</p></div></div>`;
   }
   one(e) {
     const { game } = this, own = e.owner === game.me, side = own ? '' : `${e.team === game.team ? 'Ally' : 'Enemy'}${game.world.players.length > 2 ? `, ${escapeHtml(e.player.name)}` : ''}. `;

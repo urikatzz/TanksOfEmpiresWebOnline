@@ -61,12 +61,13 @@ export class Sound {
   /** Subscribes to a battle. `sees` filters out what the player should not hear. */
   attach(events, me, view) {
     events.on('fire', ({ shooter: s, kind }) => { if (view.sees(s)) this.at(FIRED[kind] ?? (['scout', 'hornet', 'dirtbike', 'sidecar', 'flaktank', 'flakbike'].includes(s.type) ? 'scout' : ['heavy', 'titan', 'artillery', 'hunter', 'skybreaker', 'warrig'].includes(s.type) ? 'heavy' : 'cannon'), s.x, s.z); });
-    events.on('fire', ({ shooter: s, target: t }) => { if (t.kind === 'sheep') return; if (s.owner === me) this.music?.engage(); else this.music?.stoke(); }); // hunting is not war
+    events.on('fire', ({ shooter: s, target: t }) => { if (t.kind === 'sheep' || t.kind === 'car') return; if (s.owner === me) this.music?.engage(); else this.music?.stoke(); }); // hunting is not war
     events.on('impact', ({ x, z, kind }) => { if (view.visibleAt(x, z)) this.at(LANDED[kind] ?? 'hit', x, z); });
     events.on('called', ({ flight: f }) => { if (f.def.weapon && view.visibleAt(f.x, f.z)) this.at('siren', f.x, f.z); });
     view.calls.events.on('approach', ({ x, z }) => this.at('planes', x, z)); view.calls.events.on('crash', ({ x, z }) => this.at('bomb', x, z)); view.calls.events.on('release', ({ x, z, flight: f }) => this.at(f.def.unit ? 'canopy' : 'whistle', x, z));
     events.on('nitro', ({ unit: u }) => { if (view.sees(u)) this.at('nitro', u.x, u.z); });
     events.on('destroyed', ({ entity: e }) => { if (view.visibleAt(e.x, e.z)) this.at('boom', e.x, e.z); });
+    events.on('flattened', ({ car: c }) => { if (view.visibleAt(c.x, c.z)) this.at('clank', c.x, c.z); });
     events.on('burst', ({ x, z }) => { if (view.visibleAt(x, z)) this.at('bomb', x, z); });
     events.on('deposit', ({ unit: u, resource }) => { if (u.owner === me) this.at(resource === 'timber' ? 'chop' : 'clank', u.x, u.z); });
   }

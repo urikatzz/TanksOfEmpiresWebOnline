@@ -1,5 +1,6 @@
 import { Bridge, Bridges, DECK_HALF, LANE_HALF } from './Bridges.js';
 import { City } from './City.js';
+import { parkCars } from './ParkedCars.js';
 import { NODES } from './config.js';
 import { Noise, Rng, clamp, lerp, smooth } from './math.js';
 import { Mountain, STEEPEST } from './Mountain.js';
@@ -63,8 +64,8 @@ export const GROUND = 0, WATER = 1, ROCK = 2, SHALLOW = 3, BRIDGE = 4;
 /** Immutable terrain plus the starting layout of resources and bases. */
 export class GameMap {
   constructor({ size, heights, cells, bases, resources, bridges, lanes, city, def, id, seed }) {
-    /** `city` is the plan of the streets, or null, and `structures` what stands along them. */
-    Object.assign(this, { size, heights, cells, bases, resources, bridges, lanes, city, structures: city?.structures ?? [], def, id, seed });
+    /** `city` is the plan of the streets, or null, `structures` what stands along them, and `cars` what is parked there. */
+    Object.assign(this, { size, heights, cells, bases, resources, bridges, lanes, city, structures: city?.structures ?? [], cars: city ? parkCars(city, seed) : [], def, id, seed });
     this.top = heights.reduce((a, b) => Math.max(a, b), 0);
   }
   vertex(x, z) { const s = this.size; return this.heights[clamp(z, 0, s) * (s + 1) + clamp(x, 0, s)]; }

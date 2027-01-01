@@ -30,7 +30,7 @@ export class FireSystem {
     for (const p of this.patches) {
       const catches = (t) => { if (t.alive && t.team !== p.by.team && !burning.has(t) && p.by.def.trail.bonus[armorClass(t)] > 0 && edgeDistance(p.x, p.z, t) < p.r) burning.set(t, p.by); };
       w.movement.hash.query(p.x, p.z, p.r + 1.2, catches);
-      for (const b of w.buildings) catches(b); for (const h of w.houses) catches(h);
+      for (const b of w.buildings) catches(b); for (const h of w.houses) catches(h); w.traffic.near(p.x, p.z, p.r + 1, catches);
     }
     for (const [t, by] of burning) { const { dps, bonus } = by.def.trail, { damage, burnHeat } = by.player.mods; w.damage(t, dps * PULSE * damage * (1 + burnHeat) * bonus[armorClass(t)], by); }
   }

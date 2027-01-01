@@ -60,7 +60,7 @@ export class BattleView {
   visibleAt(x, z) { return !this.fogOn || this.world.vision.isVisible(this.viewer, x, z); }
   /** How much a blast at a point should rattle the camera. */
   rattle(x, z, k) { if (this.visibleAt(x, z)) this.rig.shake = Math.min(1, this.rig.shake + k * clamp(1 - Math.hypot(x - this.rig.x, z - this.rig.z) / 26, 0, 1)); }
-  centre(e) { if (e.kind === 'plane') return this.calls.centre(e); if (e.kind === 'unit') { const s = this.units.view(e); return [s.x, s.y + 0.45 * e.radius + 0.2, s.z]; } if (e.kind === 'sheep') return [e.x, this.world.map.heightAt(e.x, e.z) + 0.2, e.z]; if (e.kind === 'house') return [e.x, this.city.ground(e) + this.city.height(e) * 0.45 + 0.2, e.z]; return [e.x, (this.buildings.views.get(e.id)?.y ?? 0) + 1, e.z]; }
+  centre(e) { if (e.kind === 'plane') return this.calls.centre(e); if (e.kind === 'unit') { const s = this.units.view(e); return [s.x, s.y + 0.45 * e.radius + 0.2, s.z]; } if (e.kind === 'sheep' || e.kind === 'car') return [e.x, this.world.map.heightAt(e.x, e.z) + 0.2, e.z]; if (e.kind === 'house') return [e.x, this.city.ground(e) + this.city.height(e) * 0.45 + 0.2, e.z]; return [e.x, (this.buildings.views.get(e.id)?.y ?? 0) + 1, e.z]; }
   muzzle(e, side = 0) { return e.kind === 'unit' ? this.units.muzzle(e, side) : this.buildings.muzzle(e, side); }
 
   listen(ev) {
@@ -93,6 +93,7 @@ export class BattleView {
       if (e.kind === 'plane') { this.calls.crash(e); return; }
       if (e.kind === 'building') { this.buildings.collapse(e); if (this.visibleAt(e.x, e.z) || e.owner === this.viewer) { fx.explosion(e.x, e.z, e.size * 0.62, 1); this.rattle(e.x, e.z, 0.7); } return; }
       if (e.kind === 'house') { this.city.collapse(e); if (this.visibleAt(e.x, e.z)) { fx.explosion(e.x, e.z, e.size * 0.5, 1); this.rattle(e.x, e.z, 0.2 + e.size * 0.08); } return; }
+      if (e.kind === 'car') { if (this.visibleAt(e.x, e.z)) { fx.explosion(e.x, e.z, 0.7); this.rattle(e.x, e.z, 0.12); } return; } // StreetView keeps the wreck
       this.units.wreck(e);
       if (this.visibleAt(e.x, e.z)) { if (e.def.fly) fx.airburst(...this.centre(e), 0.4 + e.radius * 0.8); else fx.explosion(e.x, e.z, 0.5 + e.radius); this.rattle(e.x, e.z, 0.16 + e.radius * 0.25); }
     });

@@ -10,7 +10,7 @@ export class BlastSystem {
   burst(e, attacker) {
     const w = this.world, { radius, damage } = e.def.blast, hits = [], reach = e.radius + radius, near = (t) => { if (t.alive && !t.def.fly && edgeDistance(e.x, e.z, t) < reach) hits.push(t); };
     w.events.emit('burst', { x: e.x, z: e.z, radius: reach }); w.movement.hash.query(e.x, e.z, reach + 1.2, near);
-    for (const b of w.buildings) near(b); for (const h of w.houses) near(h);
+    for (const b of w.buildings) near(b); for (const h of w.houses) near(h); w.traffic.near(e.x, e.z, reach + 1, near);
     for (const t of hits) w.damage(t, damage * (1 - 0.6 * (edgeDistance(e.x, e.z, t) / reach)), attacker);
   }
 }

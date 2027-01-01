@@ -148,6 +148,7 @@ export class WeaponSystem {
     w.movement.hash.query(x, z, r + 1.2, (u) => { if (u.team !== shooter.team && u !== except && u.alive && hurts(u) && edgeDistance(x, z, u) < r) hits.push(u); });
     for (const b of w.buildings) if (b.team !== shooter.team && b !== except && hurts(b) && edgeDistance(x, z, b) < r * 0.6) hits.push(b);
     for (const h of w.houses) if (h !== except && hurts(h) && edgeDistance(x, z, h) < r * 0.6) hits.push(h);
+    w.traffic.near(x, z, r + 1, (c) => { if (c !== except && hurts(c) && edgeDistance(x, z, c) < r) hits.push(c); });
     for (const t of hits) w.damage(t, this.amount(shooter, d, t) * (except ? 0.45 : 1 - 0.5 * (edgeDistance(x, z, t) / r)), shooter);
   }
 

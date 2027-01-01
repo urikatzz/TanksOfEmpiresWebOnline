@@ -1,44 +1,42 @@
 import * as THREE from 'three';
 import { PAVING, STREET } from '../core/City.js';
 import { Rng } from '../core/math.js';
-import { CARS, carModel, furnitureModel } from './models/city.js';
+import { CARS, carKind, carModel, furnitureModel } from './models/city.js';
 import { Bucket } from './UnitViews.js';
 
-/** Steps between parked cars, and how many of the places are taken. */
-const BAY = 1.7, PARKED = 0.42;
-/** Steps between street lamps, and how near a tank has to come to knock something over or to flatten a car. */
-const LAMP_EVERY = 6, BUMP = 0.25, CAR = 0.38;
-/** How long it takes to fall over, and how flat a tank leaves a car. */
-const TOPPLE = 0.5, FLAT = 0.36;
+/** Steps between street lamps, and how near a tank has to come to knock something over or to flatten a burnt-out car. */
+const LAMP_EVERY = 6, BUMP = 0.15, CAR = 0.23;
+/** How long it takes to fall over, how flat a tank leaves a car, how far one sinks when it burns out, and for how long it burns. */
+const TOPPLE = 0.5, FLAT = 0.36, SUNK = 0.84, BURN = 7;
 /** Room for props around a tile when looking for what a tank touches, and how far a blast does damage. */
 const CELL = 4, BLAST = 1.3;
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _r = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _axis = new THREE.Vector3();
 
 /**
- * Parked cars, lamps, traffic lights, benches and hydrants. Like the wild animals they live only in this
- * view and never get in anybody's way, so they cannot break an online battle. Tanks flatten cars and knock
- * over the rest, but only where the player can see it: otherwise the damage would give away a route.
+ * What stands along the streets. Cars are part of the battle, and this draws them and what is left of them. Lamps,
+ * traffic lights, benches and hydrants live only in this view, like the wild animals, and tanks knock them over.
+ * Whatever happens out of the player's sight shows only once they look again: it would give away a route.
  */
 export class StreetView {
   constructor(world, fx, material, { visible, sees }) {
     Object.assign(this, { world, fx, visible, sees }); this.group = new THREE.Group(); this.detail = true; this.props = []; this.cells = new Map();
     this.models = [...Array.from({ length: CARS }, (_, i) => carModel(i)), ...['lamp', 'signal', 'bench', 'hydrant'].map(furnitureModel)]; this.buckets = this.models.map((g) => new Bucket(g, material, this.group));
-    this.furnish(world.map.city, new Rng(world.map.seed + 77));
+    this.parked = new Map(world.traffic.cars.map((c) => [c.id, this.put(carKind(c.look), c.x, c.z, c.heading, c)])); this.furnish(world.map.city, new Rng(world.map.seed + 78));
+    world.events.on('flattened', ({ car, unit }) => this.lose(car, { heading: unit.heading, flat: true }));
     world.events.on('impact', ({ x, z, splash }) => { if (splash > 0.6) this.blast(x, z, splash * BLAST); }); world.events.on('burst', ({ x, z, radius }) => this.blast(x, z, radius));
-    world.events.on('destroyed', ({ entity: e }) => { if (e.kind === 'house') this.blast(e.x, e.z, e.size * 0.75); }); world.events.on('placed', ({ building: b }) => this.clear(b));
+    world.events.on('destroyed', ({ entity: e }) => { if (e.kind === 'house') this.blast(e.x, e.z, e.size * 0.75); else if (e.kind === 'car') this.lose(e, { heading: e.heading, flat: false }); }); world.events.on('placed', ({ building: b }) => this.clear(b));
   }
 
-  put(model, x, z, turn) {
-    const p = { model, car: model < CARS, x, z, y: this.world.map.heightAt(x, z), turn, down: -1, heading: 0, burning: 0 }, k = `${(x / CELL) | 0},${(z / CELL) | 0}`; this.props.push(p); if (!this.cells.has(k)) this.cells.set(k, []); this.cells.get(k).push(p);
+  put(model, x, z, turn, car = null) {
+    const p = { model, car, x, z, y: this.world.map.heightAt(x, z), turn, down: -1, heading: 0, burning: 0, burnt: false, hurt: 0, fate: null }, k = `${(x / CELL) | 0},${(z / CELL) | 0}`; this.props.push(p); if (!this.cells.has(k)) this.cells.set(k, []); this.cells.get(k).push(p); return p;
   }
   furnish(city, rng) {
     const S = city.size, [LAMP, SIGNAL, BENCH, HYDRANT] = [CARS, CARS + 1, CARS + 2, CARS + 3], is = (x, z, kind) => x >= 0 && z >= 0 && x < S && z < S && city.paved(x | 0, z | 0) === kind;
     // Along a street that runs along z at `c`: `at` turns (across, along) into a place on the map.
     const line = (c, at, heading) => {
       for (const side of [-1, 1]) {
-        const kerb = c + side * (STREET - 0.38), walk = c + side * (STREET + 0.3), free = (t, kind, across) => is(...at(across, t), kind);
-        for (let t = rng.range(0.8, 2); t < S - 1; t += BAY) { const clear = [-1.6, 0, 1.6].every((d) => free(t + d, PAVING.walk, walk)); if (clear && free(t, PAVING.road, kerb) && rng.next() < PARKED) this.put(rng.int(0, CARS - 1), ...at(kerb + rng.range(-0.04, 0.04), t), heading + (side > 0 ? 0 : Math.PI) + rng.range(-0.05, 0.05)); }
+        const walk = c + side * (STREET + 0.3), free = (t, kind, across) => is(...at(across, t), kind);
         for (let t = 2 + (side > 0 ? LAMP_EVERY / 2 : 0), n = 0; t < S - 1; t += LAMP_EVERY, n++) { if (!free(t, PAVING.walk, walk)) continue; const facing = heading + (side > 0 ? -Math.PI / 2 : Math.PI / 2); this.put(LAMP, ...at(walk, t), facing); if (rng.next() < 0.35 && free(t + 1.5, PAVING.walk, walk)) this.put(rng.next() < 0.6 ? BENCH : HYDRANT, ...at(walk + side * 0.35, t + 1.5), facing + Math.PI); }
       }
     };
@@ -47,20 +45,29 @@ export class StreetView {
   }
 
   near(x, z, r, fn) { const a = ((x - r) / CELL) | 0, b = ((x + r) / CELL) | 0, c = ((z - r) / CELL) | 0, d = ((z + r) / CELL) | 0; for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) for (const p of this.cells.get(`${i},${j}`) ?? []) if (Math.hypot(p.x - x, p.z - z) < r) fn(p); }
-  /** `heading` is the way something falls. */
-  hit(p, heading, burning = 0) {
-    if (p.down >= 0) return; p.down = 0; p.heading = heading; p.burning = burning; const y = p.y + 0.3; this.fx.sparks(p.x, y, p.z, p.car ? 10 : 4); this.fx.dust(p.x, p.z, 0.5, 0.3); if (p.car) this.fx.chunks(p.x, y, p.z, 6, [0.3, 0.32, 0.34], 3);
+  /** A car is no longer part of the battle. What became of it is its `fate` until the player sees it. */
+  lose(car, fate) { const p = this.parked.get(car.id); if (!p) return; this.parked.delete(car.id); if (!this.visible(p.x, p.z)) { p.fate = fate; return; } if (fate.flat) this.hit(p, fate.heading); else this.ignite(p); }
+  /** Something the player finds as it is, with no sparks. */
+  find(p) { if (p.fate.flat) p.down = TOPPLE; else p.burnt = true; p.fate = null; }
+  ignite(p) { p.burnt = true; p.burning = BURN; this.fx.chunks(p.x, p.y + 0.3, p.z, 8, [0.3, 0.32, 0.34], 4); this.fx.sparks(p.x, p.y + 0.3, p.z, 10); }
+  /** Falls over or is flattened. `heading` is the way it falls. */
+  hit(p, heading) {
+    if (p.down >= 0) return; p.down = 0; p.heading = heading; const y = p.y + 0.3; this.fx.sparks(p.x, y, p.z, p.car ? 10 : 4); this.fx.dust(p.x, p.z, 0.5, 0.3); if (p.car) this.fx.chunks(p.x, y, p.z, 6, [0.3, 0.32, 0.34], 3);
   }
-  blast(x, z, r) { if (this.visible(x, z)) this.near(x, z, r, (p) => this.hit(p, Math.atan2(p.x - x, p.z - z), p.car ? 7 : 0)); }
+  /** Cars are not in here: the battle decides which of them a blast destroys. */
+  blast(x, z, r) { if (this.visible(x, z)) this.near(x, z, r, (p) => { if (!p.car) this.hit(p, Math.atan2(p.x - x, p.z - z)); }); }
   clear(b) { const gone = (p) => p.x > b.cx - 0.3 && p.z > b.cz - 0.3 && p.x < b.cx + b.size + 0.3 && p.z < b.cz + b.size + 0.3; this.props = this.props.filter((p) => !gone(p)); for (const [k, l] of this.cells) this.cells.set(k, l.filter((p) => !gone(p))); }
 
   update(dt, inView) {
-    if (dt > 0) for (const u of this.world.units) if (!u.def.fly && this.sees(u)) this.near(u.x, u.z, u.radius + CAR, (p) => { if (p.down < 0 && Math.hypot(p.x - u.x, p.z - u.z) < u.radius * 0.9 + (p.car ? CAR : BUMP) * 0.6) this.hit(p, u.heading); });
+    if (dt > 0) for (const u of this.world.units) if (!u.def.fly && this.sees(u)) this.near(u.x, u.z, u.radius + CAR, (p) => { if (p.down < 0 && (!p.car || p.burnt) && Math.hypot(p.x - u.x, p.z - u.z) < u.radius * 0.9 + (p.car ? CAR : BUMP)) this.hit(p, u.heading); });
     for (const p of this.props) {
-      if (p.down >= 0) { p.down += dt; if (p.burning > 0) { p.burning -= dt; if (dt > 0 && Math.random() < dt * 6 && this.visible(p.x, p.z)) this.fx.burning(p.x, p.y + 0.2, p.z, 0.6); } }
-      if (!inView(p.x, p.y + 0.6, p.z, 1.6)) continue; const k = p.down < 0 ? 0 : Math.min(1, p.down / TOPPLE), q = k * k; _q.setFromEuler(_e.set(0, p.turn, 0)); _p.set(p.x, p.y, p.z); _s.set(1, 1, 1);
-      if (p.car) _s.set(1 + 0.12 * q, 1 - (1 - FLAT) * q, 1 + 0.05 * q); else if (q) { _axis.set(Math.cos(p.heading), 0, -Math.sin(p.heading)); _q.premultiply(_r.setFromAxisAngle(_axis, q * 1.5)); _p.y += 0.04 * q; }
-      this.buckets[p.model].push(_m.compose(_p, _q, _s), 0, 0, p.car && p.down >= 0 ? (p.burning || p.charred ? 0.85 : 0.3) * q : 0, 0); if (p.burning > 0) p.charred = true;
+      if (p.down >= 0) p.down += dt;
+      if (p.burning > 0) { p.burning -= dt; if (dt > 0 && Math.random() < dt * 6 && this.visible(p.x, p.z)) this.fx.burning(p.x, p.y + 0.2, p.z, 0.6); }
+      if (!inView(p.x, p.y + 0.6, p.z, 1.6)) continue;
+      if (p.car && this.visible(p.x, p.z)) { if (p.fate) this.find(p); p.hurt = 1 - Math.max(0, p.car.hp) / p.car.maxHp; }
+      const k = p.down < 0 ? 0 : Math.min(1, p.down / TOPPLE), q = k * k; _q.setFromEuler(_e.set(0, p.turn, 0)); _p.set(p.x, p.y, p.z); _s.set(1, 1, 1);
+      if (p.car) _s.set(1 + 0.12 * q, (p.burnt ? SUNK : 1) * (1 - q) + FLAT * q, 1 + 0.05 * q); else if (q) { _axis.set(Math.cos(p.heading), 0, -Math.sin(p.heading)); _q.premultiply(_r.setFromAxisAngle(_axis, q * 1.5)); _p.y += 0.04 * q; }
+      this.buckets[p.model].push(_m.compose(_p, _q, _s), 0, 0, p.burnt ? 0.85 : p.car ? Math.max(0.3 * q, 0.5 * p.hurt) : 0, 0);
     }
     for (const b of this.buckets) b.flush(this.detail);
   }

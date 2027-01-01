@@ -205,6 +205,8 @@ export function cityModel(type, look) {
 /** Cars as they stand along the kerb, and what a tank leaves of one. */
 const PAINTS = [0x9c2f28, 0x2d5c86, 0xc9c5ba, 0x33363a, 0xc28a26, 0x5b7a5e];
 export const CARS = PAINTS.length;
+/** Which of them a car with this `look` is. */
+export const carKind = (look) => Math.min(CARS - 1, Math.floor(look * CARS));
 export function carModel(i) {
   const key = `car/${i}`; if (cache.has(key)) return cache.get(key); const k = new GeoKit(), c = PAINTS[i], van = i % 3 === 2, h = van ? 0.34 : 0.2;
   k.box(0.46, 0.17, 1.12, 0, 0.09, 0, c, { b: 0.035 }).box(0.42, h, van ? 0.9 : 0.56, 0, 0.25, van ? -0.08 : -0.06, c, { b: 0.03, tx: 0.84, tz: van ? 0.94 : 0.7 }); const y = van ? 0.38 : 0.28, hh = van ? 0.14 : 0.11, half = van ? 0.45 : 0.28, z = van ? -0.08 : -0.06;

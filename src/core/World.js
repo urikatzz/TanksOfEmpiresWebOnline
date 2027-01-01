@@ -1,6 +1,6 @@
 import { HUNT, POP_LIMIT, START, TICK } from './config.js';
 import { Commands } from './Commands.js';
-import { Building, ResourceNode, Structure, Unit } from './Entities.js';
+import { Building, Car, ResourceNode, Structure, Unit, neutral } from './Entities.js';
 import { Herd } from './Herd.js';
 import { generateMap, hasSheep, ROCK, WATER } from './MapGenerator.js';
 import { EventBus, Rng } from './math.js';
@@ -14,6 +14,7 @@ import { FireSystem } from './systems/FireSystem.js';
 import { HerdSystem } from './systems/HerdSystem.js';
 import { SheepHunt } from './systems/SheepHunt.js';
 import { MovementSystem } from './systems/MovementSystem.js';
+import { TrafficSystem } from './systems/TrafficSystem.js';
 import { VisionSystem } from './systems/VisionSystem.js';
 import { WeaponSystem } from './systems/WeaponSystem.js';
 import { atan2, cos, sin } from './dmath.js';
@@ -39,6 +40,7 @@ export class World {
 
     this.commands = new Commands(this);
     this.movement = new MovementSystem(this);
+    this.traffic = new TrafficSystem(this);
     this.weapons = new WeaponSystem(this);
     this.fires = new FireSystem(this);
     this.calls = new CallSystem(this);
@@ -50,6 +52,7 @@ export class World {
 
     for (const r of this.map.resources) this.addNode(r);
     for (const s of this.map.structures) this.addHouse(s);
+    this.addCars(this.map.cars);
     this.map.bases.forEach((b, i) => this.settle(this.players[i], b));
     this.herd = new Herd(this.map, (x, z) => this.nav.freeAt(x, z), this.map.seed, hunt ? HUNT.restock : undefined); // after the bases, so no sheep stands inside one
     this.herding = new HerdSystem(this);
@@ -82,6 +85,11 @@ export class World {
     this.houses.push(h); this.byId.set(h.id, h); this.nav.fill(h.cx, h.cz, h.size, h.id);
     return h;
   }
+  addCars(list) {
+    const cars = list.map((c) => new Car(this.nextId++, c));
+    for (const c of cars) this.byId.set(c.id, c); this.traffic.add(...cars);
+    return cars;
+  }
   addUnit(type, owner, x, z, heading = 0) {
     const u = new Unit(this.nextId++, type, this.players[owner], x, z, heading);
     this.units.push(u); this.byId.set(u.id, u);
@@ -110,7 +118,7 @@ export class World {
     if (t.kind === 'unit') amount *= t.exposure;
     t.hp -= amount; t.lastHit = this.time;
     this.events.emit('damaged', { target: t, amount, attacker });
-    if (t.hp <= 0) { if (attacker && t.kind !== 'house') this.weapons.credit(attacker, t); this.destroy(t, attacker); return; }
+    if (t.hp <= 0) { if (attacker && !neutral(t)) this.weapons.credit(attacker, t); this.destroy(t, attacker); return; }
     // Idle tanks answer fire even when the shooter outranges them.
     if (t.kind === 'unit' && t.weapon && t.idle && attacker?.alive && attacker.kind === 'unit' && t.weapon.canHit(attacker) && this.vision.canSee(t.owner, attacker)) this.retaliate(t, attacker);
   }
@@ -127,6 +135,7 @@ export class World {
     if (e.kind === 'plane') { this.calls.lost(e); return; }
     if (e.kind === 'unit') { e.order?.end(e, this); this.units = this.units.filter((u) => u !== e); return; }
     if (e.kind === 'node') { this.nav.fill(e.cx, e.cz, e.size, 0); this.nodes = this.nodes.filter((n) => n !== e); this.events.emit('depleted', { node: e }); return; }
+    if (e.kind === 'car') { this.traffic.remove(e); return; }
     this.nav.fill(e.cx, e.cz, e.size, 0);
     if (e.kind === 'house') { this.houses = this.houses.filter((h) => h !== e); return; }
     this.buildings = this.buildings.filter((b) => b !== e);
@@ -140,6 +149,7 @@ export class World {
     this.time += TICK;
     for (const u of this.units) this.runOrders(u, TICK);
     this.movement.update(TICK);
+    this.traffic.update();
     this.herding.update(TICK);
     this.weapons.update(TICK);
     this.fires.update(TICK);

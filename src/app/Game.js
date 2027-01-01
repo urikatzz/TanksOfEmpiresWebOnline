@@ -112,7 +112,7 @@ export class Game {
   mark() {
     const { markers: m, buildings, units, city } = this.view, hue = (e) => (e.owner === this.me ? 0xc8f59a : e.team === this.team ? 0x7fc8ff : 0xff6a4a);
     for (const e of [...this.selection.items, ...(this.input.hovered && !this.selection.has(this.input.hovered) ? [this.input.hovered] : [])]) {
-      if (e.kind === 'unit') { const s = units.view(e); m.ring(s.x, s.z, e.radius * 1.3, hue(e), e.def.fly ? s.y : undefined); } else if (e.kind === 'building') { m.square(e, buildings.views.get(e.id)?.y ?? 0, hue(e)); if (e.weapon && this.selection.has(e)) m.range(e.x, e.z, e.range + e.radius * 0.5, 0xf1e7c9); } else if (e.kind === 'house') m.square(e, city.ground(e), 0xf1e7c9); else m.ring(e.x, e.z, e.size * 0.6, 0xe2ad45);
+      if (e.kind === 'unit') { const s = units.view(e); m.ring(s.x, s.z, e.radius * 1.3, hue(e), e.def.fly ? s.y : undefined); } else if (e.kind === 'building') { m.square(e, buildings.views.get(e.id)?.y ?? 0, hue(e)); if (e.weapon && this.selection.has(e)) m.range(e.x, e.z, e.range + e.radius * 0.5, 0xf1e7c9); } else if (e.kind === 'house') m.square(e, city.ground(e), 0xf1e7c9); else if (e.kind === 'car') m.ring(e.x, e.z, e.radius * 2, 0xf1e7c9); else m.ring(e.x, e.z, e.size * 0.6, 0xe2ad45);
     }
     this.markRoutes();
     // What the selected towers were told to shoot, as long as it is in sight.

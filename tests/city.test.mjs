@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Bot } from '../src/ai/Bot.js';
 import { checksum } from '../src/core/checksum.js';
 import { PAVING } from '../src/core/City.js';
-import { CITY, TICK } from '../src/core/config.js';
+import { CAR, CITY, TICK } from '../src/core/config.js';
 import { generateMap } from '../src/core/MapGenerator.js';
 import { World } from '../src/core/World.js';
 import { encode, execute } from '../src/net/wire.js';
@@ -55,7 +55,33 @@ test('a petrol station takes everyone around with it, once', () => {
   w.destroy(s, null); w.step(); w.step(); w.step(); assert.equal(bursts, w.map.structures.filter((q) => q.type === 'station').length - w.houses.filter((q) => q.type === 'station').length); assert.ok(near.every((u) => !u.alive || u.hp < u.maxHp)); assert.equal(safe.hp, safe.maxHp);
 });
 
+/** A car with open road around it, and a spot on that road `d` away from it, on the side away from the kerb. */
+const parked = (w) => w.traffic.cars.find((c) => c.x > 40 && c.x < 88 && c.z > 40 && c.z < 88), beside = (w, c, d) => { for (let i = 0; i < 16; i++) { const a = (i * Math.PI) / 8, x = c.x + Math.sin(a) * d, z = c.z + Math.cos(a) * d; if (w.nav.freeAt(x, z) && w.nav.clear(x, z, c.x, c.z) && !w.traffic.cars.some((o) => Math.hypot(o.x - x, o.z - z) < 1.6)) return { x, z }; } return null; };
+
+test('cars are parked in pairs on the road, and in nobody\'s way', () => {
+  each((m, name) => {
+    const S = m.size, key = (x, z) => `${x.toFixed(6)}/${z.toFixed(6)}`, all = new Set(m.cars.map((c) => key(c.x, c.z))); assert.ok(m.cars.length > 200, `${name} ${m.cars.length}`); assert.equal(all.size, m.cars.length);
+    for (const c of m.cars) { assert.ok(all.has(key(S - c.x, S - c.z)), `${name} a car has no twin`); assert.equal(m.city.paved(Math.floor(c.x), Math.floor(c.z)), PAVING.road, name); }
+  });
+  assert.equal(generateMap({ seed: 1, mapId: 'valley', teamSize: 1 }).cars.length, 0); const w = battle(); for (const c of w.traffic.cars) assert.ok(w.nav.freeAt(c.x, c.z));
+});
+
+test('whatever drives over a car flattens it, and aircraft do not', () => {
+  const w = battle(), c = parked(w), p = beside(w, c, 2.5), flat = []; w.events.on('flattened', (e) => flat.push(e)); w.addUnit('hornet', 0, c.x, c.z); run(w, 1); assert.ok(c.alive);
+  const u = w.addUnit('scout', 0, p.x, p.z); w.commands.move([u], c.x, c.z); run(w, 4); assert.ok(!c.alive && !w.traffic.cars.includes(c) && w.get(c.id) === null); assert.ok(flat.some((e) => e.car === c && e.unit === u)); assert.equal(u.hp, u.maxHp); assert.equal(u.kills, 0);
+});
+
+test('tanks leave cars alone until told to shoot, and then a shot or two is enough', () => {
+  const w = battle(), c = parked(w), p = beside(w, c, 3.5), u = w.addUnit('battle', 0, p.x, p.z); let shots = 0; w.events.on('fire', ({ shooter }) => { if (shooter === u) shots++; }); run(w, 5); assert.equal(shots, 0); assert.equal(c.hp, CAR.hp);
+  assert.ok(execute(w, w.players[0], encode('attack', [[u], c, false]))?.ok); run(w, 8); assert.ok(!c.alive); assert.ok(shots <= 2, `${shots} shots`); assert.equal(u.kills, 0); assert.equal(w.players[0].stats.killed + w.players[0].stats.razed, 0); assert.ok(u.idle);
+});
+
+test('blasts and burning ground destroy cars', () => {
+  const w = battle(), c = parked(w), t = w.addUnit('artillery', 0, 20, 20); w.weapons.splash(c.x, c.z, 1.7, t.weapon.def, t, null); assert.ok(!c.alive);
+  const d = parked(w), by = w.addUnit('torch', 0, 20, 20); w.fires.patches.push({ x: d.x, z: d.z, r: 1, left: 20, life: 20, by }); run(w, 15); assert.ok(!d.alive);
+});
+
 test('two copies of a battle agree on every house', () => {
   const play = () => { const w = battle(6), bots = [new Bot(w, 0, 'hard'), new Bot(w, 1, 'hard')], h = house(w, 'shop'), tanks = crew(w, h, 3), sums = []; w.commands.attack(tanks, h); for (let i = 0; i < 2400; i++) { w.step(); for (const b of bots) b.update(TICK); if (i % 400 === 0) sums.push(checksum(w)); } return sums; };
-  const [a, b] = [play(), play()]; assert.deepEqual(a, b); const w = battle(), before = checksum(w); w.houses[0].hp -= 1; assert.notEqual(checksum(w), before);
+  const [a, b] = [play(), play()]; assert.deepEqual(a, b); const w = battle(), before = checksum(w); w.houses[0].hp -= 1; assert.notEqual(checksum(w), before); const now = checksum(w); w.traffic.cars[0].hp -= 1; assert.notEqual(checksum(w), now);
 });

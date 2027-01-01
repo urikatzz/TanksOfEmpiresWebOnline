@@ -1,15 +1,17 @@
-import { CITY, NITRO, NODES, RANKS, UNITS } from './config.js';
+import { CAR, CITY, NITRO, NODES, RANKS, UNITS } from './config.js';
 import { hypot } from './dmath.js';
 import { clamp } from './math.js';
 
-/** Units, planes and sheep are round and move about, everything else is square and stays put. */
+/** Units, planes and sheep are round and move about, everything else stays put. */
 export const roams = (e) => e.kind === 'unit' || e.kind === 'plane' || e.kind === 'sheep';
+/** Takes up a circle, rather than a square of tiles. */
+export const round = (e) => roams(e) || e.kind === 'car';
 
-/** Sheep and houses are on no side, so nobody shoots at them unasked. */
+/** Sheep, houses and cars are on no side, so nobody shoots at them unasked. */
 export const neutral = (e) => e.team < 0;
 
 /** Which entry of a weapon's `bonus` table applies to this target. */
-export const armorClass = (e) => (roams(e) ? e.def.armor : 'structure');
+export const armorClass = (e) => (round(e) ? e.def.armor : 'structure');
 
 /** A gun: tracks aim, reload and who it is shooting at. Owned by units and buildings alike. */
 export class Weapon {
@@ -126,9 +128,17 @@ export class Structure {
   rect() { return { x0: this.cx, z0: this.cz, x1: this.cx + this.size - 1, z1: this.cz + this.size - 1 }; }
 }
 
+/** A parked car, on no side. `look` (0 to 1) picks its model and colour. */
+export class Car {
+  constructor(id, { x, z, heading, look }) {
+    this.kind = this.type = 'car'; this.id = id; this.def = CAR; this.owner = this.team = -1; this.heading = heading; this.look = look;
+    this.x = this.px = x; this.z = this.pz = z; this.radius = CAR.radius; this.hp = this.maxHp = CAR.hp; this.lastHit = -99; this.alive = true;
+  }
+}
+
 /** Distance from a point to the nearest edge of an entity. */
 export function edgeDistance(x, z, e) {
-  if (roams(e)) return Math.max(0, hypot(e.x - x, e.z - z) - e.radius);
+  if (round(e)) return Math.max(0, hypot(e.x - x, e.z - z) - e.radius);
   const dx = Math.max(e.cx - x, 0, x - e.cx - e.size), dz = Math.max(e.cz - z, 0, z - e.cz - e.size);
   return hypot(dx, dz);
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createArmyMaterial, shared } from './materials.js';
 import { buildingModel } from './models/buildings.js';
-import { cityModel } from './models/city.js';
+import { carKind, carModel, cityModel } from './models/city.js';
 import { tankModel } from './models/tanks.js';
 
 /** Renders the real 3D models into small transparent pictures for buttons and panels. */
@@ -22,6 +22,10 @@ export class Portraits {
   /** A house of a city, in the look it has on the map. */
   house(type, look) {
     const { key, geo } = cityModel(type, look); if (!this.cache.has(key)) this.cache.set(key, this.frame(new THREE.Group().add(new THREE.Mesh(geo, this.mat)), 'building'));
+    return this.cache.get(key);
+  }
+  car(look) {
+    const key = `car/${carKind(look)}`; if (!this.cache.has(key)) this.cache.set(key, this.frame(new THREE.Group().add(new THREE.Mesh(carModel(carKind(look)), this.mat)), 'building'));
     return this.cache.get(key);
   }
   shoot(kind, type, color, age, race) {

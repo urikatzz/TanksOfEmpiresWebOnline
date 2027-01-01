@@ -25,7 +25,7 @@ export class Input {
   ndc(x, y) { return [(x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1]; }
   ground(x, y) { return this.view.pickGround(...this.ndc(x, y)); }
 
-  /** Entity under the pointer: tanks first, then buildings and houses, sheep, resources. Sheep only count for a `hunt`, when someone selected can shoot them. */
+  /** Entity under the pointer: tanks first, then buildings, houses and cars, sheep, resources. Sheep only count for a `hunt`, when someone selected can shoot them. */
   pick(x, y, { resources = true, hunt = false } = {}) {
     const { view, game } = this, w = game.world, s = {}; let best = null, bd = Infinity; const scale = (innerHeight / view.rig.d) * 0.9;
     for (const u of w.units) { if (!view.sees(u)) continue; const c = view.centre(u); view.project(...c, s); const d = Math.hypot(s.x - x, s.y - y), r = Math.max(16, u.radius * scale * 1.5); if (d < r && d - (u.owner === game.me ? 0 : 4) < bd) { bd = d; best = u; } }
@@ -33,10 +33,17 @@ export class Input {
     view.ray.setFromCamera({ x: this.ndc(x, y)[0], y: this.ndc(x, y)[1] }, view.stage.camera); const ray = view.ray.ray, test = (e, h, y0, pad = 0) => { this.box3.min.set(e.cx + pad, y0, e.cz + pad); this.box3.max.set(e.cx + e.size - pad, y0 + h, e.cz + e.size - pad); return ray.intersectBox(this.box3, this.hit) ? this.hit.distanceToSquared(ray.origin) : Infinity; };
     for (const b of w.buildings) { if (!view.sees(b)) continue; const d = test(b, b.size * 0.62 + 0.4, view.buildings.views.get(b.id)?.y ?? 0, 0.15); if (d < bd) { bd = d; best = b; } }
     for (const h of w.houses) { if (!view.sees(h)) continue; const d = test(h, view.city.solid(h), view.city.ground(h), 0.15); if (d < bd) { bd = d; best = h; } }
+    for (const c of w.traffic.cars) { if (!view.visibleAt(c.x, c.z)) continue; const d = this.carAt(c, ray); if (d < bd) { bd = d; best = c; } }
     if (!best && hunt) best = this.sheepAt(x, y);
     if (best || !resources) return best;
     for (const n of w.nodes) { if (n.derrick || !w.vision.isExplored(game.me, n.x, n.z)) continue; const d = test(n, n.type === 'tree' ? 1.7 : n.type === 'ore' ? 0.8 : 0.25, w.map.heightAt(n.x, n.z)); if (d < bd) { bd = d; best = n; } }
     return best;
+  }
+
+  /** How far away a car is along a line of sight, squared. Cars stand along one street or the other, so a plain box fits them. */
+  carAt(c, ray) {
+    const along = Math.abs(Math.cos(c.heading)) > 0.7, w = along ? 0.3 : 0.62, l = along ? 0.62 : 0.3, y = this.game.world.map.heightAt(c.x, c.z);
+    this.box3.min.set(c.x - w, y, c.z - l); this.box3.max.set(c.x + w, y + 0.5, c.z + l); return ray.intersectBox(this.box3, this.hit) ? this.hit.distanceToSquared(ray.origin) : Infinity;
   }
 
   sheepAt(x, y) {
