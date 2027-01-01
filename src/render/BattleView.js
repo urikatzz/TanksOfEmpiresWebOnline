@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BUILDINGS } from '../core/config.js';
 import { clamp } from '../core/math.js';
 import { BIOMES } from './biomes.js';
+import { BridgeView } from './BridgeView.js';
 import { BuildingViews } from './BuildingViews.js';
 import { CallView } from './CallView.js';
 import { Effects } from './Effects.js';
@@ -35,14 +36,14 @@ export class BattleView {
     stage.setMood(biome); shared.uFogTint.value.set(biome.fog); shared.uFogOn.value = fog ? 1 : 0; this.fogOn = fog;
     this.army = createArmyMaterial(); this.fog = new FogView(world.vision, viewerId);
     this.marks = new GroundMarks(stage.renderer, world.map.size); this.terrain = new TerrainView(world.map, biome, this.marks, stage.renderer);
-    this.nature = new NatureView(world, name, biome); this.fx = new Effects(world.map, this.marks, DUST[name]);
+    this.bridges = new BridgeView(world.map.bridges.list, this.army); this.nature = new NatureView(world, name, biome); this.fx = new Effects(world.map, this.marks, DUST[name]);
     this.units = new UnitViews(world, this.fx, this.marks, this.army); this.buildings = new BuildingViews(world, this.fx, this.marks, this.army, this.nature); this.markers = new Markers(world.map);
     this.herd = world.herd; this.sheep = new HerdView(world, this.herd, this.fx, this.marks, (x, z) => this.visibleAt(x, z), (u) => this.units.model(u).ruts);
     this.calls = new CallView(world, this.fx, this.markers, this.army, { visible: (x, z) => this.visibleAt(x, z), ours: (f) => !this.fogOn || f.team === world.players[viewerId].team, rattle: (x, z, k) => this.rattle(x, z, k) });
     this.rockets = new Rockets(world, this.fx, this.army, { visible: (x, z) => this.visibleAt(x, z), muzzle: (e) => this.muzzle(e), centre: (e) => this.centre(e) });
     this.weather = new Weather(biome.weather, this.fx, stage);
     this.fx.inView = (x, y, z) => this.rig.inView(x, y, z, EFFECT_MARGIN); this.markers.inView = (x, y, z) => this.rig.inView(x, y, z, 1);
-    this.root.add(this.terrain.group, this.nature.group, this.units.group, this.buildings.group, this.sheep.group, this.calls.group, this.rockets.group, this.fx.group, this.weather.group, this.markers.group);
+    this.root.add(this.terrain.group, this.bridges.group, this.nature.group, this.units.group, this.buildings.group, this.sheep.group, this.calls.group, this.rockets.group, this.fx.group, this.weather.group, this.markers.group);
     this.rig = new CameraRig(stage.camera, world.map); this.wildlife = new WildlifeView(world, name, this.nature, this.rig, { visible: (x, z) => this.visibleAt(x, z), sees: (e) => this.sees(e) }); this.root.add(this.wildlife.group); this.ray = new THREE.Raycaster(); this.hurt = 0; this.workTimer = 0;
     this.listen(world.events); this.warmup = new Warmup(world, stage, this.root);
   }
@@ -166,5 +167,5 @@ export class BattleView {
     const a = this.stage.camera.aspect, up = this.rig.d * 0.12; this.stage.aimSun(this.rig.x - up, this.rig.z - up, this.rig.d * (0.42 + 0.3 * Math.max(1, a * 0.75)));
     this.stage.render(this.hurt);
   }
-  dispose() { this.stage.scene.remove(this.root); for (const v of [this.terrain, this.nature, this.sheep, this.wildlife, this.calls, this.rockets, this.units, this.buildings, this.weather, this.fx, this.markers, this.marks, this.fog]) v.dispose(); this.army.dispose(); }
+  dispose() { this.stage.scene.remove(this.root); for (const v of [this.terrain, this.bridges, this.nature, this.sheep, this.wildlife, this.calls, this.rockets, this.units, this.buildings, this.weather, this.fx, this.markers, this.marks, this.fog]) v.dispose(); this.army.dispose(); }
 }

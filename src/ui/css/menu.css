@@ -157,11 +157,13 @@ legend, #lobby h3 { padding: 0 0 8px; font: 700 17px/1 var(--display); text-tran
 /* Each terrain painting has a small inset showing the actual terrain layout. */
 .opts .map { gap: 7px; }
 .opts .map::before {
-  grid-area: 1 / 1; content: ''; width: 100%; height: 110px; background: url(../../../assets/ui/battlefields.webp) center top / 100% 303%;
+  grid-area: 1 / 1; content: ''; width: 100%; height: 110px; background: url(../../../assets/ui/battlefields.webp) center top / 100% calc(var(--banners, 3) * 101%);
   box-shadow: inset 0 0 0 1px #0006;
 }
 .map:has([data-map=mesa])::before { background-position-y: center; }
 .map:has([data-map=frost])::before { background-position-y: bottom; }
+.map:is(:has([data-map=isles]), :has([data-map=peak]))::before { --banners: 2; background-image: url(../../../assets/ui/battlefields-2.webp); }
+.map:has([data-map=peak])::before { background-position-y: bottom; }
 .opts .map i {
   grid-area: 1 / 1; place-self: end; width: 30%; aspect-ratio: 1.7; margin: 6px;
   border: 2px solid #deebefda; background: #172a3a center / cover; box-shadow: 0 1px 4px #0008;
@@ -306,6 +308,8 @@ select.field option { background: var(--iron); }
   .sides { gap: 14px; }
   .opts { gap: 6px; }
   .opts :is(.map,.army) { font-size: 16px; letter-spacing: .025em; }
+  .opts:has(.map) { flex-wrap: wrap; }
+  .opts .map { flex-basis: 30%; }
   .opts :is(.level,.dot) { font-size: 15px; padding-inline: 5px; }
   .opts .map::before { height: 72px; }
   .opts .map i { width: 32%; }
@@ -331,7 +335,7 @@ select.field option { background: var(--iron); }
   .opts :is(.map,.army) { padding: 5px 2px 7px; }
   .opts .army::before { bottom: 29px; }
   .opts :is(.level,.dot) { gap: 2px; }
-  .opts .map::before, #lobby .opts .map::before { height: clamp(56px, 12vw, 72px); background-size: 155% 306%; background-position-x: center; }
+  .opts .map::before, #lobby .opts .map::before { height: clamp(56px, 12vw, 72px); background-size: 155% calc(var(--banners, 3) * 102%); background-position-x: center; }
   .opts .map i { width: 38%; margin: 3px; border-width: 1px; }
   .opts input:checked + :is(.army,.map,.dot)::after { width: 24px; height: 24px; }
   .opts input:checked + :is(.army,.map,.dot) span::after { width: 7px; top: 5px; }

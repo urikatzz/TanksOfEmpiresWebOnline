@@ -72,7 +72,7 @@ export class TerrainView {
 
   buildGround(map, biome, marks) {
     const S = map.size, n = S + PAD * 2, row = n + 1, noise = new Noise(new Rng(map.seed + 99));
-    const h = new Float32Array(row * row), pos = new Float32Array(row * row * 3), nor = new Float32Array(row * row * 3), info = new Float32Array(row * row * 2);
+    const h = new Float32Array(row * row), pos = new Float32Array(row * row * 3), nor = new Float32Array(row * row * 3), info = new Float32Array(row * row * 3);
     const wood = new Float32Array((S + 1) * (S + 1));
     for (const r of map.resources) if (r.kind === 'tree') for (let z = -2; z <= 3; z++) for (let x = -2; x <= 3; x++) { const a = r.cx + x, b = r.cz + z; if (a >= 0 && b >= 0 && a <= S && b <= S) wood[b * (S + 1) + a] += Math.max(0, 1 - Math.hypot(x - 0.5, z - 0.5) / 3) * 0.3; }
     for (let z = 0; z < row; z++) for (let x = 0; x < row; x++) {
@@ -83,28 +83,30 @@ export class TerrainView {
       h[z * row + x] = (base < -0.4 ? base * (1 - rim * 0.8) + hill * 0.35 : base * (1 - rim) + hill);
       const i = z * row + x;
       const rocky = out ? rim * 0.7 : (map.cell(Math.min(S - 1, wx), Math.min(S - 1, wz)) === ROCK || map.cell(Math.max(0, wx - 1), Math.max(0, wz - 1)) === ROCK ? 1 : 0);
-      info[i * 2] = rocky; info[i * 2 + 1] = out ? 0 : Math.min(1, wood[wz * (S + 1) + wx]);
+      info[i * 3] = rocky; info[i * 3 + 1] = out ? 0 : Math.min(1, wood[wz * (S + 1) + wx]);
       pos[i * 3] = wx; pos[i * 3 + 1] = h[i]; pos[i * 3 + 2] = wz;
     }
     const v = new THREE.Vector3(), idx = [];
     for (let z = 0; z < row; z++) for (let x = 0; x < row; x++) {
       const at = (a, b) => h[Math.min(n, Math.max(0, b)) * row + Math.min(n, Math.max(0, a))], i = z * row + x;
+      // How much higher the ground is a few steps away in every direction: gullies lie in shade.
+      info[i * 3 + 2] = Math.max(-1, Math.min(1, ((at(x - 2, z) + at(x + 2, z) + at(x, z - 2) + at(x, z + 2)) / 4 - h[i]) * 0.9));
       v.set(at(x - 1, z) - at(x + 1, z), 2, at(x, z - 1) - at(x, z + 1)).normalize();
       nor[i * 3] = v.x; nor[i * 3 + 1] = v.y; nor[i * 3 + 2] = v.z;
       if (x < n && z < n) { const a = i, b = i + 1, c = i + row, d = c + 1; if ((x + z) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b); }
     }
     this.h = h; this.row = row;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aInfo', new THREE.BufferAttribute(info, 2)); g.setIndex(idx);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aInfo', new THREE.BufferAttribute(info, 3)); g.setIndex(idx);
 
     const c = (k) => ({ value: new THREE.Color(biome[k]) }), soil = groundTextures(biome.ground);
     const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });
     m.onBeforeCompile = (s) => {
-      bindShared(s, { uMarks: { value: marks.texture }, uBroad: { value: this.noise.texture }, uArea: { value: this.noise.area }, uA: c('groundA'), uB: c('groundB'), uC: c('groundC'), uDirt: c('dirt'), uShore: c('shore'), uRockA: c('rockA'), uRockB: c('rockB'), uBed: c('bed'), uGrid: this.uGrid, uWater: { value: WATER_LEVEL }, uSnow: { value: biome.ice }, uGround: { value: soil.color.texture }, uShape: { value: soil.shape.texture }, uGroundOn: { get value() { return soil.color.ready.value * soil.shape.ready.value; } } });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n attribute vec2 aInfo; varying vec2 vInfo; varying vec3 vW; varying vec3 vN;')
+      bindShared(s, { uMarks: { value: marks.texture }, uBroad: { value: this.noise.texture }, uArea: { value: this.noise.area }, uA: c('groundA'), uB: c('groundB'), uC: c('groundC'), uDirt: c('dirt'), uShore: c('shore'), uRockA: c('rockA'), uRockB: c('rockB'), uBed: c('bed'), uGrid: this.uGrid, uWater: { value: WATER_LEVEL }, uSnow: { value: biome.ice }, uSnowline: { value: map.def.snowline ?? 999 }, uGround: { value: soil.color.texture }, uShape: { value: soil.shape.texture }, uGroundOn: { get value() { return soil.color.ready.value * soil.shape.ready.value; } } });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n attribute vec3 aInfo; varying vec3 vInfo; varying vec3 vW; varying vec3 vN;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n vInfo=aInfo; vW=position; vN=normal;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec2 vInfo; varying vec3 vW; varying vec3 vN; uniform sampler2D uMarks; uniform vec3 uA,uB,uC,uDirt,uShore,uRockA,uRockB,uBed; uniform vec4 uGrid; uniform float uWater,uSnow; uniform sampler2D uBroad; uniform vec2 uArea; float wet_=0., pool_=0.; vec3 bump_=vec3(0.); float rough_=.95;
+        varying vec3 vInfo; varying vec3 vW; varying vec3 vN; uniform sampler2D uMarks; uniform vec3 uA,uB,uC,uDirt,uShore,uRockA,uRockB,uBed; uniform vec4 uGrid; uniform float uWater,uSnow,uSnowline; uniform sampler2D uBroad; uniform vec2 uArea; float wet_=0., pool_=0.; vec3 bump_=vec3(0.); float rough_=.95;
         ${NOISE_GLSL}${FOG_GLSL}${CLOUD_GLSL}${RAIN_GLSL}${GROUND_GLSL}${PAINTED_GLSL}`)
         .replace('#include <color_fragment>', `
         ${SKIP_UNSEEN}
@@ -126,6 +128,9 @@ export class TerrainView {
           // Rain darkens the soil and collects where it is flat and low, first of all in craters and ruts.
           if(uWet>.01){ g*=1.-.34*uWet; rough_=mix(rough_,.52,uWet); pool_=smoothstep(.01,.3,uWet)*(1.-rk)*(1.-uSnow)*smoothstep(.955,.985,vN.y)*smoothstep(.93-.4*uWet,1.-.4*uWet,vnoise(p*.42+5.)*.62+(1.-s.h)*.24+mk.b*.55+mk.g*.1); g=mix(g,g*.42,pool_); rough_=mix(rough_,.05,pool_); bump_*=1.-.96*pool_; }
         } else g=painted(p,big,mid,fine,broad.b,mk.g,hh,rk);
+        // A peak is white from its snowline up, except where it is too steep to hold any.
+        if(uSnowline<99.) g*=mix(1.,clamp(1.-vInfo.z*.75,.35,1.3),smoothstep(.6,2.,vW.y));
+        if(vW.y>uSnowline-2.){ float cap=smoothstep(-.9,1.3,vW.y-uSnowline+(mid-.5)*3.+(vnoise(p*1.9)-.5)*1.4)*smoothstep(.56,.74,vN.y+vInfo.z*.3+(vnoise(p*3.7)-.5)*.2); g=mix(g,uSnowTint*(1.05+.16*mid)*clamp(1.-vInfo.z*.45,.6,1.15),cap); rough_=mix(rough_,.85,cap); bump_*=1.-.65*cap; }
         // Fallen snow fills in patch by patch. Cliffs, wheel tracks and the water's edge stay bare the longest.
         if(uCover>.01){ float lie=smoothstep(.9-uCover,1.3-uCover,vnoise(p*1.7)*.35+vnoise(p*6.)*.15+big*.5+.3)*smoothstep(0.,.12,uCover)*smoothstep(.62,.86,vN.y)*(1.-.65*mk.g)*smoothstep(uWater+.04,uWater+.3,hh)*.9;
           g=mix(g,uSnowTint*(.9+.2*mid),lie); rough_=mix(rough_,.9,lie); bump_*=1.-.6*lie; pool_*=1.-lie; }

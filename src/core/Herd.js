@@ -1,4 +1,4 @@
-import { WATER_LEVEL } from './MapGenerator.js';
+import { BRIDGE, WATER_LEVEL } from './MapGenerator.js';
 import { EventBus, Rng, clamp } from './math.js';
 import { atan2, cos, hypot, sin } from './dmath.js';
 
@@ -29,8 +29,8 @@ export class Herd {
     for (let n = Math.round((map.size * map.size) / LAND / 2); n > 0; n--) this.settlePair();
   }
 
-  /** Dry, open ground. */
-  open(x, z) { const S = this.map.size; return x > 2 && z > 2 && x < S - 2 && z < S - 2 && this.free(x, z) && this.map.heightAt(x, z) > WATER_LEVEL + 0.2; }
+  /** Dry, open ground. Bridges do not count: there is nothing to graze. */
+  open(x, z) { const S = this.map.size; return x > 2 && z > 2 && x < S - 2 && z < S - 2 && this.free(x, z) && this.map.cell(x | 0, z | 0) !== BRIDGE && this.map.heightAt(x, z) > WATER_LEVEL + 0.2; }
   roomy(x, z) { return [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].every(([a, b]) => this.open(x + a, z + b)); }
   /** A random spot for a flock that `fits`, away from the others, or null. */
   spot(fits, except = null) {

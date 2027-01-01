@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SHALLOW } from '../core/MapGenerator.js';
+import { BRIDGE, SHALLOW } from '../core/MapGenerator.js';
 import { angleDelta, clamp, lerp, lerpAngle } from '../core/math.js';
 import { lightShadow, send, showDetail } from './GeoKit.js';
 import { tankModel } from './models/tanks.js';
@@ -145,7 +145,7 @@ export class UnitViews {
 
   /** `at` lists where the wheels run, as shares of the radius. Tanks leave two tracks. */
   ruts(u, s, moved, wet, at = [-0.8, 0.8]) {
-    s.rut += moved; if (s.rut <= 0.42 || u.def.hover || wet) return;
+    s.rut += moved; if (s.rut <= 0.42 || u.def.hover || wet || this.world.map.cell(s.x | 0, s.z | 0) === BRIDGE) return; // planks take no tracks
     for (const d of at) this.marks.rut(s.x + Math.cos(s.h) * u.radius * d, s.z - Math.sin(s.h) * u.radius * d, u.radius * 0.2, 0.26, s.h); s.rut = 0;
   }
 

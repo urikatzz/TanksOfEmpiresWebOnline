@@ -20,7 +20,8 @@ test('every map is fair: mirrored terrain, mirrored resources, connected bases',
   for (const mapId of Object.keys(MAPS)) for (let seed = 1; seed <= 8; seed++) {
     const m = generateMap({ seed, mapId }), S = m.size;
     for (let i = 0; i < m.cells.length; i++) assert.equal(m.cells[i], m.cells[m.cells.length - 1 - i], `${mapId}#${seed} cell ${i}`);
-    const half = (b, o, kind) => m.resources.filter((r) => r.kind === kind && Math.hypot(r.cx - b.x, r.cz - b.z) < Math.hypot(r.cx - o.x, r.cz - o.z)).length;
+    const spots = new Set(m.resources.map((r) => `${r.kind} ${r.cx} ${r.cz}`)); for (const r of m.resources) assert.ok(spots.has(`${r.kind} ${S - r.size - r.cx} ${S - r.size - r.cz}`), `${mapId}#${seed} ${r.kind} has no mirror image`);
+    const away = (r, b) => Math.hypot(r.cx + r.size / 2 - b.x, r.cz + r.size / 2 - b.z), half = (b, o, kind) => m.resources.filter((r) => r.kind === kind && away(r, b) < away(r, o) - 1e-6).length; // what lies exactly between them is nobody's
     for (const kind of ['ore', 'vent']) assert.ok(Math.abs(half(m.bases[0], m.bases[1], kind) - half(m.bases[1], m.bases[0], kind)) <= 1);
     const w = new World({ seed, mapId, players: PLAYERS }), [a, b] = w.map.bases;
     assert.equal(w.nav.regionAt(a.x + 5, a.z), w.nav.regionAt(b.x - 5, b.z), `${mapId}#${seed} bases connected`);

@@ -5,6 +5,8 @@ import { lightShadow } from './GeoKit.js';
 import { bombModel, chuteModel, planeModel } from './models/planes.js';
 import { tankModel } from './models/tanks.js';
 
+/** How far ahead of a plane, and behind it, the ground counts, and how much room it keeps above that. */
+const LOOKOUT = [-3, 0, 4, 8, 12], CLEARANCE = 2.5;
 /** Planes cruise this high, but lower when the camera is close, or they would fly through it. */
 const LOW = 4.6, HIGH = 8.5, ALTITUDE = 0.29;
 const PROP_SPEED = 31, OPENING = 0.16, EMBERS = 7, SETTLE = 2.6, GRAVITY = 5.5;
@@ -52,7 +54,7 @@ export class CallView {
   fly(v, t, dt, high) {
     const { f, planes } = v, { def } = f, { map } = this.world, sn = Math.sin(f.heading), cs = Math.cos(f.heading), base = Math.max(0, map.heightAt(clamp(f.x, 1, map.size - 1), clamp(f.z, 1, map.size - 1))) + high;
     for (const p of planes) {
-      if (p.down) continue; const { x, z, along } = this.world.calls.track(f, p.lane, t), y = base + Math.abs(p.lane) * 0.35 + Math.sin(t * 1.3 + p.wobble) * 0.08;
+      if (p.down) continue; const { x, z, along } = this.world.calls.track(f, p.lane, t), y = base + this.climb(p, x, z, sn, cs, base, dt) + Math.abs(p.lane) * 0.35 + Math.sin(t * 1.3 + p.wobble) * 0.08;
       p.x = x; p.y = y; p.z = z; p.g.visible = this.flies(f, x, z); if (!p.g.visible) continue;
       p.g.position.set(x, y, z); p.g.rotation.set(0.02, f.heading, Math.sin(t * 0.9 + p.wobble) * 0.035); p.props.forEach((m, i) => { m.rotation.z = t * PROP_SPEED * (i % 2 ? 1 : -1); });
       if (dt > 0) this.engines(v.model, p, f.heading, dt); if (Math.abs(along) < 11) this.rattle(x, z, dt * 0.75);
@@ -60,6 +62,12 @@ export class CallView {
     if (!v.heard && t > def.delay - 2.6) { v.heard = true; if (this.shows(f, f.x, f.z)) this.events.emit('approach', { x: f.x, z: f.z, flight: f }); }
     for (const q of v.things) this.drop(v, q, t, base, sn, cs);
     this.mark(f, t, dt);
+  }
+
+  /** How much higher a plane flies for now, to pass over a mountain on its way. Looks ahead, so it is up there in time. */
+  climb(p, x, z, sn, cs, base, dt) {
+    const { map } = this.world, inside = (v) => clamp(v, 0, map.size); let top = -Infinity; for (const d of LOOKOUT) top = Math.max(top, map.heightAt(inside(x + sn * d), inside(z + cs * d)));
+    const want = Math.max(0, top + CLEARANCE - base); return p.lift = p.lift === undefined ? want : p.lift + (want - p.lift) * (1 - Math.exp(-dt * 1.6));
   }
 
   engines(model, p, h, dt) {

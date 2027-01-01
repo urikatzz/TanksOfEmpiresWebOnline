@@ -2,10 +2,11 @@
 // A level may name a race: node tests/battle.mjs hard:reapers hard:legion 3 45
 import { Bot } from '../src/ai/Bot.js';
 import { DIFFICULTY, TICK } from '../src/core/config.js';
+import { MAPS } from '../src/core/MapGenerator.js';
 import { World } from '../src/core/World.js';
 
 const [, , a = 'normal', b = 'normal', seeds = '3', minutes = '45', only] = process.argv, sides = [a, b].map((x) => x.split(':'));
-for (const mapId of only ? [only] : ['valley', 'mesa', 'frost']) {
+for (const mapId of only ? [only] : Object.keys(MAPS)) {
   for (let seed = 1; seed <= +seeds; seed++) {
     const w = new World({ seed, mapId, players: sides.map(([level, race]) => ({ name: level, race, incomeScale: DIFFICULTY[level].income })) });
     const bots = sides.map(([level], i) => new Bot(w, i, level));
